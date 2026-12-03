@@ -16,6 +16,7 @@ const (
 	NoopCandidateAboveTrigger  CompactionNoopReason = "candidate_above_trigger"
 	NoopCandidateAbovePhysical CompactionNoopReason = "candidate_above_physical_ceiling"
 	NoopSavingsBelowMinimum    CompactionNoopReason = "savings_below_minimum"
+	NoopFoldTooSoon            CompactionNoopReason = "fold_too_soon"
 
 	FailSummaryFailed      CompactionNoopReason = "summary_failed"
 	FailSummaryTimeout     CompactionNoopReason = "summary_timeout"

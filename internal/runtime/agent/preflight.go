@@ -75,6 +75,15 @@ func (a *contextWindow) visibleByFullScan() []provider.Message {
 			return visible
 		}
 	}
+	// The newest fold stopped matching. An older one may still describe the
+	// history exactly, in which case it carries the request and only the
+	// difference since it was made is sent again.
+	if prior, ok := a.degradedProjectionFor(st, msgs, key); ok {
+		if visible := modelVisibleFromProjection(prior, msgs); len(visible) > 0 {
+			a.announceDegradedFold()
+			return visible
+		}
+	}
 	a.announceWidenedView(st, key)
 	return msgs
 }
@@ -213,12 +222,7 @@ func (a *contextWindow) loadProjectionSidecar(sessionPath string) {
 	a.sess.win.compactionMu.Lock()
 	key := a.currentPromptCacheKeyLocked()
 	normalized, keyOK := lineageKeyCompatible(st.PromptCacheKey, key)
-	// Keep receipt-only blocked/failed sidecars (no projection body) and legacy
-	// top-level BlockedInputHash so generation-scoped suppressions survive restart.
-	hasMaintenanceSignal := st.Projection.CoveredPrefixHash != "" ||
-		st.BlockedInputHash != "" ||
-		(st.LastReceipt != nil && (st.LastReceipt.Status == "blocked" || st.LastReceipt.Status == "failed" ||
-			st.LastReceipt.Status == "applied"))
+	hasMaintenanceSignal := sidecarHasMaintenanceSignal(st)
 	if key != "" && !keyOK {
 		// Lineage key changed (upgrade, model/workspace switch). Rebind when
 		// the projection body still matches the canonical covered prefix.
@@ -264,19 +268,43 @@ func (a *contextWindow) loadProjectionSidecar(sessionPath string) {
 		st.Projection = sessionstore.ContextProjection{}
 	}
 	a.sess.win.compactionState = st
-	if dropped {
+	switch {
+	case dropped && a.degradedProjectionAvailable(st, msgs):
+		// An older fold of the same conversation still describes the history,
+		// so the request is carried by it and only the difference is sent.
+		a.sess.win.checkpointState = string(ProjectionDropDegraded)
+	case dropped:
 		a.sess.win.checkpointState = string(ProjectionDropHistory)
-	} else if valid {
+	case valid:
 		a.sess.win.checkpointState = "restored"
 		if needsNormalization {
 			if err := a.persistCompactionStateLocked(); err != nil {
 				slog.Warn("agent: persist normalized projection lineage", "err", err)
 			}
 		}
-	} else {
+	default:
 		a.sess.win.checkpointState = "none"
 	}
 	a.sess.win.compactionMu.Unlock()
+}
+
+// sidecarHasMaintenanceSignal reports whether a loaded sidecar carries a
+// maintenance signal worth keeping. Keep receipt-only blocked/failed sidecars
+// (no projection body) and legacy top-level BlockedInputHash so
+// generation-scoped suppressions survive restart.
+func sidecarHasMaintenanceSignal(st sessionstore.CompactionState) bool {
+	return st.Projection.CoveredPrefixHash != "" ||
+		st.BlockedInputHash != "" ||
+		(st.LastReceipt != nil && (st.LastReceipt.Status == "blocked" || st.LastReceipt.Status == "failed" ||
+			st.LastReceipt.Status == "applied"))
+}
+
+// degradedProjectionAvailable reports whether one of the older folds in the
+// chain still describes the history exactly. It is the load-time question the
+// request path asks later: can a saved fold carry this conversation at all?
+func (a *contextWindow) degradedProjectionAvailable(st sessionstore.CompactionState, msgs []provider.Message) bool {
+	_, _, found := degradedProjection(st, msgs)
+	return found
 }
 
 // ProjectionDrop names why a saved fold was not reused when its session was
@@ -289,7 +317,16 @@ const (
 	ProjectionDropHistory ProjectionDrop = "dropped_history"
 	// ProjectionDropLineage: another model or workspace made it and the history does not match either.
 	ProjectionDropLineage ProjectionDrop = "dropped_lineage"
+	// ProjectionDropDegraded: the newest fold stopped matching, but an older
+	// one still describes the history and is carrying the request. The whole
+	// history is not being sent, so this is not a drop in that sense.
+	ProjectionDropDegraded ProjectionDrop = "degraded_history"
 )
+
+// FoldDegradedNoticeText is what the person is told when a request falls back
+// to an older fold instead of the newest one. It says what was sent, so the
+// reader can tell a shorter context from a full one.
+const FoldDegradedNoticeText = "A saved compaction of this conversation stopped matching its history. An older compaction of the same conversation still does, so it is being used and only the messages since then are sent again."
 
 // FoldNotReusedNotice is what the person is told when a saved fold is not used
 // and the whole history goes to the model instead; both the session bind and a
@@ -300,6 +337,8 @@ func FoldNotReusedNotice(d ProjectionDrop) (code, text string, ok bool) {
 		return event.NoticeCodeFoldNotReusedHistory, "A saved compaction of this conversation was not reused: the history it summarised has changed since. The full history is sent instead.", true
 	case ProjectionDropLineage:
 		return event.NoticeCodeFoldNotReusedLineage, "A saved compaction of this conversation was made under another model or workspace and does not match its history. The full history is sent instead.", true
+	case ProjectionDropDegraded:
+		return event.NoticeCodeFoldDegradedHistory, FoldDegradedNoticeText, true
 	}
 	return "", "", false
 }
@@ -317,7 +356,7 @@ func (a *contextWindow) projectionDropped() ProjectionDrop {
 	a.sess.win.compactionMu.Lock()
 	defer a.sess.win.compactionMu.Unlock()
 	switch d := ProjectionDrop(a.sess.win.checkpointState); d {
-	case ProjectionDropHistory, ProjectionDropLineage:
+	case ProjectionDropHistory, ProjectionDropLineage, ProjectionDropDegraded:
 		return d
 	}
 	return ProjectionDropNone

@@ -87,12 +87,17 @@ context_window = 32000
 	}
 
 	reqs := rec.requests()
+	// The first fold is the one that archived the constraint's own turn.
 	compacted := -1
 	for i, req := range reqs {
 		for _, m := range req.Messages {
 			if strings.Contains(m.Content, "<compaction-summary>") {
 				compacted = i
+				break
 			}
+		}
+		if compacted >= 0 {
+			break
 		}
 	}
 	if compacted < 0 {

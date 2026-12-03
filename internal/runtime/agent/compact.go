@@ -67,6 +67,22 @@ func (a *contextWindow) capacityCompactTrigger() int {
 // so a panel that renders the settings alone cannot say which.
 func (a *Agent) CompactTrigger() int { return a.window().compactTrigger() }
 
+// growthCompactTrigger is the lower waterline at which a fold may run. It is
+// the growth half of the two triggers: the capacity one waits until the window
+// is nearly full, and this one lets the fold happen while there is still
+// room. Zero means the session has only the capacity trigger.
+func (a *contextWindow) growthCompactTrigger() int {
+	window := a.effectiveContextWindow()
+	if window <= 0 {
+		return 0
+	}
+	ratio := a.budgets.GrowthCompactRatio
+	if ratio <= 0 || ratio >= 1 {
+		return 0
+	}
+	return max(1, int(float64(window)*ratio))
+}
+
 // compactTrigger is whichever boundary is reached first. An unmeasured window
 // leaves both unset rather than guessing at a size, and a ratio placed past the
 // window is how maintenance is turned off — economics tightens a live boundary,
@@ -402,21 +418,25 @@ func msgChars(m provider.Message) int {
 
 // renderTranscript flattens messages into a readable transcript for summarization.
 // renderTranscript is summarizer input: tool-call arguments are summarized so
-// a digest cannot reproduce a long one (#4317).
+// a digest cannot reproduce a long one (#4317). The hidden reasoning stays out
+// of it: a summarizer request spends the same budget as any other, and the
+// chain of thought is what the archive keeps, not what a digest repeats.
 func renderTranscript(msgs []provider.Message) string {
-	return renderTranscriptWith(msgs, summarizeToolArgs, modelVisibleBody)
+	return renderTranscriptWith(msgs, summarizeToolArgs, modelVisibleBody, false)
 }
 
 // renderTranscriptVerbatim keeps the arguments. Recall exists to return what
 // was actually said and run, and #4317's leak path is a digest becoming a user
 // message — a recall result is a tool result, and its budget bounds the size.
+// The reasoning rides along: a turn whose thinking was folded away is a turn
+// whose reasoning a reader can no longer see.
 func renderTranscriptVerbatim(msgs []provider.Message) string {
 	return renderTranscriptWith(msgs, func(args string) string {
 		if args == "" {
 			return "(no arguments)"
 		}
 		return args
-	}, fullToolBody)
+	}, fullToolBody, true)
 }
 
 // modelVisibleBody is the tool result the conversation actually carried. The
@@ -433,7 +453,7 @@ func fullToolBody(m provider.Message) string {
 	return m.Content
 }
 
-func renderTranscriptWith(msgs []provider.Message, renderArgs func(string) string, toolBody func(provider.Message) string) string {
+func renderTranscriptWith(msgs []provider.Message, renderArgs func(string) string, toolBody func(provider.Message) string, withReasoning bool) string {
 	var b strings.Builder
 	for _, m := range msgs {
 		if m.LocalOnly {
@@ -443,6 +463,9 @@ func renderTranscriptWith(msgs []provider.Message, renderArgs func(string) strin
 		case provider.RoleUser:
 			fmt.Fprintf(&b, "[user]\n%s\n\n", m.Content)
 		case provider.RoleAssistant:
+			if withReasoning && m.ReasoningContent != "" {
+				fmt.Fprintf(&b, "[assistant thinking]\n%s\n", m.ReasoningContent)
+			}
 			if m.Content != "" {
 				fmt.Fprintf(&b, "[assistant]\n%s\n", m.Content)
 			}

@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"reasonix/internal/contract/event"
 	"reasonix/internal/contract/provider"
@@ -96,6 +97,12 @@ func TestCompressContextConsecutiveCallsMergeSummary(t *testing.T) {
 		if err != nil || got.Status != "ok" {
 			t.Fatalf("compress before %q = %+v, %v", anchor, got, err)
 		}
+		// The gap between two model-requested folds is a rate limit on the
+		// tool, not on the folding: the second fold here merges the first
+		// fold's summary into one, which is what this test is about.
+		a.sess.win.compactionMu.Lock()
+		a.sess.win.lastExplicitFold = time.Time{}
+		a.sess.win.compactionMu.Unlock()
 	}
 	visible := a.window().modelVisibleMessages()
 	summaries := 0

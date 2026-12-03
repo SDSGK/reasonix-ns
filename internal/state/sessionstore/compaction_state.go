@@ -20,20 +20,23 @@ type CompactionState struct {
 	// TranscriptVersion is the in-process CAS counter this state was written
 	// under: diagnostics and compaction transaction metadata, never durable
 	// projection identity. See ContextProjection.TranscriptVersion.
-	TranscriptVersion  uint64                     `json:"transcript_version"`
-	Projection         ContextProjection          `json:"projection"`
-	PromptCacheKey     string                     `json:"prompt_cache_key,omitempty"`
-	LastCacheState     string                     `json:"last_cache_state,omitempty"`
-	LastTrigger        string                     `json:"last_trigger,omitempty"`
-	LastMode           string                     `json:"last_mode,omitempty"`
-	LastSourceTokens   int                        `json:"last_source_tokens,omitempty"`
-	LastResultTokens   int                        `json:"last_result_tokens,omitempty"`
-	LastCompactionCost float64                    `json:"last_compaction_cost,omitempty"`
-	Generation         uint64                     `json:"generation,omitempty"`
-	Recall             RecallLedger               `json:"recall,omitempty"`
-	LastReceipt        *ContextMaintenanceReceipt `json:"last_receipt,omitempty"`
-	BlockedInputHash   string                     `json:"blocked_input_hash,omitempty"`
-	BlockedReason      string                     `json:"blocked_reason,omitempty"`
+	TranscriptVersion  uint64            `json:"transcript_version"`
+	Projection         ContextProjection `json:"projection"`
+	PromptCacheKey     string            `json:"prompt_cache_key,omitempty"`
+	LastCacheState     string            `json:"last_cache_state,omitempty"`
+	LastTrigger        string            `json:"last_trigger,omitempty"`
+	LastMode           string            `json:"last_mode,omitempty"`
+	LastSourceTokens   int               `json:"last_source_tokens,omitempty"`
+	LastResultTokens   int               `json:"last_result_tokens,omitempty"`
+	LastCompactionCost float64           `json:"last_compaction_cost,omitempty"`
+	Generation         uint64            `json:"generation,omitempty"`
+	Recall             RecallLedger      `json:"recall,omitempty"`
+	// PriorProjections are the folds installed before the current one, newest
+	// first and bounded.
+	PriorProjections []ContextProjection        `json:"prior_projections,omitempty"`
+	LastReceipt      *ContextMaintenanceReceipt `json:"last_receipt,omitempty"`
+	BlockedInputHash string                     `json:"blocked_input_hash,omitempty"`
+	BlockedReason    string                     `json:"blocked_reason,omitempty"`
 	// NativeContextEditingAccepted latches the first successful native request.
 	// ContextEditingFallbackLocal persists the only allowed request-shape switch:
 	// an explicit unsupported response before that latch was set.

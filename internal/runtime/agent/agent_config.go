@@ -57,4 +57,7 @@ type agentConfig struct {
 // built-in default, so an unconfigured agent behaves exactly as before.
 type CompactionBudgets struct {
 	CheckpointCeilingRatio float64
+	// GrowthCompactRatio is a lower waterline at which a fold may run, as a
+	// fraction of the window. Zero keeps the single capacity trigger.
+	GrowthCompactRatio float64
 }

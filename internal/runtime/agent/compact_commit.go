@@ -43,6 +43,9 @@ func (a *contextWindow) commitSummaryProjection(commit summaryProjectionCommit) 
 		return sessionstore.CompactionState{}, errCompressStaleContext
 	}
 	prev := a.sess.win.compactionState
+	// The fold being replaced joins the chain: it covers less than the new
+	// one, so a rewrite that invalidates the new one often leaves it intact.
+	state.PriorProjections = priorProjectionChain(prev.Projection, prev.PriorProjections)
 	a.sess.win.compactionState = state
 	if err := a.persistCompactionStateLocked(); err != nil {
 		a.sess.win.compactionState = prev

@@ -92,10 +92,8 @@ func (m ContextManager) prepareOnce(ctx context.Context, policy ContextPreparePo
 		return PreparedContext{}, nil
 	}
 	visible := a.modelVisibleMessages()
-	// Threshold uses the stable pre-interceptor request shape (messages + tools
-	// + role projection). Extension interceptors run only on the real sampling
-	// request so side-effecting plugins are not double-invoked; if they expand
-	// the prompt past the hard ceiling, overflow recovery still fires.
+	// Threshold uses the stable pre-interceptor request shape (messages +
+	// tools + role projection).
 	visibleShape := a.visibleRequestShape(visible)
 	est := a.estimatedShapeTokens(visibleShape)
 	ownEst := est // before an observation that may count provider-injected content
@@ -108,6 +106,7 @@ func (m ContextManager) prepareOnce(ctx context.Context, policy ContextPreparePo
 		return prepared, nil
 	}
 	fold := a.compactTrigger()
+	growth := a.growthCompactTrigger()
 	hard := a.hardInputCeiling()
 	// pressure only decides whether to fold; the hard ceiling stays on the local
 	// estimate, because a provider count no fold can lower must not end the turn.
@@ -146,7 +145,12 @@ func (m ContextManager) prepareOnce(ctx context.Context, policy ContextPreparePo
 		ignoreEconomics: policy.IgnoreEconomics || policy.Trigger == CompactionTriggerOverflow || est >= hard,
 		ignoreAmount:    policy.Trigger == CompactionTriggerManual,
 	}
-	if pressure < fold && !scope.ignoreThreshold {
+	// A fold may run at the growth waterline as well as at the capacity one.
+	threshold := fold
+	if growth > 0 && growth < threshold {
+		threshold = growth
+	}
+	if pressure < threshold && !scope.ignoreThreshold {
 		return prepared, nil
 	}
 

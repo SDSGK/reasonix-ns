@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"reasonix/internal/state/sessionstore"
 	"strings"
+	"time"
 
 	"reasonix/internal/contract/event"
 	"reasonix/internal/contract/provider"
@@ -16,6 +17,12 @@ const (
 	maxCompressAnchorBytes = 512
 	maxCompressFocusBytes  = 2000
 )
+
+// minExplicitFoldInterval is how soon a model-requested fold may follow the
+// last one. A model that learns to like the fold tool calls it every few
+// minutes; each fold spends the prefix cache the next turn needs, and the
+// region it would take is the region it just read.
+const minExplicitFoldInterval = 5 * time.Minute
 
 var errCompressStaleContext = errors.New("compress: conversation changed while compression was running; retry with the current context")
 
@@ -171,6 +178,20 @@ func (a *contextWindow) compressVisibleRange(
 	if !a.explicitCompressionSnapshotCurrent(snap) {
 		return tool.CompressResult{}, errCompressStaleContext
 	}
+	// A fold the model asked for, right after the last one, buys nothing: the
+	// region it would take is the region it just read. A fold a person asked
+	// for is a decision, and a decision is never second-guessed here.
+	if trigger == CompactionTriggerTool {
+		if wait, ok := a.explicitFoldCooldown(time.Now()); ok {
+			result := tool.CompressResult{
+				Status: "noop",
+				Reason: fmt.Sprintf("a fold ran less than %s ago; wait %s before asking for another",
+					minExplicitFoldInterval, wait.Round(time.Second)),
+			}
+			a.emitCompactionAborted(trigger, NoopFoldTooSoon)
+			return result, nil
+		}
+	}
 	plan, ok := a.planVisibleCompression(snap, direction, anchorIndex, preview)
 	if !ok {
 		return plan.result, nil
@@ -249,9 +270,34 @@ func (a *contextWindow) compressVisibleRange(
 	a.svc.sink.Emit(event.Event{Kind: event.CompactionDone, Compaction: a.compactionFrame(event.Compaction{
 		Trigger: trigger, Messages: len(plan.fold), Summary: summary,
 	})})
+	a.markExplicitFold(time.Now())
 	result.Status = "ok"
 	result.Reason = ""
 	return result, nil
+}
+
+// explicitFoldCooldown reports how long a model-requested fold must wait
+// before the next one may run, and whether it is still inside that gap.
+func (a *contextWindow) explicitFoldCooldown(now time.Time) (time.Duration, bool) {
+	a.sess.win.compactionMu.Lock()
+	last := a.sess.win.lastExplicitFold
+	a.sess.win.compactionMu.Unlock()
+	if last.IsZero() {
+		return 0, false
+	}
+	wait := minExplicitFoldInterval - now.Sub(last)
+	if wait <= 0 {
+		return 0, false
+	}
+	return wait, true
+}
+
+// markExplicitFold records that a fold ran, so the next model-requested one
+// waits for the gap. A fold that was refused never marks: it freed nothing.
+func (a *contextWindow) markExplicitFold(now time.Time) {
+	a.sess.win.compactionMu.Lock()
+	a.sess.win.lastExplicitFold = now
+	a.sess.win.compactionMu.Unlock()
 }
 
 func (a *contextWindow) explicitCompressionSnapshotCurrent(snap explicitCompressionSnapshot) bool {

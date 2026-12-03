@@ -44,6 +44,12 @@ func (a *contextWindow) contextMaintenanceSnapshot() ContextMaintenanceSnapshot 
 		if projected := modelVisibleFromProjection(state.Projection, canonical); len(projected) > 0 {
 			visible = projected
 		}
+	} else if prior, ok := a.degradedProjectionFor(state, canonical, a.currentPromptCacheKey()); ok {
+		// The report says what the request carries, so it uses the same view
+		// the request would: an older fold plus the difference since it.
+		if projected := modelVisibleFromProjection(prior, canonical); len(projected) > 0 {
+			visible = projected
+		}
 	}
 	trigger := a.compactTrigger()
 	// UI checkpoint label requires a still-valid covered prefix, not merely

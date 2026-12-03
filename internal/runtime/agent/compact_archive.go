@@ -32,7 +32,8 @@ func (a *contextWindow) outputsDir() string {
 
 // foldToArchive writes the fold verbatim and returns the pointer that stands
 // in for it. The file is named by its content, so folding the same span twice
-// finds the same file.
+// finds the same file. Beside it goes an index: the record is complete but
+// big, and the index says what is in it so a model can decide what to read.
 func (a *contextWindow) foldToArchive(fold []provider.Message, instructions string) (foldSummary, error) {
 	res := foldSummary{Mode: CompactionModeArchived, Spans: 1, FoldTokens: a.summaryInputTokens(fold)}
 	body := renderTranscriptVerbatim(fold)
@@ -40,7 +41,8 @@ func (a *contextWindow) foldToArchive(fold []provider.Message, instructions stri
 		return res, fmt.Errorf("archive: nothing to archive")
 	}
 	sum := sha256.Sum256([]byte(body))
-	name := "fold-" + hex.EncodeToString(sum[:6]) + ".md"
+	digest := hex.EncodeToString(sum[:6])
+	name := "fold-" + digest + ".md"
 	var path string
 	var werr error
 	for _, dir := range []string{a.outputsDir(), sessionstore.ScratchOutputsDir()} {
@@ -61,15 +63,34 @@ func (a *contextWindow) foldToArchive(fold []provider.Message, instructions stri
 		}
 		return res, fmt.Errorf("archive: %w", werr)
 	}
-	res.Text = archivePointer(path, len(fold), instructions)
+	// The index is named apart from the fold on purpose: the transcript beside
+	// it is the one file a reader looks for, and a glob that counts folds
+	// must not count the map to them.
+	indexPath := a.writeArchiveIndex("index-"+digest+".md", a.buildArchiveIndex(fold).render(path), path)
+	// The digest is what a continuation needs to go on; the archive is the
+	// record behind it. A pointer alone sends the reader hunting through a
+	// file that may hold tens of thousands of lines.
+	summary := a.buildFoldDigest(fold)
+	res.Text = archivePointer(path, indexPath, summary, len(fold), instructions)
 	return res, nil
 }
 
-func archivePointer(path string, n int, instructions string) string {
+func archivePointer(path, indexPath string, digest foldDigest, n int, instructions string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%d earlier message(s) were moved out of this conversation to free context. They were archived, not summarized: the record is complete and verbatim.\n\n", n)
+	// The digest comes first and it comes complete: a reader that has it does
+	// not need the archive to learn what the work was.
+	if !digest.empty() {
+		b.WriteString(digest.render())
+		b.WriteString("\n")
+	}
+	if indexPath != "" {
+		fmt.Fprintf(&b, "Index: %s\n", indexPath)
+	}
 	fmt.Fprintf(&b, "Archive: %s\n\n", path)
-	b.WriteString("Read it with read_file (a window at a time when it is long) or search it with grep for a name, path or keyword. Before you continue, recover from it the goal, the decisions made, the files touched and what remains, and say what you will do next. Do not guess what it contains.")
+	// The wording here used to ask the reader to recover the goal and to say
+	// what it would do next.
+	b.WriteString("The summary above states what this conversation was, what was done, which files were touched and what is still open. Read the archive with read_file only when you need an exact quote, a specific line or something the summary does not cover; grep it for a name, path or keyword rather than reading it end to end. Do not re-derive the summary and do not announce that you have recovered context — go on with the work.")
 	if focus := strings.TrimSpace(instructions); focus != "" {
 		b.WriteString("\n\nWhat the user asked you to keep in focus: " + focus)
 	}

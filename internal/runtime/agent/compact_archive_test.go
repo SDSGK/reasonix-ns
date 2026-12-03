@@ -55,8 +55,17 @@ func TestAnArchivedFoldMakesNoSummarizerCallAndPointsAtTheFile(t *testing.T) {
 	}
 
 	pointer := done.Summary
-	if !strings.Contains(pointer, "archived, not summarized") || !strings.Contains(pointer, "read_file") {
-		t.Fatalf("the pointer does not tell the model to read the archive:\n%s", pointer)
+	if !strings.Contains(pointer, "archived, not summarized") {
+		t.Fatalf("the pointer does not say what happened to the span:\n%s", pointer)
+	}
+	// The digest is what a continuation reads: it names the goal and what was
+	// done, so the model need not dig through the archive to learn either.
+	if !strings.Contains(pointer, "What this conversation was") || !strings.Contains(pointer, "standing constraint") {
+		t.Fatalf("the pointer does not carry the digest:\n%s", pointer)
+	}
+	// The wording that made a model restate its recovery every turn is gone.
+	if strings.Contains(pointer, "recover from it") || strings.Contains(pointer, "say what you will do next") {
+		t.Fatalf("the pointer still asks for a recovery recital:\n%s", pointer)
 	}
 	if !strings.Contains(pointer, "the API contract") {
 		t.Fatalf("the pointer dropped the requested focus:\n%s", pointer)
@@ -107,10 +116,10 @@ func TestAnArchiveNeverHoldsLocalOnlyOutput(t *testing.T) {
 	}
 }
 
-// Nothing of the conversation is held back: after a fold between turns the
-// context is the system prompt and the one pointer, the first user turn, the
-// recent turns and the user's own words included, and the archive has them all.
-func TestAFoldRetainsNothingButThePointer(t *testing.T) {
+// Nothing of the conversation is held back: after a fold between turns
+// the context is the system prompt and one digest, and the archive has
+// the record.
+func TestAFoldRetainsTheDigestAndNothingButIt(t *testing.T) {
 	sess := &sessionstore.Session{Messages: []provider.Message{
 		{Role: provider.RoleSystem, Content: "sys"},
 		{Role: provider.RoleUser, Content: "FIRST-TURN codeword blue-whale"},
@@ -127,11 +136,19 @@ func TestAFoldRetainsNothingButThePointer(t *testing.T) {
 	}
 	visible := a.window().modelVisibleMessages()
 	if len(visible) != 2 || visible[0].Role != provider.RoleSystem || !isCompactionSummary(visible[1]) {
-		t.Fatalf("visible = %+v, want the system prompt and one pointer", visible)
+		t.Fatalf("visible = %+v, want the system prompt and one digest", visible)
 	}
-	for _, word := range []string{"blue-whale", "friday", "owner lin"} {
+	// The goal is the one thing the digest quotes: without it a continuation
+	// does not know what it is working on.
+	if !strings.Contains(visible[1].Content, "blue-whale") {
+		t.Fatalf("the digest does not carry the goal:\n%s", visible[1].Content)
+	}
+	// The rest of the conversation stays in the archive. A digest that
+	// repeated the turns would make the folded region searchable by accident
+	// and put the whole transcript back into the context it was folded out of.
+	for _, word := range []string{"friday", "owner lin", "filler"} {
 		if strings.Contains(visible[1].Content, word) {
-			t.Fatalf("the pointer carries %q; it must only point", word)
+			t.Fatalf("the digest carries %q; it must only carry the shape of the work", word)
 		}
 	}
 	files, _ := filepath.Glob(filepath.Join(dir, "session.outputs", "fold-*.md"))
