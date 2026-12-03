@@ -2,6 +2,7 @@
 package agent
 
 import (
+	"reasonix/internal/contract/tool"
 	"reasonix/internal/state/sessionstore"
 	"sync"
 
@@ -35,6 +36,10 @@ type steerInbox struct {
 	drainedQueue bool
 	// running is true while a Run is executing. Intake is open only then.
 	running bool
+	// wake releases a tool blocked on this turn's progress when guidance
+	// arrives. A turn held by a long wait would otherwise keep the guidance
+	// from ever reaching the model.
+	wake *tool.SteerWake
 }
 
 // open admits guidance for the Run that is starting.
@@ -49,13 +54,34 @@ func (s *steerInbox) open() {
 // was queued and the caller has to deliver it another way.
 func (s *steerInbox) admit(e steerEntry) bool {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if !s.running {
+		s.mu.Unlock()
 		return false
 	}
 	s.queue = append(s.queue, e)
 	s.drainedQueue = false
+	wake := s.wakeLocked()
+	s.mu.Unlock()
+	// The guidance is queued; now release whatever is holding the turn, so
+	// the next request can carry it. The work being waited for is not
+	// touched: a wait that returns early leaves its job running.
+	wake.Broadcast()
 	return true
+}
+
+// wakeLocked returns the turn's wake signal, creating it on first use.
+func (s *steerInbox) wakeLocked() *tool.SteerWake {
+	if s.wake == nil {
+		s.wake = tool.NewSteerWake()
+	}
+	return s.wake
+}
+
+// wakeSignal returns the signal that releases a tool blocked on this turn.
+func (s *steerInbox) wakeSignal() *tool.SteerWake {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.wakeLocked()
 }
 
 // take removes the next entry. Loading its body is the caller's, so no inbox

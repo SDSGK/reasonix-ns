@@ -1,18 +1,8 @@
 package evidence
 
 import (
-	"encoding/json"
-	"path/filepath"
 	"testing"
 )
-
-func existsIn(files ...string) Exists {
-	set := map[string]bool{}
-	for _, f := range files {
-		set[filepath.Clean(filepath.Join("/ws", f))] = true
-	}
-	return ExistsUnder("/ws", func(p string) bool { return set[filepath.Clean(p)] })
-}
 
 func shellReceipt(command string, output int) Receipt {
 	return Receipt{ToolName: "bash", Command: command, Success: true, OutputBytes: output}
@@ -20,47 +10,46 @@ func shellReceipt(command string, output int) Receipt {
 
 func TestEffectWatchVaryingEchoIsNoEffect(t *testing.T) {
 	w := NewEffectWatch()
-	exists := existsIn("main.go")
 	for _, cmd := range []string{"echo step 1", "echo step 2", `echo "doing it"`, "printf 'x %s' 3"} {
-		if w.RoundHadEffect([]Receipt{shellReceipt(cmd, 12)}, exists) {
+		if w.RoundHadEffect([]Receipt{shellReceipt(cmd, 12)}) {
 			t.Fatalf("%q counted as an effect", cmd)
 		}
 	}
 }
 
-func TestEffectWatchShellReadOfNewPathCountsOnce(t *testing.T) {
+// Reading is not progress. A run that opens file after file has changed
+// nothing and learned nothing the host can see, so those rounds must not
+// reset the stall counter — otherwise a read-only loop is invisible to the
+// watch that exists to catch it.
+func TestEffectWatchReadsAreNotEffects(t *testing.T) {
 	w := NewEffectWatch()
-	exists := existsIn("a.go", "b.go")
-	if !w.RoundHadEffect([]Receipt{shellReceipt("cat a.go | head -n 20", 40)}, exists) {
-		t.Fatal("first read of a.go through a pipeline was not an effect")
-	}
-	if w.RoundHadEffect([]Receipt{shellReceipt("sed -n 1,5p a.go", 40)}, exists) {
-		t.Fatal("reading a.go again counted as new")
-	}
-	if !w.RoundHadEffect([]Receipt{shellReceipt("grep -n foo b.go", 40)}, exists) {
-		t.Fatal("first read of b.go was not an effect")
-	}
-	if w.RoundHadEffect([]Receipt{shellReceipt("cat missing.go", 0)}, exists) {
-		t.Fatal("a command with no output counted as a read")
+	for _, cmd := range []string{
+		"cat a.go",
+		"cat a.go | head -n 20",
+		"sed -n 1,5p a.go",
+		"grep -n foo b.go",
+		"ls -R internal/",
+	} {
+		if w.RoundHadEffect([]Receipt{shellReceipt(cmd, 40)}) {
+			t.Fatalf("reading with %q counted as an effect", cmd)
+		}
 	}
 }
 
-func TestEffectWatchReadToolRequestsAreIdentities(t *testing.T) {
+// The same holds for a tool that only fetches: a URL read is a read.
+func TestEffectWatchReadToolRequestsAreNotEffects(t *testing.T) {
 	w := NewEffectWatch()
-	read := func(args string) Receipt {
-		return Receipt{ToolName: "web_fetch", Args: json.RawMessage(args), Success: true, Read: true, OutputBytes: 100}
+	read := func(url string) Receipt {
+		return Receipt{ToolName: "web_fetch", Args: []byte(`{"url":"` + url + `"}`), Success: true, Read: true, OutputBytes: 100}
 	}
-	if !w.RoundHadEffect([]Receipt{read(`{"url":"https://a.example"}`)}, nil) {
-		t.Fatal("a new URL was not an effect")
-	}
-	if w.RoundHadEffect([]Receipt{read(`{"url":"https://a.example"}`)}, nil) {
-		t.Fatal("the same URL again was an effect")
-	}
-	if !w.RoundHadEffect([]Receipt{read(`{"url":"https://b.example"}`)}, nil) {
-		t.Fatal("a second new URL was not an effect")
+	for _, u := range []string{"https://a.example", "https://b.example"} {
+		if w.RoundHadEffect([]Receipt{read(u)}) {
+			t.Fatalf("fetching %s counted as an effect", u)
+		}
 	}
 }
 
+// What does count is a change the host can point at.
 func TestEffectWatchStateAndDelegation(t *testing.T) {
 	cases := []Receipt{
 		{ToolName: "write_file", Success: true, Write: true},
@@ -69,11 +58,11 @@ func TestEffectWatchStateAndDelegation(t *testing.T) {
 		{ToolName: "spawn_agents", Success: true, OutputBytes: 10},
 	}
 	for _, r := range cases {
-		if !NewEffectWatch().RoundHadEffect([]Receipt{r}, nil) {
+		if !NewEffectWatch().RoundHadEffect([]Receipt{r}) {
 			t.Fatalf("%+v was not an effect", r)
 		}
 	}
-	if NewEffectWatch().RoundHadEffect([]Receipt{{ToolName: "write_file", Write: true}}, nil) {
+	if NewEffectWatch().RoundHadEffect([]Receipt{{ToolName: "write_file", Write: true}}) {
 		t.Fatal("a failed write counted as an effect")
 	}
 }
@@ -84,13 +73,25 @@ func TestEffectWatchCheckMovingIsAnEffectRepeatingIsNot(t *testing.T) {
 		return Receipt{ToolName: "bash", Command: "go test ./...", Success: exit == 0, ExitCode: code(exit), OutputBytes: 30}
 	}
 	w := NewEffectWatch()
-	if w.RoundHadEffect([]Receipt{run(1)}, nil) {
+	if w.RoundHadEffect([]Receipt{run(1)}) {
 		t.Fatal("the first run of a check is a baseline, not a change")
 	}
-	if w.RoundHadEffect([]Receipt{run(1)}, nil) {
+	if w.RoundHadEffect([]Receipt{run(1)}) {
 		t.Fatal("a check failing the same way again counted as an effect")
 	}
-	if !w.RoundHadEffect([]Receipt{run(0)}, nil) {
+	if !w.RoundHadEffect([]Receipt{run(0)}) {
 		t.Fatal("a check turning green was not an effect")
+	}
+}
+
+// A run that reads and reads and finally writes is one that made progress;
+// the watch must not have lost the write behind the reads that preceded it.
+func TestEffectWatchAWriteAfterReadsStillCounts(t *testing.T) {
+	w := NewEffectWatch()
+	if w.RoundHadEffect([]Receipt{shellReceipt("cat a.go", 40)}) {
+		t.Fatal("the read was an effect")
+	}
+	if !w.RoundHadEffect([]Receipt{{ToolName: "edit_file", Success: true, Write: true}}) {
+		t.Fatal("the write was not an effect")
 	}
 }

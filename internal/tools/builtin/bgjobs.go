@@ -259,6 +259,10 @@ func (waitJob) Execute(ctx context.Context, args json.RawMessage) (string, error
 	}
 	waitSeconds, capped := clampWaitSeconds(p.TimeoutSeconds)
 	opts := jobs.WaitOptions{Timeout: time.Duration(waitSeconds) * time.Second}
+	// Guidance that arrives while this wait holds the turn releases it. The
+	// job is not touched: it keeps running, and the model reads its output
+	// again when it wants it. A turn with no wake signal waits as before.
+	opts.Interrupt = tool.SteerWakeFrom(ctx).Current()
 	if emit, ok := tool.ProgressFrom(ctx); ok {
 		opts.Echo = emit
 	}
@@ -282,6 +286,9 @@ func (waitJob) Execute(ctx context.Context, args json.RawMessage) (string, error
 	}
 	if outcome == jobs.WaitMatched {
 		b.WriteString("Returned early: a job wrote something matching until_output_matches.\n\n")
+	}
+	if outcome == jobs.WaitInterrupted {
+		b.WriteString("Waiting ended early: guidance arrived while this wait was holding the turn. The job keeps running — read its output with bash_output when you want it.\n\n")
 	}
 	running := false
 	for i, r := range results {

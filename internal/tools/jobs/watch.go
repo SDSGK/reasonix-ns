@@ -24,6 +24,9 @@ type WaitOptions struct {
 	// Echo receives what the jobs write while the wait lasts, as whole lines,
 	// starting from their latest output. Never called under a job's lock.
 	Echo func(string)
+	// Interrupt releases the wait early without touching the work it watches:
+	// the caller stops waiting and the job keeps running.
+	Interrupt <-chan struct{}
 }
 
 // WaitOutcome says why a wait ended. A job still running means one thing after
@@ -35,6 +38,9 @@ const (
 	WaitMatched   WaitOutcome = "matched"
 	WaitTimedOut  WaitOutcome = "timeout"
 	WaitCancelled WaitOutcome = "cancelled"
+	// WaitInterrupted means the caller stopped waiting on purpose — guidance
+	// arrived — while the work it watched kept running.
+	WaitInterrupted WaitOutcome = "interrupted"
 )
 
 // outputWatch wakes one wait when a job writes something its pattern matches.
@@ -187,6 +193,10 @@ func (m *Manager) WaitForSession(ctx context.Context, parentSession string, ids 
 			return finish(WaitTimedOut)
 		case <-matched:
 			return finish(WaitMatched)
+		case <-opts.Interrupt:
+			// The caller stopped waiting; the job keeps running and the
+			// caller asks for its output again when it wants it.
+			return finish(WaitInterrupted)
 		}
 	}
 	return finish(WaitFinished)

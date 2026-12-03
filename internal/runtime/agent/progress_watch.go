@@ -3,7 +3,6 @@ package agent
 import (
 	"context"
 	"fmt"
-	"os"
 
 	"reasonix/internal/contract/event"
 	"reasonix/internal/safety/evidence"
@@ -82,7 +81,7 @@ func (a *Agent) settleProgressRound(ctx context.Context, state *turnRuntime, mar
 		if w.effects == nil {
 			w.effects = evidence.NewEffectWatch()
 		}
-		effect := w.effects.RoundHadEffect(a.task.ledger.ReceiptsSince(mark.receipts), a.progressExists())
+		effect := w.effects.RoundHadEffect(a.task.ledger.ReceiptsSince(mark.receipts))
 		if effect || a.task.todoRevs.progress != mark.todo {
 			w.idle, w.spentAtEffect = 0, state.budget.promptTokens
 		} else if cfg.Rounds > 0 {
@@ -137,15 +136,6 @@ func (a *Agent) progressReport(cfg ProgressWatch, idle, promptTokens int) event.
 	return report
 }
 
-// progressExists stats a shell operand against the workspace the host observes
-// effects in, which is where the shell tool runs.
-func (a *Agent) progressExists() evidence.Exists {
-	return evidence.ExistsUnder(a.observeRoot, func(p string) bool {
-		_, err := os.Stat(p)
-		return err == nil
-	})
-}
-
 // noProgressPause ends a Run the user asked to have paused once it stalls. The
 // work is saved and the next message continues it with the watch zeroed.
 type noProgressPause struct {
@@ -160,7 +150,7 @@ func newNoProgressPause(r event.ProgressWatch) *noProgressPause {
 			"%d input tokens since the run last did anything observable, %d times the model's context window", r.PromptTokens, r.TokenMultiple)}
 	}
 	return &noProgressPause{limit: r.RoundLimit, key: "progress_watch.rounds", detail: fmt.Sprintf(
-		"%d tool rounds in a row changed no file, moved no check or task step, read nothing new and brought back no delegated result", r.IdleRounds)}
+		"%d tool rounds in a row changed no file, moved no check or task step and brought back no delegated result", r.IdleRounds)}
 }
 
 func (e *noProgressPause) Error() string {
