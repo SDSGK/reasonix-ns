@@ -43,7 +43,17 @@ export function useSidePanelOpen(scope: string): boolean {
 /** focusSideEntry hands the focus back to the switch that opened the panel,
  *  so closing it leaves the keyboard where it started. The switch is in the
  *  title bar and the panel is in the pane, so one of them has to look the
- *  other up. */
+ *  other up.
+ *
+ *  A narrow title bar gathers its switches into the more tray, so the switch
+ *  that opened the panel may be out of sight when the panel closes: the focus
+ *  has to land on something the reader can see, which is the tray's own
+ *  switch in that case. */
 export function focusSideEntry(): void {
-  document.querySelector<HTMLElement>('[data-action="side.toggle"]')?.focus();
+  const entry = document.querySelector<HTMLElement>('[data-action="side.toggle"]');
+  if (entry && entry.getClientRects().length > 0) {
+    entry.focus();
+    return;
+  }
+  document.querySelector<HTMLElement>('.chrome .r-more')?.focus();
 }
