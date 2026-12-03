@@ -84,9 +84,15 @@ it("keeps a menu that is open from opening again by hover", async () => {
   expect(menu()).not.toBeNull();
 });
 
-it("draws the toolbar with a rule on its left edge", () => {
-  const rule = /\.studio-tools\s*\{([^}]*)\}/.exec(shell)?.[1] ?? "";
-  expect(rule, "no rule for .studio-tools").not.toBe("");
-  expect(rule).toMatch(/border-left:\s*1px solid var\(--(hair|border)\)/);
-  expect(rule).not.toMatch(/#[0-9a-f]{3,8}|rgba?\(|oklch\(/);
+// The foot of the rail is separated from the rail above it by a hairline
+// across its width. A vertical rule beside the toolbar instead would stand
+// next to the settings button with nothing to align to, which is what a
+// reader sees as a stray border.
+it("draws no vertical rule beside the toolbar, and separates the foot with a hairline", () => {
+  const tools = [...shell.matchAll(/\.studio-tools\s*\{([^}]*)\}/g)].map((match) => match[1]).join(" ");
+  expect(tools).not.toMatch(/border-left/);
+  const foot = /\.railfoot::before\s*\{([^}]*)\}/.exec(shell)?.[1] ?? "";
+  expect(foot, "no rule for .railfoot::before").not.toBe("");
+  expect(foot).toMatch(/height:\s*1px/);
+  expect(foot).toMatch(/background:\s*var\(--hair\)/);
 });

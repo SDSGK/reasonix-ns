@@ -6,6 +6,15 @@ export interface SideProgress {
   tool?: string;
 }
 
+/** A side conversation the kernel opened: its id, and how long it will be
+ *  held before the kernel releases it for sitting idle. The window travels
+ *  with the handle so the window that shows the panel knows when the
+ *  conversation behind the record is gone. */
+export interface SideHandle {
+  id: string;
+  idleSeconds: number;
+}
+
 const interrupted = () => new HttpError(502, "The side answer ended before completion", { code: "side.failed" });
 
 export async function readSideAnswer(response: Response, progress?: (value: SideProgress) => void): Promise<string> {

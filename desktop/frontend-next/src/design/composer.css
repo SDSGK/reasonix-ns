@@ -45,6 +45,13 @@
 
 .compose .row { margin: 0; padding: 6px 8px 8px; gap: 2px; flex-wrap: nowrap; align-items: center; border: 0; border-radius: 0; background: transparent; }
 .compose .turntools { gap: 2px; align-items: center; flex-wrap: nowrap; }
+/* The two that work on what is being written take their place just left of
+   the model that would answer them. The free space of the row is what stands
+   between them and the controls that bring work in, so it is taken by the
+   first of the two rather than by the model. */
+:root:not([data-fold~="phone"]) .compose .turntools > .studio-sideask { order: 5; margin-left: auto; }
+:root:not([data-fold~="phone"]) .compose .turntools > .studio-refine { order: 5; }
+:root:not([data-fold~="phone"]) .compose .turntools:not(:has(.studio-sideask)) > .studio-refine { margin-left: auto; }
 .compose .go { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; }
 .compose .go > .prompt {
   display: inline-flex; align-items: center; justify-content: center;
@@ -83,6 +90,13 @@
 .compose .studio-attach > .studio-icon { width: 16px; height: 16px; stroke-width: 1.45; }
 .compose .studio-attach:hover, .compose .studio-attach[aria-pressed="true"] { background: var(--overlay); color: var(--text); }
 .compose .studio-attach:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* The one control that brings work in wears a frame: a way in is not one
+   more glyph among pills, and the frame says which one it is. */
+.compose .studio-addfile {
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: transparent;
+}
 
 .compose .studio-model-group { position: relative; gap: 0; padding: 0; min-height: 28px; }
 .compose .studio-model-control .model-picker { gap: 6px; padding: 0 8px 0 5px; max-width: 100%; justify-content: flex-start; font: var(--w-reg) var(--fs-ui)/1 var(--ui); }
@@ -126,7 +140,7 @@
 @container conversation (max-width: 420px) {
   .compose .studio-effort-reading, .compose .studio-model-sep { display: none; }
 }
-.compose .studio-model-group { flex: 0 1 auto; min-width: 0; margin-left: auto; }
+.compose .studio-model-group { flex: 0 1 auto; min-width: 0; }
 .compose .studio-model-hint {
   display: inline-flex; align-items: center; gap: 4px;
   flex: 0 1 auto; min-width: 0; max-width: min(220px, 26cqw); margin-right: 6px;
@@ -214,6 +228,27 @@
 .slashmenu .mi .ds ~ .ds { flex-basis: 100%; padding-left: 96px; font-size: var(--fs-meta); color: var(--faint); }
 .slashmenu .mi[data-on]::before { content: none; }
 .slashmenu .mi[data-kind="builtin"] .rt, .slashmenu .mi[data-kind="file"] .rt, .slashmenu .mi[data-kind="dir"] .rt { display: none; }
+/* The panel that stands beside the list says what the one line of a row had
+   to cut away. It is the second column of the menu, not a layer over it:
+   the list stays where it was and the reading has its own place. */
+.slashmenu.has-detail { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 300px); grid-template-rows: minmax(0, 1fr) auto; max-width: 720px; }
+.slashmenu.has-detail .mlist { grid-column: 1; grid-row: 1; }
+.slashmenu.has-detail .mkeys { grid-column: 1; grid-row: 2; }
+.slashmenu.has-detail .skilldetail { grid-column: 2; grid-row: 1 / span 2; }
+.skilldetail { display: flex; flex-direction: column; min-width: 0; padding: 8px 10px; border-left: 1px solid var(--hair); overflow: hidden; }
+.skilldetail-head { display: flex; align-items: baseline; gap: 8px; }
+.skilldetail-name { font: var(--w-semi) var(--fs-ui) var(--mono); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.skilldetail-kind { margin-left: auto; font: var(--w-reg) var(--fs-micro) var(--ui); color: var(--faint); white-space: nowrap; }
+.skilldetail-body { margin-top: 6px; overflow-y: auto; min-height: 0; font: var(--w-reg) var(--fs-ui)/1.5 var(--ui); color: var(--muted); }
+.skilldetail-body:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.skilldetail-desc { margin: 0 0 6px; color: var(--text); }
+.skilldetail-arg { margin: 0 0 4px; }
+.skilldetail-arg b { color: var(--text); font-weight: var(--w-med); }
+@container conversation (max-width: 620px) {
+  .slashmenu.has-detail { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto; }
+  .slashmenu.has-detail .mkeys { grid-column: 1; grid-row: 3; }
+  .slashmenu.has-detail .skilldetail { grid-column: 1; grid-row: 2; border-left: 0; border-top: 1px solid var(--hair); }
+}
 .compose .refine-card { display: block; margin: 10px 12px 0; padding: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--raised); }
 .compose .refine-card:is([data-phase="ready"], [data-phase="failed"]) { border-color: var(--accent); }
 .compose .refine-card > header { gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--hair); font: var(--w-semi) var(--fs-ui)/1.4 var(--ui); }

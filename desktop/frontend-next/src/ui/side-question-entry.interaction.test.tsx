@@ -2,30 +2,58 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import "./testkit";
+import { Chrome } from "./Chrome";
 import { Pane } from "./Pane";
 import { MockPort } from "../port/mock";
 import type { RuntimeView } from "../port/hub";
+import { setSidePanelOpen } from "./sideOpen";
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => {
+  cleanup();
+  setSidePanelOpen("p1", false);
+  vi.restoreAllMocks();
+});
 
-function mount(port = new MockPort()) {
-  return render(<Pane port={port} rt={{ id: "p1", root: "/w", name: "w" } as RuntimeView}
-    title="w" active visible sideHost={null} side={false} onFocus={() => {}} onReport={() => {}}
-    onSessionChanged={() => {}} pulse={0} findPulse={0} onSettings={() => {}} needsProject={false}
-    onOpenProject={() => {}} onKeepHere={() => {}} theme="dark" dockW={560} dockMax={880} onDockW={() => {}} />);
+// The switch that opens the side conversation stands in the window's title bar,
+// above the pane: the window says which pane's panel stands open, and the pane
+// draws it. So the two are mounted together here, sharing one scope — which is
+// how the window and the pane address the same conversation in the app.
+function mount(port = new MockPort(), id = "p1") {
+  return render(<>
+    <Chrome
+      port={port}
+      status={null}
+      workspace={null}
+      title="w"
+      steer={0}
+      account={null}
+      theme="light"
+      onTheme={() => {}}
+      onFind={() => {}}
+      view="flow"
+      rows={0}
+      surfaces={0}
+      onView={() => {}}
+      scope={id}
+    />
+    <Pane port={port} rt={{ id, root: "/w", name: "w" } as RuntimeView}
+      title="w" active visible sideHost={null} side={false} onFocus={() => {}} onReport={() => {}}
+      onSessionChanged={() => {}} pulse={0} findPulse={0} onSettings={() => {}} needsProject={false}
+      onOpenProject={() => {}} onKeepHere={() => {}} theme="dark" dockW={560} dockMax={880} onDockW={() => {}} />
+  </>);
 }
 
 const entry = (root: ParentNode) => root.querySelector<HTMLButtonElement>('[data-action="side.toggle"]');
 
-it("the side question is an icon in the composer toolbar, right after the attach button", async () => {
+it("the side question is an icon in the window's title bar, not in the composer's row", async () => {
   const view = mount();
   await waitFor(() => expect(entry(view.container)).not.toBeNull());
   const button = entry(view.container)!;
-  expect(button.closest(".turntools")).not.toBeNull();
-  expect(button.previousElementSibling?.getAttribute("aria-label")).toBe("添加附件");
+  // It asks the model something, and the window is what holds the switch that
+  // says which pane's panel stands open.
+  expect(button.closest(".turntools")).toBeNull();
   expect(button.getAttribute("aria-label")).toBe("辅助会话");
   expect(button.textContent).not.toContain("辅助会话 ");
-  expect(view.container.querySelector(".sidetoggle")).toBeNull();
 });
 
 it("opens and closes the side panel, and says which state it is in", async () => {

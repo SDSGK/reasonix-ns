@@ -1,9 +1,32 @@
 .turntools .studio-attach[aria-pressed="true"] { color: var(--text); background: var(--hair); }
+/* The panel floats over the conversation's own top-right corner, so it reads
+   as a layer above the transcript rather than as part of the input box. The
+   size it was left at is remembered, and the drag handle is on the corner it
+   grows from. */
 .sidepanel {
-  position: absolute; left: 0; bottom: calc(100% + 9px); z-index: 30; width: min(420px, 100%); max-height: var(--side-room, 420px);
-  display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--r-md); transform-origin: bottom left;
+  position: absolute; top: 10px; right: 10px; z-index: 30;
+  width: var(--side-panel-w, 420px); max-width: calc(100% - 20px);
+  height: var(--side-panel-h, 460px); max-height: calc(100% - 20px);
+  display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-md);
   background: var(--raised); color: var(--text); box-shadow: 0 12px 32px -12px rgba(0, 0, 0, .45);
+  /* The panel folds to a small bar and unfolds to the size it was left at, and
+     the two move together so the fold reads as one motion rather than two. */
+  transition: width var(--m-panel), height var(--m-panel);
 }
+/* Folded, the panel is a bar of its own title: it has to fit what is left of
+   the conversation, so it is narrow as well as short. */
+.sidepanel[data-collapsed] { width: var(--side-panel-w-collapsed, 220px); height: var(--side-panel-h-collapsed, 50px); }
+/* The badges that describe the panel have no room in a bar, and the title
+   bar tightens around what is left. */
+.sidepanel[data-collapsed] > header { padding: 8px 10px; border-bottom: 0; }
+.sidepanel[data-collapsed] > header .sidebadge { display: none; }
+/* Dragging the corner is the size changing under the pointer, so it must not
+   wait for a transition to catch up. */
+.sidepanel[data-resizing] { transition: none; }
+/* Unfolding brings the conversation back into view rather than making it
+   appear, so it arrives the way the panel itself does. The shared entrance is
+   what a card uses elsewhere, so the panel does not invent its own. */
+.sidepanel[data-entering] .sidecontent { animation: m-card var(--t-panel) var(--ease-out); }
 .sidepanel > header { flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
 .sidepanel > header span { display: grid; gap: 2px; }
 .sidepanel > header b { font: var(--w-med) var(--fs-meta)/1.3 var(--ui); }
@@ -30,14 +53,18 @@
 .sidesend { padding: 0 12px; border: 1px solid var(--text); border-radius: var(--r-sm); background: var(--text); color: var(--surface); font: var(--w-med) var(--fs-meta)/1 var(--ui); cursor: pointer; }
 .sidesend:disabled { opacity: .45; cursor: default; }
 
-.sidecontent { min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.sidecontent { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .sidecontent[hidden] { display: none; }
 .sideactions { display: flex; align-items: center; gap: 8px; }
 .sidepanel > header .sidecollapse { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; }
 .sidecollapse svg { width: 16px; height: 16px; }
 .sidecollapse[aria-expanded="false"] svg { transform: rotate(180deg); }
-.sidepanel[data-collapsed] > header { border-bottom: 0; }
-.sidepanel { width: min(400px, 100%); background: var(--float); container-type: inline-size; }
+.sidepanel { background: var(--float); container-type: inline-size; }
+/* The panel grows from its bottom-left corner, the one corner that is free:
+   its top and right edges stay against the conversation's own edges. */
+.sideresize { position: absolute; left: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; touch-action: none; }
+.sideresize::after { content: ""; position: absolute; left: 3px; bottom: 3px; width: 8px; height: 8px; border-left: 2px solid var(--faint); border-bottom: 2px solid var(--faint); opacity: .55; }
+.sideresize:hover::after { opacity: 1; border-color: var(--text); }
 .sidepanel > header { align-items: center; justify-content: flex-start; gap: 8px; border-bottom-color: var(--hair); }
 .sidepanel > header > .studio-icon { width: 16px; height: 16px; flex: none; color: var(--muted); }
 .sidepanel > header b { font: var(--w-semi) var(--fs-ui)/1.3 var(--ui); flex: none; white-space: nowrap; }

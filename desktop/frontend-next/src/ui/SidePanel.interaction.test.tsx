@@ -1,17 +1,20 @@
 // @vitest-environment jsdom
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "./testkit";
 import { SidePanel } from "./SidePanel";
+import { useSideSession } from "./sidesession";
 import { MockPort } from "../port/mock";
 import type { AgentPort } from "../port/port";
-import type { SideProgress } from "../port/side";
+import { HttpError } from "../port/http_error";
+import type { SideHandle, SideProgress } from "../port/side";
 
-function deferred() {
-  let resolve!: (value: string) => void;
-  let reject!: (error: Error) => void;
-  const promise = new Promise<string>((ok, fail) => { resolve = ok; reject = fail; });
+function deferred<T = string>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: Error) => void;
+  const promise = new Promise<T>((ok, fail) => { resolve = ok; reject = fail; });
   return { promise, resolve, reject };
 }
 
@@ -20,10 +23,41 @@ afterEach(() => {
   window.getSelection()?.removeAllRanges();
 });
 
+// The panel shows a conversation the pane holds: closing the panel hides it
+// and keeps the record, and only the pane going away ends it.
+function Drawer({
+  port,
+  onClose,
+  onQuote,
+}: {
+  port: AgentPort;
+  onClose?: () => void;
+  onQuote?: (text: string) => void;
+}) {
+  const session = useSideSession(port);
+  const [open, setOpen] = useState(true);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>打开辅助会话</button>
+      {open ? (
+        <SidePanel
+          session={session}
+          scope="test"
+          onClose={() => {
+            setOpen(false);
+            onClose?.();
+          }}
+          onQuote={onQuote}
+        />
+      ) : null}
+    </>
+  );
+}
+
 function draw(extra: Partial<AgentPort> = {}) {
   const port = Object.assign(new MockPort(), extra) as unknown as AgentPort;
   const onClose = vi.fn();
-  const view = render(<SidePanel port={port} onClose={onClose} />);
+  const view = render(<Drawer port={port} onClose={onClose} />);
   return { port, onClose, view };
 }
 
@@ -57,7 +91,7 @@ describe("the side conversation panel", () => {
   it("carries an answer back to the main input as a quotation", async () => {
     const onQuote = vi.fn();
     const port = new MockPort() as unknown as AgentPort;
-    render(<SidePanel port={port} onClose={vi.fn()} onQuote={onQuote} />);
+    render(<Drawer port={port} onClose={vi.fn()} onQuote={onQuote} />);
     await userEvent.type(await screen.findByRole("textbox", { name: "向辅助会话提问" }), "这个函数做什么？");
     await userEvent.click(screen.getByRole("button", { name: "发送" }));
     await userEvent.click(await screen.findByRole("button", { name: "把这段回答引用到主输入框" }));
@@ -109,18 +143,24 @@ describe("the side conversation panel", () => {
     await waitFor(() => expect(ask).toHaveBeenCalledWith(expect.any(String), "问题", [], expect.any(Function)));
   });
 
-  it("discards the conversation when it is closed", async () => {
+  it("keeps the record when the panel is closed, and does not take the conversation with it", async () => {
     const { port, onClose } = draw();
     const close = vi.spyOn(port, "closeSide");
     await userEvent.type(await screen.findByRole("textbox", { name: "向辅助会话提问" }), "问");
     await userEvent.click(screen.getByRole("button", { name: "发送" }));
     await screen.findByText(/只读回答/);
     await userEvent.click(screen.getByRole("button", { name: "关闭辅助会话" }));
-    expect(close).toHaveBeenCalledOnce();
     expect(onClose).toHaveBeenCalledOnce();
+    // The kernel's copy is released by its own idle window, not by a panel
+    // that merely stopped being shown.
+    expect(close).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("button", { name: "打开辅助会话" }));
+    expect(await screen.findByText(/只读回答/)).toBeTruthy();
+    expect(screen.getByText("问")).toBeTruthy();
   });
 
-  it("closes the conversation it opened even when it is unmounted without a click", async () => {
+  it("closes the conversation it opened when the pane goes away", async () => {
     const { port, view } = draw();
     const close = vi.spyOn(port, "closeSide");
     await userEvent.type(await screen.findByRole("textbox", { name: "向辅助会话提问" }), "问");
@@ -128,6 +168,18 @@ describe("the side conversation panel", () => {
     await screen.findByText(/只读回答/);
     view.unmount();
     await waitFor(() => expect(close).toHaveBeenCalledOnce());
+  });
+
+  it("clears the record and releases the conversation on a new chat", async () => {
+    const { port } = draw();
+    const close = vi.spyOn(port, "closeSide");
+    await userEvent.type(await screen.findByRole("textbox", { name: "向辅助会话提问" }), "问");
+    await userEvent.click(screen.getByRole("button", { name: "发送" }));
+    await screen.findByText(/只读回答/);
+    await userEvent.click(screen.getByRole("button", { name: "新会话" }));
+    await waitFor(() => expect(close).toHaveBeenCalledOnce());
+    expect(screen.queryByText(/只读回答/)).toBeNull();
+    expect((screen.getByRole("textbox", { name: "向辅助会话提问" }) as HTMLTextAreaElement).value).toBe("");
   });
 
   it("says so when the question fails, and keeps what was typed", async () => {
@@ -258,21 +310,54 @@ describe("the side conversation panel", () => {
   });
 
   it("does not send a question after being closed while its conversation is opening", async () => {
-    const opening = deferred();
-    const { port, onClose, view } = draw({ openSide: () => opening.promise });
+    const opening = deferred<SideHandle>();
+    const { port, onClose, view } = draw({ openSide: () => opening.promise as never });
     const ask = vi.spyOn(port, "askSide");
     const close = vi.spyOn(port, "closeSide");
-    await userEvent.type(screen.getByRole("textbox", { name: "向辅助会话提问" }), "question");
+    await userEvent.type(await screen.findByRole("textbox", { name: "向辅助会话提问" }), "question");
     await userEvent.click(screen.getByRole("button", { name: "发送" }));
     await userEvent.click(screen.getByRole("button", { name: "关闭辅助会话" }));
     expect(onClose).toHaveBeenCalledOnce();
     view.unmount();
-    opening.resolve("closed-before-opened");
+    opening.resolve({ id: "closed-before-opened", idleSeconds: 300 });
     await waitFor(() => expect(close).toHaveBeenCalledExactlyOnceWith("closed-before-opened"));
     expect(ask).not.toHaveBeenCalled();
   });
 });
 
+describe("a released side conversation", () => {
+  it("says the kernel released it, keeps the record, and asks for a new conversation", async () => {
+    const { port } = draw();
+    vi.spyOn(port, "askSide").mockRejectedValue(
+      new HttpError(410, "that side question was released after it sat idle", { code: "side.released" }),
+    );
+    await userEvent.type(await screen.findByRole("textbox", { name: "向辅助会话提问" }), "问");
+    await userEvent.click(screen.getByRole("button", { name: "发送" }));
+    expect(await screen.findByText(/长时间未交互/)).toBeTruthy();
+    // The box is closed to questions: the thread behind the record is gone.
+    const box = screen.getByRole("textbox", { name: "向辅助会话提问" }) as HTMLTextAreaElement;
+    expect(box.readOnly).toBe(true);
+    expect((screen.getByRole("button", { name: "发送" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("starts a new conversation when asked, and takes questions again", async () => {
+    const { port } = draw();
+    const close = vi.spyOn(port, "closeSide");
+    vi.spyOn(port, "askSide").mockRejectedValueOnce(
+      new HttpError(410, "that side question was released after it sat idle", { code: "side.released" }),
+    ).mockResolvedValueOnce("新的回答");
+    await userEvent.type(await screen.findByRole("textbox", { name: "向辅助会话提问" }), "问");
+    await userEvent.click(screen.getByRole("button", { name: "发送" }));
+    await screen.findByText(/长时间未交互/);
+    await userEvent.click(screen.getByRole("button", { name: "新会话" }));
+    await waitFor(() => expect(close).not.toHaveBeenCalled());
+    const box = screen.getByRole("textbox", { name: "向辅助会话提问" }) as HTMLTextAreaElement;
+    expect(box.readOnly).toBe(false);
+    await userEvent.type(box, "再来一次");
+    await userEvent.click(screen.getByRole("button", { name: "发送" }));
+    await screen.findByText("新的回答");
+  });
+});
 
 describe("collapsing a side question without discarding it", () => {
   it("keeps draft and quotes while hiding the panel controls", async () => {
@@ -307,7 +392,7 @@ describe("collapsing a side question without discarding it", () => {
     vi.spyOn(port, "askSide").mockImplementation(() => new Promise((resolve, reject) => { finish = resolve; fail = reject; }));
     const open = vi.spyOn(port, "openSide");
     const close = vi.spyOn(port, "closeSide");
-    await userEvent.type(screen.getByRole("textbox", { name: "向辅助会话提问" }), "question");
+    await userEvent.type(await screen.findByRole("textbox", { name: "向辅助会话提问" }), "question");
     await userEvent.click(screen.getByRole("button", { name: "发送" }));
     await waitFor(() => expect(open).toHaveBeenCalledOnce());
     await userEvent.click(screen.getByRole("button", { name: "收起辅助会话" }));
@@ -320,6 +405,10 @@ describe("collapsing a side question without discarding it", () => {
     expect(open).toHaveBeenCalledOnce();
     await userEvent.click(screen.getByRole("button", { name: "收起辅助会话" }));
     fireEvent.keyDown(screen.getByRole("button", { name: "展开辅助会话" }), { key: "Escape" });
-    await waitFor(() => expect(close).toHaveBeenCalledOnce());
+    // Closing the panel hides it and keeps what was said in it: the kernel's
+    // copy is released by its own idle window, not by a panel that stopped
+    // being shown.
+    await waitFor(() => expect(screen.queryByRole("button", { name: "关闭辅助会话" })).toBeNull());
+    expect(close).not.toHaveBeenCalled();
   });
 });
