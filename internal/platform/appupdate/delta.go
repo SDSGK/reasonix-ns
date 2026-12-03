@@ -221,12 +221,12 @@ func fetchChunks(ctx context.Context, t update.Transport, store string, missing 
 // deltaTransport reaches the mirror the way the full download does: the
 // default route first, the IPv4 one from the second attempt.
 func (c *capability) deltaTransport() (update.Transport, error) {
-	client, err := netclient.NewHTTPClient(update.ProxySpec(), netclient.TransportOptions{})
+	client, err := netclient.NewHTTPClient(update.ProxySpec(), netclient.TransportOptions{MaxIdleConnsPerHost: downloadConnections})
 	if err != nil {
 		return update.Transport{}, err
 	}
 	// Best-effort IPv4 route: a nil fallback just means retries reuse the first.
-	v4, _ := netclient.NewHTTPClient(update.ProxySpec(), netclient.TransportOptions{ForceIPv4: true})
+	v4, _ := netclient.NewHTTPClient(update.ProxySpec(), netclient.TransportOptions{ForceIPv4: true, MaxIdleConnsPerHost: downloadConnections})
 	return update.Transport{
 		Client:         client,
 		Fallback:       v4,

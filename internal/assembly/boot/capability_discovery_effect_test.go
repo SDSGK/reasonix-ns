@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -147,14 +148,19 @@ func TestEffectCapabilitySearchContractReachesFirstRequest(t *testing.T) {
 	t.Fatal("first provider request is missing use_capability")
 }
 
-// TestEffectDelegationIDsCarryTheirSchema closes the second half: an id the
-// provider schema hides is callable only if inspect hands back its arguments.
-// Description text alone left the model guessing them.
+// TestEffectDelegationIDsCarryTheirSchema closes the second half: an id
+// the provider schema hides is callable only if inspect hands back its
+// arguments. Description text alone left the model guessing them.
 func TestEffectDelegationIDsCarryTheirSchema(t *testing.T) {
-	results := probeCapabilities(t, "boot-capability-probe-schema", []string{
+	probe := &capabilityProbeProvider{calls: []string{
 		`{"action":"inspect","capability_id":"task:subagent"}`,
 		`{"action":"list"}`,
-	})
+	}}
+	runProbeWith(t, "boot-capability-probe-schema", probe, event.Discard)
+	results := probe.toolResults()
+	if len(results) != 2 {
+		t.Fatalf("expected 2 tool results, got %d: %v", len(results), results)
+	}
 	var inspected struct {
 		ID          string          `json:"id"`
 		Aliases     []string        `json:"aliases"`
@@ -174,7 +180,20 @@ func TestEffectDelegationIDsCarryTheirSchema(t *testing.T) {
 	if !strings.Contains(string(inspected.InputSchema), "tasks") {
 		t.Errorf("spawn_agents schema names no tasks argument:\n%s", inspected.InputSchema)
 	}
-	if !strings.Contains(results[1], "task:subagent") {
-		t.Errorf("action=list never names task:subagent, so nothing points a model at it:\n%s", results[1])
+	// The entry point is top-level now, so the catalog does not send a model
+	// to the proxy for it: list names what the provider schema hides.
+	if strings.Contains(results[1], "task:subagent") {
+		t.Errorf("action=list names task:subagent, but the entry point is on the provider schema now:\n%s", results[1])
+	}
+	probe.mu.Lock()
+	defer probe.mu.Unlock()
+	if len(probe.reqs) == 0 {
+		t.Fatal("provider received no request")
+	}
+	names := toolSchemaNames(probe.reqs[0].Tools)
+	for _, want := range delegationProviderTools {
+		if !slices.Contains(names, want) {
+			t.Errorf("the provider schema does not carry %q, so a model has to learn its shape the slow way\ntools=%v", want, names)
+		}
 	}
 }

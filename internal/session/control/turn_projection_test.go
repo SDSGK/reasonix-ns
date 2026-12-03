@@ -23,6 +23,7 @@ func TestTurnBlockOrderIsDeclared(t *testing.T) {
 		"session-scratch",
 		"available-skills",
 		"project-instructions",
+		"project-wiki",
 		"project-rules",
 		"scoped-rules",
 		"mcp-prompt-failure",

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"reasonix/internal/contract/config"
+	"reasonix/internal/contract/event"
 	"reasonix/internal/contract/provider"
 	"reasonix/internal/contract/tool"
 	"reasonix/internal/ext/skill"
@@ -111,6 +112,7 @@ func (r *skillSubagents) runWith(sctx context.Context, sk skill.Skill, task stri
 		Task:         task,
 		Kind:         "skill",
 		Name:         sk.Name,
+		Label:        event.TaskLabel("", task),
 		SystemPrompt: r.systemPrompt(sk),
 		Tools:        sk.AllowedTools,
 		Model:        subagentModelRef(r.cfg, sk),

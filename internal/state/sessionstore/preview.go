@@ -29,6 +29,7 @@ var TransientUserBlockTags = []string{
 	"current-date",
 	"session-scratch",
 	"project-instructions",
+	"project-wiki",
 	"project-rules",
 	"scoped-rules",
 	"capability-route",

@@ -132,6 +132,20 @@ func editTestLoop(dir string, n int) func(int) *provider.ToolCall {
 	}
 }
 
+// writeLoop changes the workspace every round. This is what a run that keeps
+// producing looks like from outside: a file the host can point at.
+func writeLoop(dir string, n int) func(int) *provider.ToolCall {
+	return func(round int) *provider.ToolCall {
+		if round > n {
+			return nil
+		}
+		return toolCall(fmt.Sprintf("write-%d", round), "write_file", map[string]string{
+			"path":    filepath.Join(dir, "out", fmt.Sprintf("f%02d.txt", round)),
+			"content": fmt.Sprintf("produced %d\n", round),
+		})
+	}
+}
+
 type watchRun struct {
 	err     error
 	reports []event.ProgressWatch
@@ -312,19 +326,24 @@ rounds = 4
 token_multiple = 1000
 `
 
-// Reading something new every round — a file, a search, a shell cat — is
-// progress, even with the most eager configuration.
-func TestEffectProgressWatchLeavesResearchAlone(t *testing.T) {
-	run := runWatch(t, func(dir string) func(int) *provider.ToolCall { return researchLoop(dir, 18) }, pausingUserConfig, "", 0, nil)
-	if run.err != nil {
-		t.Fatalf("research was paused: %v", run.err)
+// Reading is not progress. A run that opens file after file has changed
+// nothing the host can see, so the watch must be able to catch it — that is
+// what the stall counter is for. With the most eager configuration the run
+// pauses once the round limit is reached, and the model is told nothing.
+func TestEffectProgressWatchPausesAReadOnlyLoop(t *testing.T) {
+	const rounds = 25
+	run := runWatch(t, func(dir string) func(int) *provider.ToolCall { return researchLoop(dir, rounds) }, `
+[progress_watch]
+pause = true
+`, "", 0, nil)
+	info, ok := agent.InspectRunPause(run.err)
+	if !ok || info.Kind != agent.PauseKindNoProgress || info.Limit != config.DefaultProgressWatchRounds {
+		t.Fatalf("run error = %v (pause %+v, %v), want a no_progress pause at the default limit", run.err, info, ok)
 	}
-	if stalled := stalledReports(run.reports); len(stalled) > 0 {
-		t.Fatalf("research was reported as stalled: %+v", stalled)
+	if len(run.reqs) != config.DefaultProgressWatchRounds {
+		t.Fatalf("%d agent requests, want the run to stop at the round limit (%d)", len(run.reqs), config.DefaultProgressWatchRounds)
 	}
-	if len(run.reqs) != 19 {
-		t.Fatalf("%d agent requests, want 19", len(run.reqs))
-	}
+	assertNothingSaidToTheModel(t, run.reqs)
 }
 
 // A change followed by a check of it never reads as stalled, even while the
@@ -375,7 +394,7 @@ token_multiple = 1
 // backstop's count along with the round count.
 func TestEffectProgressWatchLeavesALongProductiveRunAlone(t *testing.T) {
 	const rounds = 15
-	run := runWatchWindow(t, func(dir string) func(int) *provider.ToolCall { return researchLoop(dir, rounds) }, `
+	run := runWatchWindow(t, func(dir string) func(int) *provider.ToolCall { return writeLoop(dir, rounds) }, `
 [progress_watch]
 pause = true
 rounds = 4

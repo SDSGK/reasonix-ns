@@ -94,14 +94,16 @@ type Messages struct {
 	NoticeJobExitFmt        string // how its process ended — %d the exit code
 	NoticeJobSignalFmt      string // how its process ended — %d the signal number
 	NoticeInboxRecoveredFmt string // a reopened inbox came up paused with unfinished instructions — %d count
-	TUIQuestion             string // an answered question that carried no prompt
-	TUISubagentCallsFmt     string // calls a sub-agent made under its task — %d count
-	TUIVideoSentFmt         string // a video handed to the model natively — name, size and length, model
-	TUIChartMoreRowsFmt     string // rows of a chart table past the preview — %d count
-	TUIChartMoreColsFmt     string // columns of a chart table that did not fit — %d count
-	TUIStallTokensFmt       string // progress watch: %d context windows (%d tokens) with nothing observable
-	TUIStallRepeating       string // progress watch: the model repeats itself
-	TUIStallIdleFmt         string // progress watch: %d tool rounds with nothing observable
+	// The project's wiki was put in front of the model — %s its name, %s what it said the project is made of
+	NoticeProjectWikiInjectedFmt string
+	TUIQuestion                  string // an answered question that carried no prompt
+	TUISubagentCallsFmt          string // calls a sub-agent made under its task — %d count
+	TUIVideoSentFmt              string // a video handed to the model natively — name, size and length, model
+	TUIChartMoreRowsFmt          string // rows of a chart table past the preview — %d count
+	TUIChartMoreColsFmt          string // columns of a chart table that did not fit — %d count
+	TUIStallTokensFmt            string // progress watch: %d context windows (%d tokens) with nothing observable
+	TUIStallRepeating            string // progress watch: the model repeats itself
+	TUIStallIdleFmt              string // progress watch: %d tool rounds with nothing observable
 
 	// chat TUI status line / approval banner.
 	ChatThinking                    string // live reasoning marker label, e.g. "thinking…"

@@ -26,6 +26,12 @@ const prepareTimeout = 2 * time.Hour
 // connection is dropped and the download resumed on a new one.
 const stallTimeout = 30 * time.Second
 
+// downloadConnections is how many finished connections are kept for the next
+// request to the same host. The chunked update fetches many pieces from one
+// store at once, and Go's default of two made every request past the second
+// pay for a new TLS handshake.
+const downloadConnections = 8
+
 // What a caller tells apart. Each is a different thing to do about it: name a
 // version, install this build somewhere the updater recognizes, wait, or start
 // the install again.
@@ -420,12 +426,12 @@ func (e *fullDownloadError) Unwrap() error { return e.err }
 // updater names which artifact this install can apply. An empty kind resolves
 // the portable asset; KindDeb resolves the package channel.
 func (c *capability) updater(target, cacheDir, kind string) (*update.Updater, error) {
-	client, err := netclient.NewHTTPClient(update.ProxySpec(), netclient.TransportOptions{})
+	client, err := netclient.NewHTTPClient(update.ProxySpec(), netclient.TransportOptions{MaxIdleConnsPerHost: downloadConnections})
 	if err != nil {
 		return nil, err
 	}
 	// Best-effort IPv4 route: a nil fallback just means retries reuse the first.
-	v4, _ := netclient.NewHTTPClient(update.ProxySpec(), netclient.TransportOptions{ForceIPv4: true})
+	v4, _ := netclient.NewHTTPClient(update.ProxySpec(), netclient.TransportOptions{ForceIPv4: true, MaxIdleConnsPerHost: downloadConnections})
 	return update.New(update.Options{
 		Current:  c.opts.Running,
 		Pinned:   target,

@@ -33,6 +33,10 @@ var wireLogKinds = map[string]bool{
 	"compaction_started": true, "compaction_done": true, "retrying": true,
 	"steer": true, "context_maintenance": true, "completion_summary": true,
 	"notice": true,
+	// What this conversation changed, and the net of it. The delivery card
+	// reads it, and a reopened window reads it back rather than recomputing:
+	// the tracker lives with the conversation, not with the log.
+	"session_changes_updated": true,
 	// The run graph is the one shape a replay cannot re-derive: a dependency and
 	// an adopted answer exist nowhere else in the stream, so without these frames
 	// a reopened window draws a run that never waited on anything.

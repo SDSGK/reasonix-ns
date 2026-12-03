@@ -75,6 +75,9 @@ func (c *Controller) ApproveFrom(id string, allow, session, persist bool, via *p
 		}
 	}
 	c.recordDecisionReceipt(pending, outcome, via)
+	// The prompt is answered: nothing waits on the person any more, so the
+	// sidebar stops offering the "needs you" colour.
+	c.clearAwaitingOutcome()
 	pending.reply <- approvalReply{allow: allow, session: session, persist: persist} // buffered, never blocks
 }
 
@@ -324,6 +327,9 @@ func (c *Controller) ask(ctx context.Context, questions []event.AskQuestion, ori
 	}
 	c.sink.Emit(event.Event{Kind: event.AskRequest, Ask: shown})
 	c.approval.promptEmitMu.Unlock()
+	// The run is blocked on the person from here: the sidebar says so, in the
+	// colour that means "needs you".
+	c.recordAwaitingOutcome()
 	// A question blocks the run on the user exactly like an approval prompt.
 	go c.hooks.Notification(ctx, askNotificationText(questions, origin), "question_prompt")
 
@@ -344,6 +350,9 @@ func (c *Controller) AnswerQuestionFrom(id string, answers []event.AskAnswer, vi
 		return err
 	}
 	c.recordAskDecisionReceipt(id, pending, answers, "answered", via)
+	// The question is answered: nothing waits on the person any more, so the
+	// sidebar stops offering the "needs you" colour.
+	c.clearAwaitingOutcome()
 	// No selections is the explicit "skip" path: the turn ends as finished (#6869).
 	// An external party's form is refused to that party. The skip is marked before
 	// the answer is delivered, or a turn that gets it first reads as interrupted.
@@ -635,6 +644,9 @@ func (c *Controller) requestApprovalDecision(ctx context.Context, req approvalRe
 		AllowsSession: session, AllowsPersist: c.offersPersist(req.tool, persist), Kind: kind,
 	}))
 	c.approval.promptEmitMu.Unlock()
+	// The run is blocked on the person from here: the sidebar says so, in the
+	// colour that means "needs you".
+	c.recordAwaitingOutcome()
 	// The agent now needs the user's attention; a Notification hook can ping an
 	// external channel (desktop notice, phone) while the run blocks on the reply.
 	go c.hooks.Notification(ctx, approvalNotificationText(req.tool, req.subject), "permission_prompt")

@@ -100,6 +100,7 @@ var ChineseTraditional = Messages{
 	NoticeJobExitFmt:              "結束碼 %d",
 	NoticeJobSignalFmt:            "被訊號 %d 終止",
 	NoticeInboxRecoveredFmt:       "已恢復 %d 條未完成的指令。待發送已暫停，請先用 /queue 查看，再繼續派發。",
+	NoticeProjectWikiInjectedFmt:  "已把項目維基交給模型：%s（%s）",
 	TUIQuestion:                   "提問",
 	TUISubagentCallsFmt:           "%d 次子代理呼叫",
 	TUIVideoSentFmt:               "影片 %s（%s）已原生傳送給 %s",

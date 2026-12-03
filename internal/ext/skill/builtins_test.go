@@ -46,6 +46,61 @@ func TestBuiltinReviewSkillsDeclareReadOnly(t *testing.T) {
 	}
 }
 
+// The subagent skill is the only place that tells a model how to hand work to
+// a sub-agent, so the shape of the dispatch is part of its contract: tasks is
+// a list, not a map of named entries. A body that dropped the array would
+// send the next model back to guessing.
+func TestBuiltinSubagentSkillStatesTheDispatchShape(t *testing.T) {
+	var subagent Skill
+	for _, sk := range builtinSkills() {
+		if sk.Name == "subagent" {
+			subagent = sk
+			break
+		}
+	}
+	if subagent.Name == "" {
+		t.Fatal("the subagent skill is not among the built-ins")
+	}
+	if subagent.RunAs != RunInline {
+		t.Errorf("subagent RunAs = %v, want %v: it hands work over from the parent loop", subagent.RunAs, RunInline)
+	}
+	if strings.TrimSpace(subagent.Description) == "" {
+		t.Error("subagent has an empty description; the skill index would show nothing")
+	}
+	for _, want := range []string{"spawn_agents", "JSON ARRAY", "read_subagent_result"} {
+		if !strings.Contains(subagent.Body, want) {
+			t.Errorf("the subagent body never mentions %q:\n%s", want, subagent.Body)
+		}
+	}
+	// A trigger set that misses the user's own words leaves the skill to be
+	// found by its name alone.
+	joined := strings.Join(subagent.Triggers, " ")
+	for _, want := range []string{"subagent", "子代理"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("the subagent triggers name no %q:\n%s", want, joined)
+		}
+	}
+}
+
+// The built-in explains the tool. Orchestrating a batch — when to fan out,
+// how to split it, what each piece's acceptance command is — is a method, and
+// a method belongs to the skill that owns it. Folding it in here would make
+// the built-in answer a question it should leave to a method skill.
+func TestBuiltinSubagentSkillStaysAtTheToolLevel(t *testing.T) {
+	for _, sk := range builtinSkills() {
+		if sk.Name != "subagent" {
+			continue
+		}
+		for _, advanced := range []string{"acceptance command", "run_in_background", "dependency", "how to operate"} {
+			if strings.Contains(strings.ToLower(sk.Body), advanced) {
+				t.Errorf("the subagent body drifts into orchestration (%q); that method belongs to its own skill:\n%s", advanced, sk.Body)
+			}
+		}
+		return
+	}
+	t.Fatal("the subagent skill is not among the built-ins")
+}
+
 func TestCodeGraphReadToolsRequireKnownNameAndReadOnly(t *testing.T) {
 	reg := tool.NewRegistry()
 	reg.Add(builtinTestTool{name: "mcp__codegraph__symbols", readOnly: true})

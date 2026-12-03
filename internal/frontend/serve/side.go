@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"reasonix/internal/base/secrets"
+	"reasonix/internal/contract/config"
 	"reasonix/internal/contract/event"
 	"reasonix/internal/session/control"
 )
@@ -19,6 +20,7 @@ import (
 const (
 	codeSideUnavailable = "side.unavailable"
 	codeSideUnknown     = "side.unknown"
+	codeSideReleased    = "side.released"
 	codeSideBusy        = "side.busy"
 	codeSideLimit       = "side.limit"
 	codeSideEmpty       = "side.empty"
@@ -39,15 +41,18 @@ func (s *Server) registerSideRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /side/{id}", s.closeSide)
 }
 
-// openSide starts an empty side conversation. It is held by this runtime and
-// gone with it; nothing about it is written anywhere.
+// openSide starts an empty side conversation. It is released on its own once it
+// has sat without a question for the idle window, so a panel nobody came back
+// to stops holding a slot. The window travels with the answer so the window
+// that shows the panel knows when the conversation behind it is gone.
 func (s *Server) openSide(w http.ResponseWriter, _ *http.Request) {
 	id, err := s.ctl().OpenSide()
 	if err != nil {
 		refuseSide(w, err)
 		return
 	}
-	writeJSON(w, map[string]any{"id": id})
+	idle := config.LoadForEdit(config.UserConfigPath()).SideSessionIdle()
+	writeJSON(w, map[string]any{"id": id, "idle_seconds": int(idle.Seconds())})
 }
 
 // askSide retains the JSON answer for existing clients; streaming clients opt
@@ -126,6 +131,8 @@ func sideReason(err error) (int, Reason) {
 		return http.StatusNotFound, Reason{Code: codeSideUnavailable, Message: "side questions are not available in this session"}
 	case errors.Is(err, control.ErrSideUnknown):
 		return http.StatusNotFound, Reason{Code: codeSideUnknown, Message: "that side question is closed"}
+	case errors.Is(err, control.ErrSideReleased):
+		return http.StatusGone, Reason{Code: codeSideReleased, Message: "that side question was released after it sat idle"}
 	case errors.Is(err, control.ErrSideBusy):
 		return http.StatusConflict, Reason{Code: codeSideBusy, Message: "this side question is still being answered"}
 	case errors.Is(err, control.ErrSideLimit):

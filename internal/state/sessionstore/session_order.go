@@ -104,6 +104,8 @@ func orderInfoOf(full string, e fs.DirEntry) (SessionOrderInfo, bool) {
 	row.ManualRank = meta.ManualRank
 	row.Unread = meta.Unread()
 	row.ViewedAt = meta.ViewedAt
+	row.LastOutcome = meta.LastOutcome
+	row.LastOutcomeAt = meta.LastOutcomeAt
 	row.Recovered = meta.Recovered
 	row.RecoveryReason = meta.RecoveryReason
 	row.RecoveryDigest = meta.RecoveryDigest

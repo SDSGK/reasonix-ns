@@ -42,6 +42,11 @@ func AgentPresetFromTokenMode(mode string) string {
 	return string(agentpreset.FromLegacyTokenMode(mode))
 }
 
+// delegationProviderTools are the sub-agent entry points a session reaches
+// directly. A session without a delegation runner registers neither, so the
+// allow-list asks the registry rather than naming them unconditionally.
+var delegationProviderTools = []string{"spawn_agents", "read_subagent_result"}
+
 // CoreProviderToolNames is the stable top-level tool surface shared by every
 // Agent role setting under identical configuration. Host-control tools
 // (ask, update_goal, todo_write, complete_step) are appended when enabled.
@@ -156,6 +161,12 @@ func applyUnifiedProviderToolSurface(reg *tool.Registry, goalTurnsUnreachable bo
 	// advise, best_of_n, run_script, the peer tools and read_mcp_resource are
 	// registered only when config asks, at boot; present_files follows the same rule.
 	for _, name := range []string{advisor.Name, script.Name, "list_peers", "send_peer_message", "dispatch_to_project", "open_projects", "view_image", plugin.ResourceReadToolName} {
+		if _, ok := reg.Get(name); ok {
+			allow = append(allow, name)
+		}
+	}
+	// The sub-agent entry points ride the provider surface too.
+	for _, name := range delegationProviderTools {
 		if _, ok := reg.Get(name); ok {
 			allow = append(allow, name)
 		}

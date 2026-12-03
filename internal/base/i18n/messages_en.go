@@ -99,6 +99,7 @@ var English = Messages{
 	NoticeJobExitFmt:              "exit code %d",
 	NoticeJobSignalFmt:            "ended by signal %d",
 	NoticeInboxRecoveredFmt:       "Recovered %d unfinished instruction(s). The inbox is paused: review them with /queue, then resume.",
+	NoticeProjectWikiInjectedFmt:  "Project wiki handed to the model: %s (%s)",
 	TUIQuestion:                   "question",
 	TUISubagentCallsFmt:           "%d sub-agent call(s)",
 	TUIVideoSentFmt:               "video %s (%s) sent to %s as a video file",

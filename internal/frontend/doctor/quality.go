@@ -59,6 +59,17 @@ type QualityTranscript struct {
 	ReasoningTurns                int `json:"reasoning_turns"`
 	ToolCallTurnsWithoutReasoning int `json:"tool_call_turns_without_reasoning"`
 	CompactionSummaries           int `json:"compaction_summaries"`
+	// CompressCalls is how often the model asked for a fold itself. A model
+	// that folds every few minutes spends the prefix cache on its own
+	// bookkeeping, and the reasoning it already did goes with the fold.
+	CompressCalls int `json:"compress_calls"`
+	// ReasoningChars is the size of the hidden reasoning the transcript holds,
+	// so a fold's cost in thinking is a number rather than an impression.
+	ReasoningChars int `json:"reasoning_chars"`
+	// FoldedReasoningChars is the reasoning the folds took out of the model's
+	// reach. A session that thinks more and says less after a fold is this
+	// number moving.
+	FoldedReasoningChars int `json:"folded_reasoning_chars"`
 }
 
 type QualityUsage struct {
@@ -117,6 +128,7 @@ func CollectQuality(opts QualityOptions) (QualityReport, error) {
 		},
 	}
 	report.Transcript = summarizeQualityTranscript(session.Snapshot())
+	report.Transcript.FoldedReasoningChars = foldedReasoningChars(path, session.Snapshot())
 	if telemetry, ok := loadQualityTelemetry(path); ok {
 		report.Usage = summarizeQualityUsage(telemetry)
 		report.Signals = summarizeQualitySignals(telemetry.Usage.Sources, telemetry.Usage.RequestCount)
@@ -148,8 +160,9 @@ func summarizeQualityTranscript(messages []provider.Message) QualityTranscript {
 			}
 		case provider.RoleAssistant:
 			out.AssistantMessages++
-			if strings.TrimSpace(message.ReasoningContent) != "" {
+			if thinking := strings.TrimSpace(message.ReasoningContent); thinking != "" {
 				out.ReasoningTurns++
+				out.ReasoningChars += len(thinking)
 			} else if len(message.ToolCalls) > 0 {
 				out.ToolCallTurnsWithoutReasoning++
 			}
@@ -161,12 +174,44 @@ func summarizeQualityTranscript(messages []provider.Message) QualityTranscript {
 				if isVerificationToolCall(call.Name, call.Arguments) {
 					out.VerificationCalls++
 				}
+				if isCompressTool(call.Name) {
+					out.CompressCalls++
+				}
 			}
 		case provider.RoleTool:
 			out.ToolResults++
 		}
 	}
 	return out
+}
+
+// isCompressTool names the fold the model asks for itself. The count is how
+// often the model reached for it on its own.
+func isCompressTool(name string) bool {
+	return strings.EqualFold(strings.TrimSpace(name), "compress")
+}
+
+// foldedReasoningChars is the hidden reasoning the folds took out of the
+// model's reach. The canonical transcript is never rewritten, so the thinking
+// is still on disk; what a fold removed is the model's ability to read it back
+// without a recall. A session whose folds carry more thinking than its turns
+// produce is a session paying twice for the same reasoning.
+func foldedReasoningChars(sessionPath string, messages []provider.Message) int {
+	state, ok, err := sessionstore.LoadCompactionState(sessionPath)
+	if err != nil || !ok {
+		return 0
+	}
+	covered := state.Projection.CoveredCount
+	if covered <= 0 || covered > len(messages) {
+		return 0
+	}
+	total := 0
+	for _, message := range messages[:covered] {
+		if message.Role == provider.RoleAssistant {
+			total += len(strings.TrimSpace(message.ReasoningContent))
+		}
+	}
+	return total
 }
 
 func qualityWriterTool(name string) bool {
@@ -306,7 +351,10 @@ func RenderQualityText(report QualityReport) string {
 		report.Transcript.Messages, report.Transcript.UserMessages, report.Transcript.AssistantMessages,
 		report.Transcript.ToolResults, report.Transcript.ToolCalls, report.Transcript.WriterCalls,
 		report.Transcript.VerificationCalls, report.Transcript.CompactionSummaries)
-	fmt.Fprintf(&out, "- reasoning: tool_call_turns_without_reasoning=%d\n", report.Transcript.ToolCallTurnsWithoutReasoning)
+	fmt.Fprintf(&out, "- reasoning: tool_call_turns_without_reasoning=%d chars=%d\n",
+		report.Transcript.ToolCallTurnsWithoutReasoning, report.Transcript.ReasoningChars)
+	fmt.Fprintf(&out, "- folds: model_requested=%d folded_reasoning_chars=%d\n",
+		report.Transcript.CompressCalls, report.Transcript.FoldedReasoningChars)
 	if report.Usage.Available {
 		fmt.Fprintf(&out, "- usage: requests=%d prompt=%d completion=%d reasoning=%d cache_hit=%s\n",
 			report.Usage.Requests, report.Usage.PromptTokens, report.Usage.CompletionTokens,

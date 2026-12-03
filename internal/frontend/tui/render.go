@@ -391,8 +391,24 @@ func codedNoticeText(it *Item) string {
 		if p, ok := event.DecodeExtensionSkipped(it.Detail); ok && p.Reason == event.ExtensionSkipReasonNoLiveSidecar {
 			return fmt.Sprintf(i18n.M.NoticeExtSkippedFmt, p.Extension, p.Point)
 		}
+	case event.NoticeCodeProjectWikiInjected:
+		if p, ok := event.DecodeProjectWikiInjection(it.Detail); ok {
+			return fmt.Sprintf(i18n.M.NoticeProjectWikiInjectedFmt, p.Project, wikiStack(p))
+		}
 	}
 	return it.Text
+}
+
+// wikiStack is what the wiki said the project is made of, in one line: the
+// stack it names, or the purpose it gives when it named no stack.
+func wikiStack(p event.ProjectWikiInjection) string {
+	if p.Stack != "" {
+		return p.Stack
+	}
+	if p.Summary != "" {
+		return p.Summary
+	}
+	return p.Project
 }
 
 // jobFailure words how a failed job's process ended from the typed fields,

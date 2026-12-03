@@ -186,7 +186,7 @@ const builtinTestBody = `This skill is INLINED — you run in the parent loop. T
 
 How to operate:
 1. Detect the test command. Look at the project: go.mod → ` + "`go test ./...`" + `; package.json scripts.test → ` + "`npm test`" + ` (or pnpm/yarn); pyproject.toml/requirements.txt → ` + "`pytest`" + `; Cargo.toml → ` + "`cargo test`" + `. If you can't tell, ASK — don't guess.
-2. Run it via bash. Capture stdout + stderr; for intentionally long-running commands, start them in the background and use wait/bash_output.
+2. Run it via bash. Capture stdout + stderr; run a quick check in the foreground, and start only a long-running suite in the background to use wait/bash_output.
 3. Read the failures: which tests failed, the actual error, the file + line that threw. Locate the exact assertion or stack frame.
 4. Fix each distinct failure:
    - Production bug (test caught a real defect) → fix the production code.
@@ -221,6 +221,37 @@ Rules:
 - Verify commands and paths against the actual files before writing them — a wrong build command is worse than none.
 - Don't fabricate conventions the code doesn't demonstrate.
 - After writing, summarize in one or two lines what you captured and tell the user to review and edit it.`
+
+// builtinSubagentBody teaches the basic use of a sub-agent: how the dispatch
+// is shaped, what a task has to carry to stand on its own, and how to read
+// what comes back. How to orchestrate a batch — when to fan out, how to
+// split it, how to verify each piece — belongs to a skill that owns that
+// method, not to the one that explains the tool.
+const builtinSubagentBody = `This skill is INLINED — you run in the parent loop. It tells you how to hand work to a sub-agent and read what comes back.
+
+A sub-agent is a fresh session with three tools — read_file, write_file and bash — and no memory of this conversation. It cannot see your reasoning, it cannot ask you a question, and it cannot start sub-agents of its own. Whatever it needs, it needs in the task you write.
+
+Dispatching:
+- Call spawn_agents with tasks: a JSON ARRAY of 1 to 8 objects, each {"title": "...", "task": "..."}. A map of named entries is not a list.
+- One call may carry several tasks; they run at the same time, each in its own session.
+- title is the short label shown to the user; task is the instruction the sub-agent receives.
+- Narrow what a task may touch when it should not reach everything: "tools": ["read_file"].
+
+Writing a task:
+A sub-agent starts from nothing, so each task carries:
+- the background it needs to judge the work,
+- the goal, as one outcome it can produce,
+- the files or the area it owns,
+- what to report back: findings with file:line, a diff summary, or a verdict.
+A task you cannot write on its own is not ready to hand over.
+
+Reading the result:
+Each task comes back with its title, a reference, and the opening of the answer. When an answer is cut off, read the rest with read_subagent_result and that reference. The result also lists the files the sub-agent read and wrote.
+
+Rules:
+- Two sub-agents must not write the same file. Overlapping writes cost more than running them one after the other.
+- Do not delegate reading a file you are about to edit yourself: read it yourself.
+- A sub-agent's answer is evidence, not a conclusion. Check it against the work before you report it.`
 
 // CodeGraphReadTools returns read-only tool names that look like an installed
 // codegraph MCP surface. Writable or untrusted tools stay out of subagents.
@@ -411,6 +442,16 @@ func builtinSkills() []Skill {
 			Path:        "(builtin)",
 			RunAs:       RunInline,
 			Triggers:    []string{"run tests", "test failure", "failing test", "ci failure", "运行测试", "测试失败", "修复测试", "ci 失败"},
+			AutoUse:     "suggest",
+		},
+		{
+			Name:        "subagent",
+			Description: "Hand work to a sub-agent — how to call spawn_agents, how to write a task it can answer on its own, and how to read the result. Use for: independent research, a change in its own area, several tasks at once, or work too long to hold in one context.",
+			Body:        builtinSubagentBody,
+			Scope:       ScopeBuiltin,
+			Path:        "(builtin)",
+			RunAs:       RunInline,
+			Triggers:    []string{"subagent", "sub-agent", "delegate", "spawn agent", "parallel", "in parallel", "子代理", "子智能体", "派发", "并行", "同时做"},
 			AutoUse:     "suggest",
 		},
 	}

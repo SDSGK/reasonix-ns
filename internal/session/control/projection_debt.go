@@ -50,6 +50,11 @@ func (c *Controller) bindProjectionSeer(newest func(string) (string, bool), note
 	c.scratch.debt.newest = newest
 	c.skills.catalog.newest = newest
 	c.memory.instructions.newest = newest
+	// The wiki manager is a pointer and a bare controller has none: it owes
+	// every block anyway, so there is nothing to point at.
+	if c.wiki != nil {
+		c.wiki.debt.newest = newest
+	}
 	c.rules.always.newest = newest
 	c.rules.scoped.newest = newest
 	c.goalBlock.newest = newest

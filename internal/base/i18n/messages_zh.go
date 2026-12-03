@@ -100,6 +100,7 @@ var Chinese = Messages{
 	NoticeJobExitFmt:                "退出码 %d",
 	NoticeJobSignalFmt:              "被信号 %d 终止",
 	NoticeInboxRecoveredFmt:         "已恢复 %d 条未完成的指令。待发送已暂停，请先用 /queue 查看，再继续派发。",
+	NoticeProjectWikiInjectedFmt:    "已把项目维基交给模型：%s（%s）",
 	TUIQuestion:                     "提问",
 	TUISubagentCallsFmt:             "%d 次子代理调用",
 	TUIVideoSentFmt:                 "视频 %s（%s）已原生发送给 %s",

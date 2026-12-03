@@ -2,12 +2,13 @@ package boot
 
 import (
 	"encoding/json"
-	"reasonix/internal/contract/ablation"
 	"sort"
 	"testing"
 
 	"reasonix/internal/base/tokencount"
+	"reasonix/internal/contract/ablation"
 	"reasonix/internal/contract/tool"
+	"reasonix/internal/runtime/delegation"
 )
 
 // What a session is billed for before it does anything: the schemas the
@@ -23,6 +24,11 @@ func TestProviderVisibleSchemaSurfaceStaysWithinBudget(t *testing.T) {
 	for _, x := range tool.Builtins() {
 		reg.Add(x)
 	}
+	// The sub-agent entry points are registered by boot rather than by the
+	// builtin package, and they ride the provider surface as well. A budget
+	// that cannot see them does not measure what a session actually pays.
+	reg.Add(delegation.NewSpawner(nil))
+	reg.Add(delegation.NewSubagentResultTool(nil, ""))
 	applyUnifiedProviderToolSurface(reg, false, ablation.Set{}, nil)
 
 	type row struct {
@@ -44,9 +50,9 @@ func TestProviderVisibleSchemaSurfaceStaysWithinBudget(t *testing.T) {
 	if len(rows) < 8 {
 		t.Fatalf("only %d schemas are provider-visible; the surface is not being applied here", len(rows))
 	}
-	if len(rows) >= len(tool.Builtins()) {
-		t.Fatalf("every built-in is provider-visible (%d of %d); the allow-list did not restrict anything",
-			len(rows), len(tool.Builtins()))
+	if len(rows) >= len(tool.Builtins())+len(delegationProviderTools) {
+		t.Fatalf("every tool is provider-visible (%d of %d); the allow-list did not restrict anything",
+			len(rows), len(tool.Builtins())+len(delegationProviderTools))
 	}
 	if total > visibleSchemaTokenBudget {
 		sort.Slice(rows, func(i, j int) bool { return rows[i].tok > rows[j].tok })

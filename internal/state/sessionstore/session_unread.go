@@ -27,21 +27,29 @@ func RecordSessionFinished(sessionPath string, at time.Time, unread bool) error 
 	})
 }
 
-// MarkSessionViewed records that the person has seen the session as it stands.
-// A session that is not unread, or has no sidecar, is left untouched, so opening
-// one costs no write. ViewedAt only moves forward. The unlocked pre-check can
-// meet a sidecar mid-replace, so it reads with the tear-tolerant retry.
+// MarkSessionViewed records that the person has seen the session as it
+// stands. A session with nothing new to look at, or no sidecar, is left
+// untouched, so opening one costs no write. ViewedAt only moves forward,
+// and it covers both halves of what is new: a turn that finished, and an
+// outcome recorded after it.
 func MarkSessionViewed(sessionPath string, at time.Time) error {
 	if sessionPath == "" {
 		return nil
 	}
-	if m, ok, err := loadBranchMetaRetry(sessionPath); err != nil || !ok || !m.Unread() {
+	m, ok, err := loadBranchMetaRetry(sessionPath)
+	if err != nil || !ok {
 		return err
+	}
+	if !m.Unread() && !m.OutcomeUnread() {
+		return nil
 	}
 	return UpdateBranchMeta(sessionPath, false, func(m *BranchMeta) error {
 		at = at.UTC()
 		if at.Before(m.FinishedAt) {
 			at = m.FinishedAt
+		}
+		if at.Before(m.LastOutcomeAt) {
+			at = m.LastOutcomeAt
 		}
 		if at.After(m.ViewedAt) {
 			m.ViewedAt = at

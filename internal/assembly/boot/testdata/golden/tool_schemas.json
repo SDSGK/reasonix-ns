@@ -110,7 +110,7 @@
           "type": "boolean"
         },
         "run_in_background": {
-          "description": "Run detached: returns a job id immediately and keeps running across turns (no foreground timeout). Read new output with bash_output, wait with wait, stop it with kill_shell. Use for long-running commands like servers, watchers, or builds you don't need to block on.",
+          "description": "Run detached: returns a job id immediately and keeps running across turns (no foreground timeout). Read new output with bash_output, wait with wait, stop it with kill_shell. Use for long-running commands like servers, watchers, or builds you don't need to block on. Leave a quick command (ls, cd, git status, a narrow find or grep) in the foreground: a background job costs an extra round trip and a record in the task list.",
           "type": "boolean"
         },
         "timeout_seconds": {
@@ -311,6 +311,34 @@
     }
   },
   {
+    "Name": "read_subagent_result",
+    "Description": "Read a completed sub-agent's full final answer by the Subagent reference returned from task, parallel_tasks, or fleet. Results are scoped to the current conversation lineage and paged by UTF-8 byte offset so large answers remain lossless without overflowing one tool result.",
+    "ReadOnly": true,
+    "Schema": {
+      "properties": {
+        "limit_bytes": {
+          "description": "Maximum UTF-8 bytes to return. Defaults to 12288 and is capped at 24576.",
+          "maximum": 24576,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "offset_bytes": {
+          "description": "UTF-8 byte offset to start reading from. Omit for the beginning; use next_offset_bytes from the previous page.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ref": {
+          "description": "The sa_... value from a Subagent reference line.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ref"
+      ],
+      "type": "object"
+    }
+  },
+  {
     "Name": "recall",
     "Description": "Bring folded conversation back: read the #n positions listed under \"Folded work index\" in a compaction summary, or search the whole folded region by query when no index line names what you need. Prefer re-reading a file over recalling it — a current copy beats a folded one. One budget per compaction covers both, and a request past it is refused whole, not truncated.",
     "ReadOnly": true,
@@ -364,6 +392,54 @@
       ],
       "type": "object"
     }
+  },
+  {
+    "Name": "spawn_agents",
+    "Description": "Run independent tasks in parallel, each in its own fresh session that does not see this conversation. A sub-agent has three tools: read_file, write_file and bash. In plan mode it can only read. Give each task a short title and a self-contained task, and pass them as a JSON array of {title, task} objects — a map of named entries is not a list. Every sub-agent's full answer is archived; you get back its title, a reference, and the opening of its answer. When an answer is cut off, read the rest with read_subagent_result using the reference. Each result also lists the files the sub-agent read and wrote, so you can open the exact ones yourself. Do not delegate reading a file you are about to edit: read it yourself. Use sub-agents for broad searches, for questions that need only a conclusion, and for independent work that can run in parallel. Sub-agents cannot start sub-agents.",
+    "ReadOnly": false,
+    "Schema": {
+      "additionalProperties": false,
+      "properties": {
+        "tasks": {
+          "description": "Independent tasks to run at the same time.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "task": {
+                "description": "What to find out. Be specific about the evidence or summary to return.",
+                "type": "string"
+              },
+              "title": {
+                "description": "Short label for the task, shown to the user.",
+                "type": "string"
+              },
+              "tools": {
+                "description": "Optional narrowing of the sub-agent tools: any of read_file, write_file, bash.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "task",
+              "title"
+            ],
+            "type": "object"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "tasks"
+      ],
+      "type": "object"
+    },
+    "CapabilityAliases": [
+      "task:subagent"
+    ]
   },
   {
     "Name": "todo_write",
@@ -477,7 +553,7 @@
   },
   {
     "Name": "use_capability",
-    "Description": "Search and call deferred tools, skills, and MCP through stable IDs such as tool:grep, skill:review, task:subagent, and mcp-tool:server/tool. Before saying a tool, network, or integration is unavailable, search by natural-language goal; results include ranked IDs and available schemas. list enumerates the catalog, inspect loads one definition, call invokes it, and decline records why a preferred capability is skipped. task:subagent delegates 1-8 tasks that run in parallel. Calls retain all permission, sandbox, and execution checks. Deferred tools, called by id: tool:web_fetch (Read HTTP(S) text.); tool:browser_open (Load a page and return its snapshot, one element per line with [eN]…); tool:browser_read (Read a browser page: snapshot); tool:browser_act (Operate a page with real input.); tool:grep (Search for a regular expression in a file, or recursively under a…); tool:glob (Find files matching a glob pattern); tool:ls (List the entries of a directory.); tool:present_files (Present existing final files as clickable cards, including…); tool:setting (Find and change the user's own settings.); tool:compress (Compress a selected part of the current model-visible conversation…); tool:context_budget (Report how much context room is left before this conversation is…). Read JSON or static text with tool:web_fetch; open a browser only for pages that need rendering, clicks or a login.",
+    "Description": "Search and call deferred tools, skills, and MCP through stable IDs such as tool:grep, skill:review, task:subagent, and mcp-tool:server/tool. Before saying a tool, network, or integration is unavailable, search by natural-language goal; results include ranked IDs and available schemas. list enumerates the catalog, inspect loads one definition, call invokes it, and decline records why a preferred capability is skipped. Parallel delegation rides the direct spawn_agents tool; task:subagent reaches the same runner through this proxy. Calls retain all permission, sandbox, and execution checks. Deferred tools, called by id: tool:web_fetch (Read HTTP(S) text.); tool:browser_open (Load a page and return its snapshot, one element per line with [eN]…); tool:browser_read (Read a browser page: snapshot); tool:browser_act (Operate a page with real input.); tool:grep (Search for a regular expression in a file, or recursively under a…); tool:glob (Find files matching a glob pattern); tool:ls (List the entries of a directory.); tool:present_files (Present existing final files as clickable cards, including…); tool:setting (Find and change the user's own settings.); tool:compress (Compress a selected part of the current model-visible conversation…); tool:context_budget (Report how much context room is left before this conversation is…). Read JSON or static text with tool:web_fetch; open a browser only for pages that need rendering, clicks or a login.",
     "ReadOnly": true,
     "Schema": {
       "properties": {
@@ -486,7 +562,7 @@
           "type": "string"
         },
         "arguments": {
-          "description": "Target arguments for call",
+          "description": "Target arguments for call; must match the target's own input_schema, so call action=inspect first to read it",
           "type": "object"
         },
         "capability_id": {
