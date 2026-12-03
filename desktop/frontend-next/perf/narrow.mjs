@@ -54,7 +54,17 @@ const probe = (page) =>
       bar: { overlaps: overlaps(bar).concat(overlaps(bar.querySelector(".r"))), outside: outside(bar).concat(outside(bar.querySelector(".r"))) },
       row: { overlaps: overlaps(row), outside: outside(row) },
       viewSwitch: [...bar.querySelectorAll(".view-action")].map((el) => el.getAttribute("data-value")),
-      sideAsk: (() => { const el = bar.querySelector('[data-action="side.toggle"]'); const r = el && live(el); return r ? { w: r.width, h: r.height } : null; })(),
+      sideAsk: (() => {
+        const el = bar.querySelector('[data-action="side.toggle"]');
+        if (!el) return null;
+        // A narrow title bar gathers its buttons into the more tray, so the
+        // icon is there but out of sight until the tray is opened: it belongs
+        // to the title bar either way, and the tray's own guard asks whether
+        // it can be reached.
+        const folded = !!el.closest(".r-fold");
+        const r = live(el);
+        return { folded, w: r?.width ?? 0, h: r?.height ?? 0 };
+      })(),
       toolsOverlaps: flatOverlaps([...tools.children]),
       toolsOverflow: [...tools.children].filter((el) => live(el) && live(el).right > tools.getBoundingClientRect().right + 1).map(name),
       toolsOverlap: flatOverlaps([...tools.querySelectorAll("button")]),
@@ -150,7 +160,7 @@ for (const scheme of ["light", "dark"]) {
     check(`${tag}: title bar stays inside the window`, m.bar.outside.length === 0, m.bar.outside.join(", "));
     check(`${tag}: the workbench switch is on the bar`, m.viewSwitch.includes("browser"), JSON.stringify(m.viewSwitch));
     check(`${tag}: composer row does not overlap`, m.row.overlaps.length === 0, m.row.overlaps.join(", "));
-    check(`${tag}: the side question icon is drawn in the title bar`, !!m.sideAsk && m.sideAsk.w > 0 && m.sideAsk.h > 0, JSON.stringify(m.sideAsk));
+    check(`${tag}: the side question icon belongs to the title bar`, !!m.sideAsk && (m.sideAsk.folded || (m.sideAsk.w > 0 && m.sideAsk.h > 0)), JSON.stringify(m.sideAsk));
     check(`${tag}: composer toolbar controls do not overlap`, m.toolsOverlaps.length === 0, m.toolsOverlaps.join(", "));
     check(`${tag}: composer toolbar controls stay in the toolbar`, m.toolsOverflow.length === 0, m.toolsOverflow.join(", "));
     check(`${tag}: composer toolbar buttons do not overlap`, m.toolsOverlap.length === 0, m.toolsOverlap.join(", "));

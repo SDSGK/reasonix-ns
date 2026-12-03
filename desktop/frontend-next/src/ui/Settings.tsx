@@ -10,7 +10,6 @@ import { useRuntimeReload } from "./RuntimeReload";
 import type { CapabilityScope, McpEntry, ModelEntry, PluginPackage, SkillEntry } from "../port/port";
 import { useSettingOrder } from "./useSettingOrder";
 import { useSettingHere } from "./useSettingHere";
-import { useFolded } from "./usefold";
 import { usePageIndex, useSettingsSearch } from "./useSettingsSearch";
 import { PageIndex } from "./PageIndex";
 import { useSettingLanding } from "./useSettingLanding";
@@ -78,10 +77,6 @@ const SOLO_TITLE: Record<string, string> = { ext: "ext.extension", usage: "app.u
 
 export function Settings({ hub, onError, port, networkPort, localWorkspacePort, networkHost, status, theme, onTheme, contrast, onContrast, weight, onWeight, look, onLook, onClose, onChanged, onSessionsRecovered, reloadThemes, at: opened, account: acct, accountUnread, reloadAccount, workspaceRoot }: Props) {
   const navigation = useSettingsLeave();
-  // A narrow window lays the settings out as one column, where the category
-  // strip has no room for a tree — so the index of the page's blocks stays
-  // where it can be read.
-  const phone = useFolded("phone");
   const close = useCallback(() => navigation.leave(onClose), [navigation.leave, onClose]);
   const homePort = networkPort ?? port;
   const localPort = localWorkspacePort ?? homePort;
@@ -430,7 +425,7 @@ export function Settings({ hub, onError, port, networkPort, localWorkspacePort, 
           {/* The index of the page's blocks: on a wide window it lives in the
               tree on the left, and a narrow one has no room for that tree, so
               the index stays here where it can be read. */}
-          {!solo && phone && <PageIndex items={pageItems} onGo={(entry) => go(entry.section, entry.anchor)} />}
+          {!solo && <PageIndex items={pageItems} onGo={(entry) => go(entry.section, entry.anchor)} />}
           <Boundary
             fallback={
               <div className="find" data-lvl="err" role="alert">
