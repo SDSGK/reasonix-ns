@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"reasonix/internal/base/sysproxy"
 )
 
 var proxyEnvKeys = []string{"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"}
@@ -20,7 +22,7 @@ func LoopbackProxyPorts(getenv func(string) string) []int {
 			hostports = append(hostports, proxyHostPort(v))
 		}
 	}
-	hostports = append(hostports, systemProxies()...)
+	hostports = append(hostports, sysproxy.SystemProxyHosts()...)
 	var ports []int
 	for _, hp := range hostports {
 		host, portText, err := net.SplitHostPort(hp)
@@ -61,23 +63,4 @@ func isLoopbackHost(host string) bool {
 	}
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
-}
-
-// parseScutilProxies reads the enabled proxies out of `scutil --proxy`, a
-// dictionary of "<Kind>Enable", "<Kind>Proxy" and "<Kind>Port" keys.
-func parseScutilProxies(out string) []string {
-	keys := map[string]string{}
-	for line := range strings.SplitSeq(out, "\n") {
-		k, v, ok := strings.Cut(line, " : ")
-		if ok {
-			keys[strings.TrimSpace(k)] = strings.TrimSpace(v)
-		}
-	}
-	var hostports []string
-	for _, kind := range []string{"HTTP", "HTTPS", "SOCKS"} {
-		if keys[kind+"Enable"] == "1" && keys[kind+"Proxy"] != "" && keys[kind+"Port"] != "" {
-			hostports = append(hostports, net.JoinHostPort(keys[kind+"Proxy"], keys[kind+"Port"]))
-		}
-	}
-	return hostports
 }

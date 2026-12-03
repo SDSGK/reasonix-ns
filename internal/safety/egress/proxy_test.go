@@ -367,26 +367,6 @@ func TestLoopbackProxyPorts(t *testing.T) {
 	}
 }
 
-func TestParseScutilProxies(t *testing.T) {
-	out := `<dictionary> {
-  ExceptionsList : <array> {
-    0 : 127.0.0.1
-  }
-  HTTPEnable : 1
-  HTTPPort : 7897
-  HTTPProxy : 127.0.0.1
-  HTTPSEnable : 0
-  HTTPSPort : 7898
-  HTTPSProxy : 127.0.0.1
-  SOCKSEnable : 1
-  SOCKSPort : 7899
-  SOCKSProxy : 127.0.0.1
-}`
-	if got := parseScutilProxies(out); !slices.Equal(got, []string{"127.0.0.1:7897", "127.0.0.1:7899"}) {
-		t.Fatalf("scutil proxies = %v", got)
-	}
-}
-
 // A host outside the list is put to the command's asker once, however many
 // connections ask for it; denied hosts and other commands are never asked.
 func TestAskPutsUnlistedHostsToAPerson(t *testing.T) {

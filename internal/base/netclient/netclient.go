@@ -50,6 +50,10 @@ type TransportOptions struct {
 	TLSHandshakeTimeout   time.Duration
 	ResponseHeaderTimeout time.Duration
 	ForceIPv4             bool
+	// MaxIdleConnsPerHost is how many finished connections are kept for the next
+	// request to the same host. Go keeps two: enough for a page's assets, far
+	// too few for a download that fetches many chunks from one host at once.
+	MaxIdleConnsPerHost int
 }
 
 // NormalizeMode maps empty and unknown modes to auto, preserving a fail-open
@@ -122,6 +126,9 @@ func NewTransport(spec ProxySpec, opts TransportOptions) (*http.Transport, error
 	if opts.ResponseHeaderTimeout != 0 {
 		tr.ResponseHeaderTimeout = opts.ResponseHeaderTimeout
 	}
+	if opts.MaxIdleConnsPerHost > 0 {
+		tr.MaxIdleConnsPerHost = opts.MaxIdleConnsPerHost
+	}
 	return tr, nil
 }
 
@@ -139,7 +146,7 @@ func Summary(spec ProxySpec) string {
 		}
 		return "custom (" + redactURL(u) + ")"
 	default:
-		return "auto (env)"
+		return "auto (env, system)"
 	}
 }
 
@@ -213,8 +220,9 @@ func environmentProxyFunc() func(*http.Request) (*url.URL, error) {
 }
 
 // autoProxyFunc honors environment proxy vars first, then falls back to the OS
-// system proxy (Windows IE/PAC/WPAD) so corporate Windows machines work without
-// any manual HTTP_PROXY setup. Non-Windows resolves to env-only.
+// system proxy (Windows IE/PAC/WPAD, the macOS network preferences, the GNOME
+// proxy) so corporate machines and machines behind a system-wide proxy work
+// without any manual HTTP_PROXY setup.
 func autoProxyFunc() func(*http.Request) (*url.URL, error) {
 	pf := httpproxy.FromEnvironment().ProxyFunc()
 	return func(req *http.Request) (*url.URL, error) {

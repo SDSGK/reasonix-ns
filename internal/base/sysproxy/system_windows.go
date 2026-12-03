@@ -52,12 +52,12 @@ const (
 	accessTypeNoProxy = 1
 )
 
-// ForURL resolves the Windows system proxy (static IE proxy, PAC autoconfig URL,
+// systemProxyFor resolves the Windows system proxy (static IE proxy, PAC autoconfig URL,
 // or WPAD auto-detect) for target. Returns nil when the system is set to direct
 // or no proxy applies; callers then fall back to env/direct.
-func ForURL(target *url.URL) (*url.URL, error) {
+func systemProxyFor(target *url.URL) *url.URL {
 	if target == nil {
-		return nil, nil
+		return nil
 	}
 	var ie ieProxyConfig
 	if r, _, callErr := procGetIEProxyConfig.Call(uintptr(unsafe.Pointer(&ie))); r == 0 {
@@ -66,7 +66,7 @@ func ForURL(target *url.URL) (*url.URL, error) {
 		// unless the errno is recorded (#4798).
 		slog.Debug("sysproxy: WinHttpGetIEProxyConfigForCurrentUser failed",
 			"err", callErr, "host", target.Hostname())
-		return nil, nil
+		return nil
 	}
 	defer globalFree(ie.lpszProxy)
 	defer globalFree(ie.lpszProxyBypass)
@@ -81,13 +81,13 @@ func ForURL(target *url.URL) (*url.URL, error) {
 		bypass := ptrToString(ie.lpszProxyBypass)
 		if !bypassed(target.Hostname(), bypass) {
 			if u := parseProxyList(ptrToString(ie.lpszProxy), scheme); u != nil {
-				return u, nil
+				return u
 			}
 		}
 	}
 	if ie.fAutoDetect != 0 || ie.lpszAutoConfigURL != nil {
 		if u := pacProxy(target, ie.lpszAutoConfigURL, scheme); u != nil {
-			return u, nil
+			return u
 		}
 	}
 	slog.Debug("sysproxy: no system proxy applies; using a direct connection",
@@ -95,7 +95,34 @@ func ForURL(target *url.URL) (*url.URL, error) {
 		"static_proxy", ie.lpszProxy != nil,
 		"auto_detect", ie.fAutoDetect != 0,
 		"pac_url", ie.lpszAutoConfigURL != nil)
-	return nil, nil
+	return nil
+}
+
+// systemProxyHosts lists the host:port of every static proxy the machine has
+// turned on. A PAC script's result is not listed: what it resolves to
+// depends on the URL asked for, and this package does not run it.
+func systemProxyHosts() []string {
+	var ie ieProxyConfig
+	if r, _, _ := procGetIEProxyConfig.Call(uintptr(unsafe.Pointer(&ie))); r == 0 {
+		return nil
+	}
+	defer globalFree(ie.lpszProxy)
+	return proxyHosts(ptrToString(ie.lpszProxy))
+}
+
+// proxyHosts lists the host:port of every proxy in a WinINET proxy string,
+// which is either "host:port" or "http=h:p;https=h:p" form.
+func proxyHosts(list string) []string {
+	var hosts []string
+	for _, f := range splitList(list) {
+		if _, after, ok := strings.Cut(f, "="); ok {
+			f = after
+		}
+		if u := hostProxyURL(f); u != nil {
+			hosts = append(hosts, u.Host)
+		}
+	}
+	return hosts
 }
 
 func pacProxy(target *url.URL, autoConfigURL *uint16, scheme string) *url.URL {
