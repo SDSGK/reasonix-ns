@@ -5,9 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"sync"
-	"time"
 
-	"reasonix/internal/contract/delivery"
 	"reasonix/internal/contract/event"
 	"reasonix/internal/contract/provider"
 	"reasonix/internal/contract/tool"
@@ -162,209 +160,39 @@ func (a *Agent) executeBatch(ctx context.Context, turn *turnRuntime, calls []pro
 		a.emitEagerToolDispatch(ctx, c)
 	}
 
-	results := make([]string, len(calls))
-	outcomes := make([]toolOutcome, len(calls))
-	durations := make([]int64, len(calls))
-	startedAt := make([]int64, len(calls))
-	completedStepInBatch := false
-	surfaceWriters := make([]bool, len(calls))
-	run := func(i int) {
-		t, _, ambiguous := a.svc.tools.ResolveCall(calls[i].Name)
-		known := t != nil && len(ambiguous) == 0
-		writer := known && !t.ReadOnly()
-		surfaceWriters[i] = writer
-		start := time.Now()
-		startedAt[i] = start.UnixMilli()
-		if calls[i].Name == "complete_step" && completedStepInBatch {
-			output := "blocked: only one successful complete_step is allowed per tool-call round. Continue from the newly promoted in_progress todo in the next round instead of batching sign-offs."
-			outcomes[i] = toolOutcome{output: output, blocked: true, errMsg: "blocked: complete_step sign-offs must be serial"}
-			if a.task.ledger != nil {
-				a.task.ledger.Record(evidence.ReceiptFromToolCall(calls[i].Name, json.RawMessage(calls[i].ExecutionArguments()), false, evidence.ToolFacts{ReadOnly: true}))
-			}
-			durations[i] = time.Since(start).Milliseconds()
-			results[i] = output
-			return
-		}
-		outcomes[i] = a.executeOne(ctx, turn, calls[i])
-		if p := outcomes[i].preview; p != nil {
-			calls[i].Diff, calls[i].Added, calls[i].Removed = p.Diff, p.Added, p.Removed
-		}
-		if outcomes[i].executed {
-			surfaceWriters[i] = outcomes[i].workspaceMutation != nil
-		}
-		if outcomes[i].resolved {
-			readOnly := outcomes[i].resolvedReadOnly
-			calls[i].ResolvedName = outcomes[i].resolvedName
-			calls[i].CapabilityID = outcomes[i].capabilityID
-			calls[i].ResolvedReadOnly = &readOnly
-			surfaceWriters[i] = !readOnly
-		}
-		if calls[i].Name == "complete_step" && outcomes[i].errMsg == "" {
-			completedStepInBatch = true
-		}
-		durations[i] = time.Since(start).Milliseconds()
-		results[i] = outcomes[i].output
-	}
-	finalize := func(i int) {
-		if calls[i].ResolvedReadOnly != nil {
-			a.sess.conversation.UpdateToolCallResolution(calls[i])
-			a.emitResolvedToolDispatch(calls[i], outcomes[i].resolvedProfile)
-		}
-	}
-	cancelled := false
-	markCancelled := func(start int) {
-		markCancelledFrom(ctx, start, calls, results, outcomes)
-		cancelled = true
+	run := &batchRun{
+		agent:          a,
+		ctx:            ctx,
+		turn:           turn,
+		calls:          calls,
+		results:        make([]string, len(calls)),
+		outcomes:       make([]toolOutcome, len(calls)),
+		durations:      make([]int64, len(calls)),
+		startedAt:      make([]int64, len(calls)),
+		surfaceWriters: make([]bool, len(calls)),
 	}
 
 	// Deterministic dependency barrier: after a mutating call fails or is
 	// blocked, later mutations/verifications in the batch are skipped; read-only
 	// diagnosis still runs. executeOne re-checks after proxy resolution.
-	mutationBatchStop := false
 	a.mutationDependencyBarrier.Store(int32(barrierNone))
-	markDependencySkipped := func(start int, level barrierLevel) {
-		a.mutationDependencyBarrier.Store(int32(level))
-		for j := start; j < len(calls); j++ {
-			if results[j] != "" {
-				continue
-			}
-			if out, ok := a.barrierSkip(calls[j], level); ok {
-				results[j], outcomes[j], durations[j] = out.output, out, 0
-			}
-		}
-		mutationBatchStop = true
-	}
 
 	scheduled, barrier := scheduleUpToDecision(a.svc.tools, calls)
+	run.dispatch(scheduled, barrier)
 
-	for _, batch := range partitionToolCalls(ctx, a.svc.tools, scheduled) {
-		if ctx.Err() != nil {
-			markCancelled(batch.start)
-			break
-		}
-		if batch.parallel && batch.end-batch.start > 1 {
-			// Parallel segments are read-only by construction; no mutation barrier.
-			ranUntil := runParallel(ctx, batch.start, batch.end, run)
-			for i := batch.start; i < ranUntil; i++ {
-				finalize(i)
-			}
-			// After parallel execution completes, check if context was cancelled.
-			// The individual tool executions should have detected ctx.Done(), but
-			// we verify here to ensure we don't continue to subsequent batches.
-			if ctx.Err() != nil {
-				markCancelled(ranUntil)
-				break
-			}
-			continue
-		}
-		for i := batch.start; i < batch.end; i++ {
-			// Before executing the next tool, check if context was cancelled.
-			// This prevents starting new tools when a previous tool's execution
-			// triggered cancellation.
-			if ctx.Err() != nil {
-				markCancelled(i)
-				break
-			}
-			if mutationBatchStop {
-				// Fill dependency skips for remaining mutating/verify calls, then
-				// allow any residual read-only diagnosis to run individually.
-				if results[i] != "" {
-					continue
-				}
-				t, _, ambiguous := a.svc.tools.ResolveCall(calls[i].Name)
-				known := t != nil && len(ambiguous) == 0
-				readOnly := known && t.ReadOnly()
-				if calls[i].Name == "bash" && permission.BashCommandIsReadOnly(json.RawMessage(calls[i].ExecutionArguments())) {
-					readOnly = true
-				}
-				isVerification := calls[i].Name == "bash" && evidence.IsDeliveryVerificationCommand(bashCommandFromArgs(json.RawMessage(calls[i].ExecutionArguments())))
-				mutates := evidence.ToolCallMutates(calls[i].Name, json.RawMessage(calls[i].ExecutionArguments()), readOnly)
-				if mutates || isVerification {
-					markDependencySkipped(i, barrierFull)
-					// markDependencySkipped fills this index; move on.
-					if results[i] != "" {
-						continue
-					}
-				}
-			}
-			if results[i] != "" {
-				// Pre-filled dependency skip.
-				finalize(i)
-				continue
-			}
-			run(i)
-			finalize(i)
-			if outcomes[i].endsRound { // a barrier substituted in after the scan
-				markDeferredAfterDecision(i+1, calls, results, outcomes, durations)
-				cancelled = true
-				break
-			}
-			// Mutation/verification failure barrier for the rest of this batch.
-			if level := batchFailureBarrier(a, calls[i], outcomes[i]); level != barrierNone {
-				mutationBatchStop = true
-				markDependencySkipped(i+1, level)
-			}
-			// After each tool execution, also check if the context was cancelled.
-			// If so, stop executing remaining tools and return immediately so
-			// the agent loop can detect the cancellation and exit.
-			if ctx.Err() != nil {
-				markCancelled(i + 1)
-				break
-			}
-		}
-		if cancelled {
-			break
-		}
-	}
-	markDeferredAfterDecision(barrier+1, calls, results, outcomes, durations)
+	run.emitCards(ctx)
 
-	for i, c := range calls {
-		o := outcomes[i]
-		t, _, ambiguous := a.svc.tools.ResolveCall(c.Name)
-		ok := t != nil && len(ambiguous) == 0
-		readOnly := ok && t.ReadOnly()
-		if c.ResolvedReadOnly != nil {
-			readOnly = *c.ResolvedReadOnly
-		}
-		tr := event.Tool{
-			ID:                    c.ID,
-			Name:                  c.Name,
-			Args:                  c.ExecutionArguments(),
-			ArgumentNormalization: c.ArgumentNormalization,
-			ResolvedName:          c.ResolvedName,
-			CapabilityID:          c.CapabilityID,
-			Output:                o.output, Images: o.images, Videos: shownVideos(o.videos, a.nativeVideoModel()),
-			Err: o.errMsg, RefusalCode: o.refusalCode, WorkspaceLease: o.workspaceLease,
-			ReadOnly:   readOnly,
-			Bound:      o.bound,
-			DurationMs: durations[i],
-			Execution:  toEventShellExecution(o.execution, durations[i]),
-			Issuer:     event.IssuedByModel, Executed: o.executed,
-		}
-		manifest := o.output
-		if o.rawOutput != "" {
-			manifest = o.rawOutput
-		}
-		tr.Deliveries = delivery.Decode(c.ResolvedName, c.CapabilityID, o.errMsg != "" || !o.executed || o.blocked, manifest)
-		if startedAt[i] > 0 {
-			tr.StartedAt = startedAt[i]
-			tr.EndedAt = startedAt[i] + durations[i]
-			attachWorkspaceMutation(&tr, o.workspaceMutation)
-		}
-		a.emitToolCard(ctx, c, tr, o.todoEcho)
-		a.emitToolOutcomeWarnings(o)
-	}
 	images := make([][]string, len(calls))
 	videos := make([][]provider.VideoRef, len(calls))
 	executions := make([]*tool.ShellExecution, len(calls))
-	for i := range outcomes {
-		images[i] = outcomes[i].images
-		videos[i] = outcomes[i].videos
-		executions[i] = outcomes[i].execution
+	for i := range run.outcomes {
+		images[i] = run.outcomes[i].images
+		videos[i] = run.outcomes[i].videos
+		executions[i] = run.outcomes[i].execution
 	}
 	return batchExecution{
-		results:    results,
-		outcomes:   outcomes,
+		results:    run.results,
+		outcomes:   run.outcomes,
 		images:     images,
 		videos:     videos,
 		executions: executions,

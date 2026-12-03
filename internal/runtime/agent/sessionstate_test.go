@@ -48,11 +48,13 @@ var sessionCarryOver = map[string]bool{
 
 // windowReset and windowCarryOver are the same two lists for windowState.
 var windowReset = map[string]bool{
-	"compactionMu":    true,
-	"compactionState": true,
-	"cacheState":      true,
-	"compaction":      true,
-	"coveredHash":     true,
+	"compactionMu":     true,
+	"compactionState":  true,
+	"cacheState":       true,
+	"compaction":       true,
+	"coveredHash":      true,
+	"degraded":         true, // the remembered older fold describes the old history
+	"lastExplicitFold": true, // the fold gap belongs to the conversation that spent it
 }
 
 var windowCarryOver = map[string]bool{

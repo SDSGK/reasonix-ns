@@ -95,11 +95,6 @@ func WithCallContext(ctx context.Context, parentID string, sink event.Sink, aske
 }
 
 // WithToolCallContext stamps ctx as a host-initiated top-level tool call.
-// Normal model-selected tools receive this context from executeOne; controller
-// entry points that deliberately invoke the same tool machinery (for example a
-// user typing /<subagent-skill>) use this exported wrapper so nested sub-agent
-// activity still reaches the parent event stream and plan-mode policy remains
-// visible to the invoked runner.
 func WithToolCallContext(ctx context.Context, parentID string, sink event.Sink, asker Asker, planMode bool) context.Context {
 	return WithCallContext(ctx, parentID, sink, asker, planMode)
 }
@@ -187,13 +182,11 @@ func UserImages(ctx context.Context) []string {
 	return images
 }
 
-// Gate decides, per tool call, whether it may run. The agent consults it at
-// execute time after any explicit planning-phase opt-out. It is interface-shaped so the agent
-// stays independent of the permission package and of how "ask" is resolved
-// (silently in headless runs, interactively in the chat TUI). A nil gate means
-// no gating — every call runs, preserving behaviour for callers that don't wire
-// one in. reason is fed back to the model when allow is false; a non-nil err
-// (e.g. ctx cancelled awaiting approval) is treated as a block for that call.
+// Gate decides, per tool call, whether it may run. The agent consults it
+// at execute time after any explicit planning-phase opt-out. It is
+// interface-shaped so the agent stays independent of the permission
+// package and of how "ask" is resolved (silently in headless runs,
+// interactively in the chat TUI).
 type Gate interface {
 	Check(ctx context.Context, toolName string, args json.RawMessage, readOnly bool) (allow bool, reason string, err error)
 }
@@ -254,8 +247,6 @@ type ToolHooks interface {
 	// PostLLMCall fires after each model turn completes (streaming finishes)
 	// but before reasoning_content is stored. It returns the (possibly
 	// translated) reasoning string — the original when no hook is configured.
-	// HasPostLLMCall reports whether such a hook exists, so the agent keeps
-	// streaming reasoning live when none is wired up.
 	PostLLMCall(ctx context.Context, reasoning string, turn int) string
 	HasPostLLMCall() bool
 	// SubagentStart/Stop bracket a foreground `task`. PreCompact returns its hooks'
@@ -289,11 +280,8 @@ type Agent struct {
 	// lifecycle they share. Never a permission or sandbox boundary.
 	planRuntime atomic.Pointer[planmode.Runtime]
 
-	// mutationDependencyBarrier is how much of the rest of a provider tool batch
-	// an earlier failure takes with it (see barrierLevel). executeOne re-checks
-	// it after proxy resolution so use_capability cannot bypass it by
-	// advertising schema-level ReadOnly()==true. Parallel read-only segments
-	// never set it. Cleared at the start of each executeBatch.
+	// mutationDependencyBarrier is how much of the rest of a provider tool
+	// batch an earlier failure takes with it (see barrierLevel).
 	mutationDependencyBarrier atomic.Int32
 
 	// recovery is who this agent is to the shared gate above.
@@ -303,15 +291,13 @@ type Agent struct {
 	// reservations when writeScheduler is set.
 
 	// steer holds mid-turn guidance admitted while the agent is running.
-	// Entries keep a durable inbox item ID plus a loader so full bodies are not
-	// retained in the agent heap beyond need. Cache miss for the next API call
-	// is unavoidable but limited to one call — the prefix stays stable otherwise.
+	// Entries keep a durable inbox item ID plus a loader so full bodies are
+	// not retained in the agent heap beyond need.
 	steer steerInbox
 
-	// task is the state shared by every Run continuing one delivery scope: the
-	// receipt ledger complete_step validates citations against, the spend that
-	// outlives a single Run, and the guards keyed to the task rather than the
-	// turn. See taskstate.go.
+	// task is the state shared by every Run continuing one delivery scope:
+	// the receipt ledger complete_step validates citations against, the spend
+	// that outlives a single Run, and the guards keyed to the task rather
 	task taskRuntime
 
 	planContract *plancontract.Plan // approved plan this turn executes, if any
@@ -329,12 +315,9 @@ type Agent struct {
 	// guessing sensitivity from how a path is spelled.
 	projectSensitivePaths []string
 
-	// deliveryProfile enables the runtime-enforced delivery contract. The stable
-	// profile prompt explains intent; this is host state and never enters the
-	// provider-cached prefix. The scope ID and checkpoint it works against live
-	// in task; the per-turn expectations live in turn.
-	// When agentPreset is set, deliveryProfile is derived for baseline Delivery
-	// and may be elevated per-turn by TaskPolicy (e.g. Light high-risk).
+	// deliveryProfile enables the runtime-enforced delivery contract. The
+	// stable profile prompt explains intent; this is host state and never
+	// enters the provider-cached prefix.
 	deliveryProfile bool
 
 	// agentPreset is the session role setting. Atomic so SetAgentPreset can
@@ -371,10 +354,8 @@ type Agent struct {
 	// Context management keeps the canonical transcript immutable and installs
 	// at most one provider-visible checkpoint each time compactRatio is crossed.
 	strictAlternatingRoles bool // coalesce adjacent user turns on provider request copies
-	// activeTurnCreatedAt identifies the real/synthetic user message that began
-	// the currently running turn. Compaction may rewrite older history while a
-	// tool loop is active, but it must keep this message and everything after it
-	// verbatim so cancellation/crash recovery can retain completed tool pairs.
+	// activeTurnCreatedAt identifies the real/synthetic user message that
+	// began the currently running turn.
 	activeTurnCreatedAt atomic.Int64
 }
 
@@ -843,13 +824,12 @@ func (a *Agent) Run(ctx context.Context, input string) (runErr error) {
 	}
 	defer a.flushSteerQueue()
 	a.steer.open()
+	// A turn held by a long wait must still be able to receive guidance: the
+	// wake signal lets the wait release when guidance arrives, and the
+	// guidance rides the next request.
+	ctx = tool.WithSteerWake(ctx, a.steer.wakeSignal())
 
 	// Commit background-job evidence leases only after this turn delivers.
-	// wait/bash_output merge a finished background writer's receipts into the
-	// ledger provisionally; if the turn reaches a final answer (runErr == nil)
-	// the delivery gates have verified and reviewed those mutations, so the
-	// job's evidence can be permanently drained. A failed or cancelled turn
-	// leaves the lease uncommitted so the next turn re-collects it.
 	defer func() {
 		if runErr != nil || a.task.ledger == nil || a.svc.jobs == nil {
 			return
@@ -1053,13 +1033,10 @@ func toolBudgetNoticeText() string {
 }
 
 // stream runs one completion, emitting reasoning and text deltas as typed
-// events and collecting complete tool calls. A Message event closes the text
-// stream so a sink can re-render the streamed raw text as styled markdown. The
-// accumulated text and reasoning are also returned so the caller can round-trip
-// reasoning on the next turn.
-//
-// When frozen is non-nil, the request is not rebuilt from session — retries
-// must replay the same provider-visible body.
+// events and collecting complete tool calls. A Message event closes the
+// text stream so a sink can re-render the streamed raw text as styled
+// markdown. The accumulated text and reasoning are also returned so the
+// caller can round-trip reasoning on the next turn.
 func (a *Agent) stream(ctx context.Context, turn int, sink event.Sink) streamedTurn {
 	return a.streamWithFrozen(ctx, turn, sink, nil, "")
 }
@@ -1070,9 +1047,7 @@ func (a *Agent) streamWithFrozen(ctx context.Context, turn int, sink event.Sink,
 	// into one RequestCount; otherwise install a fresh counter for this call.
 	ctx = provider.WithRequestAttemptCounter(ctx)
 	// A stream can terminate locally before the provider channel closes (for
-	// example when the client-side reasoning guard fires). Own a child context
-	// here so every return path aborts the HTTP request and releases the provider
-	// reader instead of leaving generation and billing running in the background.
+	// example when the client-side reasoning guard fires).
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
@@ -1095,10 +1070,9 @@ func (a *Agent) streamWithFrozen(ctx context.Context, turn int, sink event.Sink,
 		return streamedTurn{usage: provider.UsageWithRequestAttemptCount(ctx, nil), err: err}
 	}
 
-	// A PostLLMCall hook rewrites the whole reasoning block, so when one is wired
-	// up we buffer reasoning silently and emit the transformed text once after the
-	// stream. With no such hook the reasoning streams live, chunk by chunk, as
-	// before — the common case must not lose its live "thinking…" display.
+	// A PostLLMCall hook rewrites the whole reasoning block, so when one is
+	// wired up we buffer reasoning silently and emit the transformed text
+	// once after the stream.
 	transformReasoning := a.svc.hooks != nil && a.svc.hooks.HasPostLLMCall()
 
 	var text, reasoning strings.Builder
@@ -1156,10 +1130,9 @@ func (a *Agent) streamWithFrozen(ctx context.Context, turn int, sink event.Sink,
 					return collect(stored, err)
 				}
 				stored, display := finishReasoning()
-				// provider.response: extensions rule on the assembled terminal
-				// response before it is persisted. A replacement becomes the
-				// visible assistant turn (the user's transcript); a block fails
-				// the turn.
+				// provider.response: extensions rule on the assembled terminal response
+				// before it is persisted. A replacement becomes the visible assistant
+				// turn (the user's transcript); a block fails the turn.
 				providerSignature := signature
 				finalText, finalReasoning, signature, calls, usage, err := a.interceptProviderResponse(
 					ctx, text.String(), stored, signature, calls, usage)
@@ -1214,10 +1187,9 @@ func (a *Agent) streamWithFrozen(ctx context.Context, turn int, sink event.Sink,
 			sink.Emit(event.Event{Kind: event.Text, Text: chunk.Text})
 		case provider.ChunkToolCallStart:
 			partialToolStarted = true
-			// Surface the tool card as soon as the call begins — before its
-			// (possibly large) arguments finish streaming — so the user sees it
-			// working instead of a stall. executeBatch emits the full dispatch
-			// (with args) once the call completes; the frontend merges by ID.
+			// Surface the tool card as soon as the call begins — before its (possibly
+			// large) arguments finish streaming — so the user sees it working instead
+			// of a stall.
 			if tc := chunk.ToolCall; tc != nil {
 				partialCalls = upsertPartialToolCall(partialCalls, *tc)
 				sink.Emit(event.Event{Kind: event.ToolDispatch, Tool: event.Tool{
@@ -1227,9 +1199,8 @@ func (a *Agent) streamWithFrozen(ctx context.Context, turn int, sink event.Sink,
 		case provider.ChunkToolCallArgsDelta:
 			partialToolStarted = true
 			// Liveness ticks while a large argument payload streams: re-emit the
-			// partial dispatch with the cumulative size (time-throttled) so the
-			// UI can show progress instead of a dead counter for the duration of
-			// a 30KB write_file body.
+			// partial dispatch with the cumulative size (time-throttled) so the UI
+			// can show progress instead of a dead counter for the duration of a 30KB
 			if chunk.ArgChars > maxArgChars {
 				maxArgChars = chunk.ArgChars
 			}
@@ -1443,6 +1414,7 @@ func (a *Agent) emitFullToolDispatch(ctx context.Context, c provider.ToolCall, r
 	ok := t != nil && len(ambiguous) == 0
 	ev := event.Tool{ID: c.ID, Name: c.Name, Args: c.ExecutionArguments(), ArgumentNormalization: c.ArgumentNormalization, ReadOnly: ok && t.ReadOnly(), Refreshed: refreshed, Issuer: event.IssuedByModel}
 	ev.FileDiff = event.FileDiff{Diff: c.Diff, Added: c.Added, Removed: c.Removed}
+	a.svc.changes.observeDispatch(a.svc.tools, c, a.svc.sink)
 	if ok {
 		ev.Profile = delegationProfile(t, json.RawMessage(c.ExecutionArguments()))
 	}
@@ -1745,10 +1717,7 @@ func (a *Agent) staleAnchorEditBlock(call provider.ToolCall) (string, bool) {
 func anchorBasedEditTool(name string) bool {
 	switch name {
 	// edit_file synchronously reads the current file, requires a unique exact
-	// or narrowly fuzzy match, and returns the actual applied diff. Let it try
-	// optimistically; a stale old_string fails without writing and tells the
-	// model to re-read. delete_range remains guarded because two independently
-	// resolved anchors can otherwise select an unintended destructive span.
+	// or narrowly fuzzy match, and returns the actual applied diff.
 	case "delete_range":
 		return true
 	default:

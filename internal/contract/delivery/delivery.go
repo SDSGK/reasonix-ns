@@ -16,6 +16,14 @@ type File struct {
 	Path        string `json:"path"`
 	Root        string `json:"root,omitempty"`
 	Description string `json:"description,omitempty"`
+	// Added and Removed are the lines this conversation changed in the file,
+	// as a whole rather than as the last write's share. They are absent when
+	// the conversation changed nothing, which is the only honest reading.
+	Added   int `json:"added,omitempty"`
+	Removed int `json:"removed,omitempty"`
+	// Diff is the unified diff of that change, as the conversation left it.
+	// It is the record of the change rather than what the file holds now.
+	Diff string `json:"diff,omitempty"`
 }
 
 type Result struct {

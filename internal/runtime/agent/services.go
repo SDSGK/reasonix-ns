@@ -23,6 +23,10 @@ import (
 type agentServices struct {
 	prov  provider.Provider
 	tools *tool.Registry
+	// changes tracks what this conversation changed in the workspace, so a
+	// delivery can say what it changed instead of only naming files. It is
+	// per conversation: a new one starts from nothing.
+	changes *sessionChanges
 	// hostContext supplies facts the host owes each request and stores nowhere.
 	hostContext HostContext
 	// triage answers the small classifications the static tables come up short
@@ -108,6 +112,7 @@ func newAgentServices(
 ) agentServices {
 	return agentServices{
 		prov:              prov,
+		changes:           newSessionChanges(opts.WriteWorkspaceRoot),
 		triage:            opts.TriageProvider,
 		triageRef:         opts.TriageModelRef,
 		triagePricing:     opts.TriagePricing,
