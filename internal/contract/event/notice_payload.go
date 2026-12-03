@@ -7,7 +7,8 @@ import "encoding/json"
 func DetailIsPayload(code string) bool {
 	return code == NoticeCodeUnappliedSteer || code == NoticeCodeExtensionSkipped || code == NoticeCodeInboxRecovered ||
 		code == NoticeCodeInboxUnrecovered ||
-		code == NoticeCodePermissionRulesDormant || code == NoticeCodeSubagentWaiting || code == NoticeCodeContextComposition || code == NoticeCodeCompactionTelemetry || code == NoticeCodeUserTurnsDropped || code == NoticeCodeKeptTurnsFolded || code == NoticeCodeJobStarted || code == NoticeCodeJobFinished || code == NoticeCodeJobKilled || code == NoticeCodeJobFailed || code == NoticeCodeJobStalled
+		code == NoticeCodePermissionRulesDormant || code == NoticeCodeSubagentWaiting || code == NoticeCodeContextComposition || code == NoticeCodeCompactionTelemetry || code == NoticeCodeUserTurnsDropped || code == NoticeCodeKeptTurnsFolded || code == NoticeCodeJobStarted || code == NoticeCodeJobFinished || code == NoticeCodeJobKilled || code == NoticeCodeJobFailed || code == NoticeCodeJobStalled ||
+		code == NoticeCodeProjectWikiInjected
 }
 
 // ExtensionSkipReasonNoLiveSidecar: the extension's companion process is not running.
@@ -70,6 +71,45 @@ func DecodeInboxRecovered(detail string) (InboxRecovered, bool) {
 // contents that are unknown rather than empty.
 type InboxUnrecovered struct {
 	Dir string `json:"dir"`
+}
+
+// ProjectWikiInjection is the Detail payload of NoticeCodeProjectWikiInjected:
+// what the project's wiki told the model about the project. The reader is told
+// the same map the model was given, so nothing about the handover is hidden
+// behind a word like "injected".
+type ProjectWikiInjection struct {
+	// Project is the project's name.
+	Project string `json:"project"`
+	// Summary is the one line the wiki says the project is for.
+	Summary string `json:"summary,omitempty"`
+	// Stack is the one line the reader gets instead of the whole map: what
+	// the project is made of. The full wiki is on disk.
+	Stack string `json:"stack,omitempty"`
+	// Languages are the stacks the scan found.
+	Languages []string `json:"languages,omitempty"`
+	// Dependencies is how many dependencies the wiki lists.
+	Dependencies int `json:"dependencies,omitempty"`
+	// Entrypoints are the files the scan named as the way in.
+	Entrypoints []string `json:"entrypoints,omitempty"`
+}
+
+// Encode renders the payload as the notice's Detail.
+func (p ProjectWikiInjection) Encode() string {
+	raw, err := json.Marshal(p)
+	if err != nil {
+		return ""
+	}
+	return string(raw)
+}
+
+// DecodeProjectWikiInjection reads the payload back; ok is false for a Detail
+// that is not one, so a caller keeps the kernel's English.
+func DecodeProjectWikiInjection(detail string) (ProjectWikiInjection, bool) {
+	var p ProjectWikiInjection
+	if err := json.Unmarshal([]byte(detail), &p); err != nil || p.Project == "" {
+		return ProjectWikiInjection{}, false
+	}
+	return p, true
 }
 
 // Encode renders the payload as the notice's Detail.

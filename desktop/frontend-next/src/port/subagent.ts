@@ -8,6 +8,14 @@ export type SubagentState = "running" | "completed" | "failed" | "cancelled" | "
 export interface SubagentRun {
   ref: string;
   name: string;
+  /** What this run was asked to do, in the model's own words. It is what
+   *  tells two runs of the same skill apart, where the name says the same
+   *  thing about both. */
+  label?: string;
+  /** The task the main session handed over, word for word. It is the work
+   *  the run was given; the label is only its first line. Absent for a record
+   *  written before the task was kept beside the run. */
+  task?: string;
   kind: string;
   model: string;
   effort?: string;

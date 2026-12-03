@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"reasonix/internal/contract/event"
 	"reasonix/internal/contract/provider"
@@ -42,10 +43,13 @@ func (r *Runner) SetCapabilityRuntime(rt *usecap.MCPCapabilityRuntime) {
 }
 
 type RunSpec struct {
-	Title        string
-	Task         string
-	Kind         string
-	Name         string
+	Title string
+	Task  string
+	Kind  string
+	Name  string
+	// Label is what the run was asked to do, in the model's own words. It is
+	// what tells two runs of the same skill apart.
+	Label        string
 	SystemPrompt string
 	Tools        []string
 	Model        string
@@ -173,10 +177,24 @@ func (r *Runner) Run(ctx context.Context, spec RunSpec) (RunOutput, error) {
 	if readOnly {
 		runChild = agent.RunReadOnlySubAgentWithSession
 	}
-	answer, err := runChild(childCtx, prov, subReg, run.Session, agent.SubagentImageNote(ctx)+spec.Task, opts, childSink(parentID, spec.Index, parent))
+	// The child's live preview: the parent sees the phase it is in and the
+	// thinking it produces, and how it ended when it ends.
+	sink := childSink(parentID, spec.Index, parent, &event.Profile{Model: modelRef, Effort: effortRef})
+	sink.progress.notePhase(childPhaseRunning)
+	started := time.Now()
+	answer, err := runChild(childCtx, prov, subReg, run.Session, agent.SubagentImageNote(ctx)+spec.Task, opts, sink)
 	if err != nil {
+		// A child that was cancelled upstream did not fail: the provider's
+		// last error says what the provider answered, not why the run
+		// stopped.
+		phase := childPhaseFailed
+		if ctx.Err() != nil {
+			phase = childPhaseCancelled
+		}
+		sink.progress.finish(phase, time.Since(started))
 		return RunOutput{Ref: run.Ref}, joinErr(err, r.Store.SaveFailed(run))
 	}
+	sink.progress.finish(childPhaseCompleted, time.Since(started))
 	if err := r.Store.SaveCompleted(run); err != nil {
 		return RunOutput{Ref: run.Ref, Answer: answer}, err
 	}
@@ -203,8 +221,12 @@ func (r *Runner) prepare(ctx context.Context, spec RunSpec, system string, subRe
 		model, effort = r.Identity(modelRef, effortRef)
 	}
 	return r.Store.PrepareFresh(SubagentSpec{
-		Kind:             firstNonEmpty(spec.Kind, "task"),
-		Name:             firstNonEmpty(spec.Name, spec.Title, "task"),
+		Kind:  firstNonEmpty(spec.Kind, "task"),
+		Name:  firstNonEmpty(spec.Name, spec.Title, "task"),
+		Label: strings.TrimSpace(spec.Label),
+		// The task the parent handed over, kept in the record so a reader of
+		// the run sees the work rather than the words that asked for it.
+		Task:             spec.Task,
 		WorkspaceRoot:    r.WorkspaceRoot,
 		ParentSession:    parentSession,
 		ParentToolCallID: parentID,
@@ -254,26 +276,56 @@ type childEvents struct {
 	parentID string
 	prefix   string
 	parent   event.Sink
+	// progress is the child's live preview: the phase it is in and the
+	// thinking it has produced. It is a pointer because the preview keeps
+	// state that only the child owns.
+	progress *childProgress
 }
 
-func childSink(parentID string, index int, parent event.Sink) event.Sink {
+func childSink(parentID string, index int, parent event.Sink, profile *event.Profile) *childEvents {
 	if parent == nil {
-		return event.Discard
+		parent = event.Discard
 	}
-	return childEvents{AuditForwarder: event.AuditForwarder{Inner: parent}, parentID: parentID, prefix: parentID + "/" + strconv.Itoa(index), parent: parent}
+	prefix := parentID + "/" + strconv.Itoa(index)
+	return &childEvents{
+		AuditForwarder: event.AuditForwarder{Inner: parent},
+		parentID:       parentID,
+		prefix:         prefix,
+		parent:         parent,
+		progress:       newChildProgress(parentID, prefix, parent, profile),
+	}
 }
 
-func (s childEvents) Emit(e event.Event) {
+func (s *childEvents) Emit(e event.Event) {
 	switch e.Kind {
 	case event.ToolDispatch, event.ToolResult, event.ToolProgress:
 		e.Tool.ParentID = s.parentID
 		e.Tool.ID = namespaceToolID(s.prefix, e.Tool.ID)
 		e.Source = event.UsageSourceSubagent
 		s.parent.Emit(e)
+		// A child's own tools are its work: the parent sees the phase move,
+		// not the tool's own card.
+		if e.Kind == event.ToolDispatch {
+			s.progress.notePhase(childPhaseTool)
+		} else if e.Kind == event.ToolResult {
+			s.progress.notePhase(childPhaseRunning)
+		}
 	case event.Usage:
 		if e.UsageSource == "" {
 			e.UsageSource = event.UsageSourceSubagent
 		}
 		s.parent.Emit(e)
+	case event.Reasoning:
+		// The child's thinking is converted, never forwarded: the parent would
+		// read it as its own.
+		s.progress.notePhase(childPhaseReasoning)
+		s.progress.noteDelta(event.SubagentProgressReasoningName, e.Text)
+	case event.Text:
+		s.progress.notePhase(childPhaseResponding)
+		s.progress.noteDelta(event.SubagentProgressTextName, e.Text)
+	case event.Retrying:
+		// The provider is retrying: the parent would otherwise see nothing
+		// at all and read the wait as a hang.
+		s.progress.notePhase(childPhaseRetrying)
 	}
 }

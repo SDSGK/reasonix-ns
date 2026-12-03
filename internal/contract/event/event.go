@@ -162,6 +162,11 @@ const (
 	// will no longer skip it. It never asks anything: AskRequest stays the only
 	// kind that puts a question on screen.
 	AskEngaged
+	// SessionChangesUpdated carries what the conversation has changed so far
+	// (SessionChanges: Files plus the net line counts). It is the net of the
+	// conversation rather than the last write, so a file edited five times is
+	// one change and the numbers say what this conversation did.
+	SessionChangesUpdated
 	// KindCount is a sentinel one past the last real Kind. New event kinds must
 	// be inserted above it so completeness tests cover them automatically.
 	KindCount
@@ -572,20 +577,23 @@ type Event struct {
 	Text       string // Reasoning / Text / Message / Notice / Phase
 	// ModelRef is the canonical "provider/model" behind this: the usage, the
 	// turn a TurnStarted opens, or the text a second model wrote.
-	ModelRef         string
-	Detail           string                    // Notice: optional diagnostic text for expandable details
-	Code             string                    // Notice: stable id for frontend localization; empty = unmapped
-	Reasoning        string                    // Message: the full reasoning chain
-	ThoughtMs        int64                     // Message: host-measured thinking time; 0 = none
-	MemoryCitations  []provider.MemoryCitation // Message: local memory references displayed by rich frontends
-	Tool             Tool                      // ToolDispatch / ToolResult
-	Usage            *provider.Usage           // Usage
-	Pricing          *provider.Pricing         // Usage: rate card for quote middleware (nil = omit cost)
-	CostQuote        *pricing.CostQuote        // Usage: host-side quote; sinks must not reprice
-	Source           string                    // optional display/event source (executor, planner, subagent, ...)
-	UsageSource      string                    // Usage: billable call source; empty means executor for compatibility
-	AttemptID        string                    // Usage: stream attempt these tokens were billed for; empty off the round path
-	CacheDiagnostics *CacheDiagnostics         // Usage: cache-churn attribution (nil = N/A)
+	ModelRef        string
+	Detail          string                    // Notice: optional diagnostic text for expandable details
+	Code            string                    // Notice: stable id for frontend localization; empty = unmapped
+	Reasoning       string                    // Message: the full reasoning chain
+	ThoughtMs       int64                     // Message: host-measured thinking time; 0 = none
+	MemoryCitations []provider.MemoryCitation // Message: local memory references displayed by rich frontends
+	Tool            Tool                      // ToolDispatch / ToolResult
+	// SessionChanges carries what the conversation has changed so far
+	// (SessionChangesUpdated events only).
+	SessionChanges   *SessionChanges
+	Usage            *provider.Usage    // Usage
+	Pricing          *provider.Pricing  // Usage: rate card for quote middleware (nil = omit cost)
+	CostQuote        *pricing.CostQuote // Usage: host-side quote; sinks must not reprice
+	Source           string             // optional display/event source (executor, planner, subagent, ...)
+	UsageSource      string             // Usage: billable call source; empty means executor for compatibility
+	AttemptID        string             // Usage: stream attempt these tokens were billed for; empty off the round path
+	CacheDiagnostics *CacheDiagnostics  // Usage: cache-churn attribution (nil = N/A)
 	// SessionHit/SessionMiss carry cumulative cache tokens across the whole
 	// session (Usage events only), so a frontend can show the aggregate hit-rate
 	// — which doesn't crater on a short turn or after compaction — alongside

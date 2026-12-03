@@ -27,12 +27,16 @@ func metaFromSpec(ref string, status sessionstore.SubagentStatus, created, updat
 		ParentToolCallID:   strings.TrimSpace(spec.ParentToolCallID),
 	}
 	return sessionstore.SubagentMeta{
-		Ref:              ref,
-		CreatedAt:        created,
-		UpdatedAt:        updated,
-		Status:           status,
-		Kind:             strings.TrimSpace(spec.Kind),
-		Name:             strings.TrimSpace(spec.Name),
+		Ref:       ref,
+		CreatedAt: created,
+		UpdatedAt: updated,
+		Status:    status,
+		Kind:      strings.TrimSpace(spec.Kind),
+		Name:      strings.TrimSpace(spec.Name),
+		Label:     strings.TrimSpace(spec.Label),
+		// The task the parent handed over, kept beside the record: a reader
+		// sees the work the run was given, not the words that asked for it.
+		Task:             strings.TrimSpace(spec.Task),
 		ExecutionID:      strings.TrimSpace(spec.ExecutionID),
 		WorkspaceRoot:    capsule.WorkspaceRoot,
 		ParentSession:    capsule.ParentSession,

@@ -25,9 +25,12 @@ type Event struct {
 	Level           string           `json:"level,omitempty"`
 	// Audience separates a notice about this conversation from one about the
 	// machine running it. Only the first belongs in a transcript.
-	Audience        string              `json:"audience,omitempty"`
-	Tool            *Tool               `json:"tool,omitempty"`
-	Usage           *Usage              `json:"usage,omitempty"`
+	Audience string `json:"audience,omitempty"`
+	Tool     *Tool  `json:"tool,omitempty"`
+	Usage    *Usage `json:"usage,omitempty"`
+	// SessionChanges carries what this conversation changed so far
+	// (session_changes_updated events only).
+	SessionChanges  *SessionChanges     `json:"sessionChanges,omitempty"`
 	Approval        *Approval           `json:"approval,omitempty"`
 	Ask             *Ask                `json:"ask,omitempty"`
 	Compaction      *Compaction         `json:"compaction,omitempty"`
@@ -197,6 +200,8 @@ func ToWire(e event.Event) Event {
 	case event.Steer:
 		w.Via = ToWireVia(e.Via)
 		w.HostAuthored = e.HostAuthored
+	case event.SessionChangesUpdated:
+		w.SessionChanges = ToWireSessionChanges(e.SessionChanges)
 	case event.TurnDone:
 		w.Cancelled, w.Outcome = e.Cancelled, e.Outcome
 		w.CheckpointTurn, w.WorkDurationMs, w.WorkStartedAt = e.CheckpointTurn, e.WorkDurationMs, e.WorkStartedAt

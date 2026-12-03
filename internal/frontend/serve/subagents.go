@@ -23,8 +23,14 @@ func (s *Server) registerSubagentRoutes(mux *http.ServeMux) {
 }
 
 type subagentRunView struct {
-	Ref    string `json:"ref"`
-	Name   string `json:"name"`
+	Ref  string `json:"ref"`
+	Name string `json:"name"`
+	// Label is what this run was asked to do, in the model's own words: it is
+	// what tells two runs of the same skill apart.
+	Label string `json:"label,omitempty"`
+	// Task is the task the main session handed over, word for word. It is
+	// the work the run was given; the label is only its first line.
+	Task   string `json:"task,omitempty"`
 	Kind   string `json:"kind"`
 	Model  string `json:"model"`
 	Effort string `json:"effort,omitempty"`
@@ -59,7 +65,7 @@ type subagentContinueView struct {
 
 func subagentRunOf(r delegation.RunInfo) subagentRunView {
 	return subagentRunView{
-		Ref: r.Ref, Name: r.Name, Kind: r.Kind, Model: r.Model, Effort: r.Effort, State: string(r.State), ParentCall: r.ParentToolCallID,
+		Ref: r.Ref, Name: r.Name, Label: r.Label, Task: r.Task, Kind: r.Kind, Model: r.Model, Effort: r.Effort, State: string(r.State), ParentCall: r.ParentToolCallID,
 		StartedAt: r.StartedAt.UnixMilli(), UpdatedAt: r.UpdatedAt.UnixMilli(), Tokens: r.Tokens,
 	}
 }

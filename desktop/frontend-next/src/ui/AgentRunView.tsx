@@ -39,9 +39,11 @@ export function AgentRunView({ port, run, shown, onShowCall }: { port: AgentPort
   const taskId = useId();
 
   // The run's first user message is the task the main session handed over; it
-  // heads the tab instead of reading as a line of the run.
+  // heads the tab instead of reading as a line of the run. The record keeps
+  // the task itself, so what is shown is the work and not the words the
+  // person used to ask for it.
   const all = useMemo(() => fromHistory(messages).items, [messages]);
-  const task = all[0]?.t === "user" ? all[0].text : "";
+  const task = info?.task ?? (all[0]?.t === "user" ? all[0].text : "");
   const items = task ? all.slice(1) : all;
 
   useEffect(() => {
@@ -121,7 +123,13 @@ export function AgentRunView({ port, run, shown, onShowCall }: { port: AgentPort
       </div>
       {task && (
         <div className="agentrun-task" data-expanded={taskOpen} data-long={taskLong}>
-          <b>{t("subagent.tab.task")}</b>
+          <b>
+            {t("subagent.tab.task")}
+            {/* The count says how much work this is: a task that reads as one
+                line is a different thing from a task that is two thousand
+                characters long. */}
+            <small className="agentrun-task-count">{t("chat.n_chars", { n: task.length })}</small>
+          </b>
           <p id={taskId} ref={taskBox}>{task}</p>
           <button
             type="button"

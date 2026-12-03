@@ -47,6 +47,14 @@ type SubagentMeta struct {
 	TerminalReason string `json:"terminalReason,omitempty"`
 	Kind           string `json:"kind"` // task | skill
 	Name           string `json:"name"`
+	// Label is what this run was asked to do, in the model's own words: the
+	// first line of its task. Two runs of the same skill are told apart by it,
+	// where the skill's own name says the same thing about both.
+	Label string `json:"label,omitempty"`
+	// Task is the task the parent handed over, word for word. It is what the
+	// run was actually given, kept beside the record so a reader sees the
+	// work rather than the words the person used to ask for it.
+	Task string `json:"task,omitempty"`
 	// ExecutionID is which execution this transcript belongs to — a different
 	// question from ParentToolCallID, which names the provider-visible call it
 	// descends from. Empty is a record written before the two were told apart.

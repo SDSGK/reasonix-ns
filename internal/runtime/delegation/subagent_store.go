@@ -25,8 +25,15 @@ import (
 
 // SubagentSpec describes the current invocation identity.
 type SubagentSpec struct {
-	Kind             string
-	Name             string
+	Kind string
+	Name string
+	// Label is what this run was asked to do, in the model's own words. Two
+	// runs of the same skill are told apart by it, where the skill's own name
+	// says the same thing about both.
+	Label string
+	// Task is the task the parent handed over, word for word. The record
+	// keeps it so a reader sees the work the run was given.
+	Task             string
 	WorkspaceRoot    string
 	ParentSession    string
 	ParentToolCallID string

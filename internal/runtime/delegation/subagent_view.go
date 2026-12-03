@@ -41,8 +41,14 @@ const defaultTranscriptPage = 500
 
 // RunInfo describes one sub-agent run of a conversation.
 type RunInfo struct {
-	Ref           string
-	Name          string
+	Ref  string
+	Name string
+	// Label is what the run was asked to do, in the model's own words: it is
+	// what tells two runs of the same skill apart.
+	Label string
+	// Task is the task the parent handed over, word for word. It is what the
+	// run was given, and it is what a reader of the run's panel should see.
+	Task          string
 	Kind          string
 	Model         string
 	Effort        string
@@ -119,7 +125,7 @@ func (s *SubagentStore) infoOf(meta sessionstore.SubagentMeta) RunInfo {
 		state = RunInterrupted
 	}
 	return RunInfo{
-		Ref: meta.Ref, Name: meta.Name, Kind: meta.Kind, Model: meta.Model, Effort: meta.Effort,
+		Ref: meta.Ref, Name: meta.Name, Label: meta.Label, Task: meta.Task, Kind: meta.Kind, Model: meta.Model, Effort: meta.Effort,
 		State: state, ParentSession: meta.ParentSession, ParentToolCallID: meta.ParentToolCallID, ParentTurn: meta.ParentTurn,
 		StartedAt: meta.CreatedAt, UpdatedAt: meta.UpdatedAt, Tokens: meta.Tokens,
 	}

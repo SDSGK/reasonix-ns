@@ -42,6 +42,7 @@ var kindNames = map[event.Kind]string{
 	event.MCPSurfaceReady:         "mcp_surface_ready",
 	event.Retrying:                "retrying",
 	event.Steer:                   "steer",
+	event.SessionChangesUpdated:   "session_changes_updated",
 	event.GuardianAssessment:      "guardian_assessment",
 	event.ExtensionSurface:        "extension_surface",
 	event.ExtensionStatus:         "extension_status",

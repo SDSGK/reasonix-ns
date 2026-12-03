@@ -13,6 +13,8 @@
 .agentrun-reply .btn { flex: none; }
 
 .agentrun-task { position: relative; }
+.agentrun-task > b { display: flex; align-items: baseline; gap: 6px; }
+.agentrun-task-count { color: var(--faint); font: var(--w-reg) var(--fs-micro)/1.4 var(--ui); }
 .agentrun-task > p { max-height: 5.4em; overflow: hidden; }
 .agentrun-task[data-expanded="true"] > p { max-height: 40vh; overflow-y: auto; }
 .agentrun-task[data-long="true"][data-expanded="false"] > p {

@@ -53,6 +53,9 @@ const (
 	// A project-declared MCP server held off until the user approves what it runs:
 	// never approved, or changed since it was. Detail is the launch line.
 	NoticeCodeProjectMCPAwaitingApproval, NoticeCodeProjectMCPChanged = "project_mcp_awaiting_approval", "project_mcp_changed"
+	// The project's wiki was put in front of the model: Detail says what it
+	// said about the project, so the reader knows what was handed over.
+	NoticeCodeProjectWikiInjected = "project_wiki_injected"
 	// MCP tools whose definitions are new or changed since approval, withheld from the model; Detail lists them.
 	NoticeCodeMCPToolsHeld = "mcp_tools_held"
 	// Definitions of a server the user follows that changed and were taken without asking; Detail lists them.
@@ -150,3 +153,7 @@ const (
 	NoticeCodeFoldNotReusedHistory = "fold_not_reused_history"
 	NoticeCodeFoldNotReusedLineage = "fold_not_reused_lineage"
 )
+
+// A saved fold stopped matching its history, so an older one of the same
+// conversation is used instead and only the messages since then are sent.
+const NoticeCodeFoldDegradedHistory = "fold_degraded_history"
