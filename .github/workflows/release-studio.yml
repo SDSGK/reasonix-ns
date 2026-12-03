@@ -215,6 +215,16 @@ jobs:
             desktop/frontend-next/pnpm-lock.yaml
             desktop/electron/pnpm-lock.yaml
 
+      # The bundle ships the contributor list the app draws, and the file in
+      # the tree is only a snapshot of the day it was written. GitHub is asked
+      # for the current one here, so a release carries the names of everyone
+      # who has contributed by the time it ships. The desktop app never calls
+      # GitHub itself: it draws the logins this writes.
+      - name: Refresh the contributor list
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/update-contributors.mjs SDSGK/reasonix-ns
+
       # electron-builder shells out to dpkg-deb through fakeroot for the .deb and
       # to rpmbuild for the .rpm, and carries its own NSIS -- the toolchain the
       # Wails line installed by hand (GTK, WebKitGTK, nfpm, a pinned NSIS) is
