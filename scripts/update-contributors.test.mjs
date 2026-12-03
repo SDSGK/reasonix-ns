@@ -28,3 +28,19 @@ test("the repository owner is left out, whatever the case, and nobody else moves
   assert.deepEqual(loginsFrom(rows, "owner"), loginsFrom([...rows].reverse(), "owner"));
   assert.deepEqual(loginsFrom(rows), ["Owner", "a", "b"]);
 });
+
+test("the upstream project's owner is left out, however much they committed", () => {
+  const rows = [
+    { login: "esengine", type: "User", contributions: 7042 },
+    { login: "a", type: "User", contributions: 3 },
+  ];
+  assert.deepEqual(loginsFrom(rows, "sdsgk"), ["a"]);
+});
+
+test("an identity that is not a person is left out, however much it committed", () => {
+  const rows = [
+    { login: "noreply", type: "User", contributions: 28 },
+    { login: "a", type: "User", contributions: 3 },
+  ];
+  assert.deepEqual(loginsFrom(rows), ["a"]);
+});

@@ -1,11 +1,11 @@
 // Refreshes the contributor list the desktop app shows, as logins only: no
 // avatars, so the app never fetches from GitHub to draw it. The repository owner
-// is left out. Run at release time.
+// and the owner of the upstream project are left out. Run at release time.
 
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { defaultRepository, isBotAccount } from "./release-credits.mjs";
+import { defaultRepository, isBotAccount, upstreamOwnerExclusions, declaredNonCredits } from "./release-credits.mjs";
 
 export const outputPath = fileURLToPath(new URL("../desktop/frontend-next/src/data/contributors.json", import.meta.url));
 
@@ -15,8 +15,12 @@ export function ownerOf(repository) {
 
 export function loginsFrom(rows, owner = "") {
   const skip = owner.toLowerCase();
+  const upstream = upstreamOwnerExclusions();
+  // The identities that are not people are not contributors either: a list
+  // that thanks people by name must not thank a tool or a ghost account.
+  const notPeople = declaredNonCredits();
   return rows
-    .filter((row) => row && typeof row.login === "string" && !isBotAccount(row.login, row.type) && row.login.toLowerCase() !== skip)
+    .filter((row) => row && typeof row.login === "string" && !isBotAccount(row.login, row.type) && row.login.toLowerCase() !== skip && !upstream.has(row.login.toLowerCase()) && !notPeople.has(row.login.toLowerCase()))
     .sort((a, b) => (b.contributions ?? 0) - (a.contributions ?? 0) || a.login.localeCompare(b.login))
     .map((row) => row.login);
 }

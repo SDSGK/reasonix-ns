@@ -51,6 +51,16 @@ export function declaredNonCredits() {
   return new Set(names.map((name) => String(name).trim().toLowerCase()).filter(Boolean));
 }
 
+// The accounts that own the upstream project this one continues. Their commits
+// are part of this repository's history, so GitHub counts them among the
+// contributors, but they did not contribute here: a list that thanks people
+// by name leaves them out.
+export function upstreamOwnerExclusions() {
+  const declared = JSON.parse(readFileSync(new URL("./credit-identities.json", import.meta.url), "utf8"));
+  const names = declared.upstreamOwners ?? [];
+  return new Set(names.map((name) => String(name).trim().toLowerCase()).filter(Boolean));
+}
+
 // creditExclusions plus the declared aliases and tool identities, for lists that
 // thank people by name.
 export function thanksExclusions(repository = defaultRepository, env = process.env) {

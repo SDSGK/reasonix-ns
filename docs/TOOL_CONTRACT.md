@@ -126,7 +126,7 @@ its direct `mcp__*` tools, so its overall provider prefix may still change when
 those direct tools are installed, connected, or refreshed.
 
 ```text
-ask, await_user, docs, explore, fleet, forget, history, install_skill, install_source, list_sessions, list_subagents, lsp_definition, lsp_diagnostics, lsp_hover, lsp_references, memory, parallel_tasks, read_only_skill, read_only_task, read_session, read_skill, read_subagent_result, remember, research, review, run_skill, security_review, slash_command, task.
+ask, await_user, docs, explore, fleet, forget, history, install_skill, install_source, list_sessions, list_subagents, lsp_definition, lsp_diagnostics, lsp_hover, lsp_references, memory, parallel_tasks, read_only_skill, read_only_task, read_session, read_skill, remember, research, review, run_skill, security_review, slash_command, task.
 ```
 
 `parallel_tasks` and `fleet` keep their combined result below the single-tool output limit by returning a fair preview and a stable `Subagent reference` for every persisted child.
@@ -169,7 +169,30 @@ between turns. The golden boot contract records the enabled default surface.
 `peers.enabled = false` 撤回全部四个工具，`peers.dispatch = false` 仅撤回派发和打开项目工具。
 显式关闭的配置会保留；升级后新增的工具定义会使前缀缓存重新建立一次，轮内工具定义保持不变。
 
-Optional tools (`glob`, `grep`, `ls`, `web_fetch`, MCP, skills, subagents, docs, session history, memory mutation, workflow, and so on) remain in the host registry for dispatch. The model lists, inspects, calls, or declines them via `use_capability` without changing the provider tool list.
+Optional tools (`glob`, `grep`, `ls`, `web_fetch`, MCP, skills, docs, session history, memory mutation, workflow, and so on) remain in the host registry for dispatch. The model lists, inspects, calls, or declines them via `use_capability` without changing the provider tool list.
+
+The sub-agent entry points are the exception: `spawn_agents` and
+`read_subagent_result` ride the provider surface directly.
+
+A model that reaches them only through the proxy has to learn their shape
+before it can use them, and a parallel plan that opens by guessing the shape
+spends the round trip it was meant to save.
+
+A session without a delegation runner registers neither, so the surface
+never names a tool the session cannot call.
+
+The two schemas enlarge the default provider prefix and cause one cold
+prefix on upgrade; the golden boot contract records them.
+
+子代理入口是例外：`spawn_agents` 与 `read_subagent_result` 直接出现在模型的工具面上。
+
+只能经代理到达的模型必须先弄清它们的形状才能使用，而以猜形状开头的并行计划，
+恰好花掉了它本该省下的那一轮。
+
+没有委派运行时的会话两者都不注册，工具面因此不会
+列出这个会话调不动的工具。
+
+两个 schema 会让默认前缀变大，升级后前缀缓存重建一次。
 
 Execution settings change host planning / verification / review policy, not which tools appear on the provider-visible surface. The retired `connect_tool_source` path is no longer registered.
 

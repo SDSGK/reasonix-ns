@@ -1,4 +1,5 @@
 {
   "ownerAliases": ["yhh"],
-  "nonPersonIdentities": ["reasonix", "merge-order-check"]
+  "nonPersonIdentities": ["reasonix", "merge-order-check", "noreply"],
+  "upstreamOwners": ["esengine"]
 }
