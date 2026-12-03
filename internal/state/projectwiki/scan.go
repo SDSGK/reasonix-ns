@@ -10,8 +10,6 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-
-	"reasonix/internal/base/fileutil"
 )
 
 // scanLimits bound what a scan may read. A project is scanned on a user's
@@ -194,7 +192,7 @@ func parseGoMod(path string, facts *Facts) {
 	}
 	facts.Languages = append(facts.Languages, "Go")
 	inBlock := false
-	for _, line := range strings.Split(string(data), "\n") {
+	for line := range strings.SplitSeq(string(data), "\n") {
 		line = strings.TrimSpace(line)
 		switch {
 		case strings.HasPrefix(line, "require ("):
@@ -223,7 +221,7 @@ func parseRequirements(path string, facts *Facts) {
 		return
 	}
 	facts.Languages = append(facts.Languages, "Python")
-	for _, line := range strings.Split(string(data), "\n") {
+	for line := range strings.SplitSeq(string(data), "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "-") {
 			continue
@@ -283,7 +281,7 @@ func parseCargoToml(path string, facts *Facts) {
 		facts.ManifestProjects = append(facts.ManifestProjects, m[1])
 	}
 	section := ""
-	for _, line := range strings.Split(text, "\n") {
+	for line := range strings.SplitSeq(text, "\n") {
 		line = strings.TrimSpace(line)
 		if m := cargoSection.FindStringSubmatch(line); m != nil {
 			section = m[1]
@@ -368,7 +366,7 @@ func parseGemfile(path string, facts *Facts) {
 		return
 	}
 	facts.Languages = append(facts.Languages, "Ruby")
-	for _, line := range strings.Split(string(data), "\n") {
+	for line := range strings.SplitSeq(string(data), "\n") {
 		if m := gemLine.FindStringSubmatch(line); m != nil {
 			facts.Dependencies = append(facts.Dependencies, Dependency{Name: m[1]})
 		}
@@ -574,9 +572,4 @@ func sortedKeys(set map[string]bool) []string {
 	}
 	sort.Strings(out)
 	return out
-}
-
-// underRoot reports whether a path is inside the project, used before a write.
-func underRoot(path, root string) bool {
-	return fileutil.AtOrUnder(path, root)
 }

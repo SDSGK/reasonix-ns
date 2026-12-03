@@ -5,7 +5,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"sort"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -138,7 +138,7 @@ func (a *toolCallAccumulator) add(tc chatToolCall) (start *provider.ToolCall, pr
 // an id synthesized for the gateways that stream by index alone.
 func (a *toolCallAccumulator) complete() []*provider.ToolCall {
 	order := append([]int(nil), a.order...)
-	sort.Slice(order, func(i, j int) bool { return order[i] < order[j] })
+	slices.Sort(order)
 	out := make([]*provider.ToolCall, 0, len(order))
 	for _, idx := range order {
 		tc := a.calls[idx]

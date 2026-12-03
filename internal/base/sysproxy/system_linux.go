@@ -108,7 +108,7 @@ func parseGSettingsList(out string) []string {
 	out = strings.TrimPrefix(out, "[")
 	out = strings.TrimSuffix(out, "]")
 	var values []string
-	for _, part := range strings.Split(out, ",") {
+	for part := range strings.SplitSeq(out, ",") {
 		part = strings.TrimSpace(part)
 		if part == "" {
 			continue

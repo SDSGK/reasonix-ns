@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"reasonix/internal/base/testenv"
 )
@@ -99,18 +100,20 @@ func TestLoadReportsNoWikiForAnEmptyProject(t *testing.T) {
 
 func TestBlockFitsItsBudget(t *testing.T) {
 	facts := Facts{Schema: Schema, ProjectRoot: "/tmp/demo", Generator: "scan/v1"}
-	for i := 0; i < 200; i++ {
+	for range 200 {
 		facts.Dependencies = append(facts.Dependencies, Dependency{Name: "package-name", Version: "^1.0.0"})
 		facts.Conventions = append(facts.Conventions, "a convention that says something")
 	}
 	block := Block(facts)
-	if len(block) > InjectLimit {
-		t.Fatalf("block is %d chars, budget is %d", len(block), InjectLimit)
+	if n := utf8.RuneCountInString(block); n > InjectLimit {
+		t.Fatalf("block is %d chars, budget is %d", n, InjectLimit)
 	}
 	if !strings.Contains(block, "项目: demo") {
 		t.Fatalf("block = %q", block)
 	}
-	if !strings.Contains(block, ".reasonix/wiki.md") {
+	// The pointer is a path, so it is written the way this platform writes
+	// paths: a separator the reader can hand to a file open.
+	if !strings.Contains(block, filepath.Join(DirName, DocName)) {
 		t.Fatalf("block does not point at the wiki: %q", block)
 	}
 }

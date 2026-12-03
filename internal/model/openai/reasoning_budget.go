@@ -1,6 +1,7 @@
 package openai
 
 import (
+	"slices"
 	"unicode/utf8"
 
 	"reasonix/internal/contract/provider"
@@ -28,8 +29,7 @@ func (c *client) planReasoningReplay(src []provider.Message) map[int]string {
 	}
 	plan := map[int]string{}
 	budget := minimaxReasoningReplayBudget
-	for i := len(src) - 1; i >= 0; i-- {
-		m := src[i]
+	for i, m := range slices.Backward(src) {
 		if m.Role != provider.RoleAssistant || m.ReasoningContent == "" {
 			continue
 		}

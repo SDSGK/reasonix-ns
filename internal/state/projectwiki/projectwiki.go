@@ -222,7 +222,7 @@ func Block(f Facts) string {
 		head.WriteString("构建/测试: " + strings.Join(scriptNames(f.Scripts), " · ") + "\n")
 	}
 	if len(f.Conventions) > 0 {
-		head.WriteString("约定: " + strings.Join(f.Conventions, "; ") + "\n")
+		head.WriteString("约定: " + strings.Join(conventionNames(f.Conventions), "; ") + "\n")
 	}
 	// The pointer to the full wiki is the one line that must survive every
 	// truncation: without it the model cannot ask for the rest.
@@ -251,10 +251,7 @@ func truncateBlock(head, tail string) string {
 		}
 	}
 	if utf8.RuneCountInString(head)+utf8.RuneCountInString(tail) > InjectLimit {
-		room := InjectLimit - utf8.RuneCountInString(tail)
-		if room < 0 {
-			room = 0
-		}
+		room := max(InjectLimit-utf8.RuneCountInString(tail), 0)
 		if room < utf8.RuneCountInString(head) {
 			head = cutRunes(head, room)
 		}
@@ -279,6 +276,7 @@ func cutRunes(s string, n int) string {
 
 func dependencyNames(deps []Dependency, limit int) []string {
 	names := make([]string, 0, len(deps))
+	seen := map[string]bool{}
 	for _, dep := range deps {
 		if len(names) >= limit {
 			break
@@ -287,7 +285,29 @@ func dependencyNames(deps []Dependency, limit int) []string {
 		if dep.Version != "" {
 			name += "@" + dep.Version
 		}
+		// A project that names the same package twice does not learn more the
+		// second time, and the block has room for what it does not say.
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
 		names = append(names, name)
+	}
+	return names
+}
+
+// conventionNames keeps the conventions a project states once each: the same
+// line said twice is one line, and the block has room for another.
+func conventionNames(conventions []string) []string {
+	names := make([]string, 0, len(conventions))
+	seen := map[string]bool{}
+	for _, c := range conventions {
+		text := strings.TrimSpace(c)
+		if text == "" || seen[text] {
+			continue
+		}
+		seen[text] = true
+		names = append(names, text)
 	}
 	return names
 }

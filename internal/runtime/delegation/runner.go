@@ -305,9 +305,10 @@ func (s *childEvents) Emit(e event.Event) {
 		s.parent.Emit(e)
 		// A child's own tools are its work: the parent sees the phase move,
 		// not the tool's own card.
-		if e.Kind == event.ToolDispatch {
+		switch e.Kind {
+		case event.ToolDispatch:
 			s.progress.notePhase(childPhaseTool)
-		} else if e.Kind == event.ToolResult {
+		case event.ToolResult:
 			s.progress.notePhase(childPhaseRunning)
 		}
 	case event.Usage:

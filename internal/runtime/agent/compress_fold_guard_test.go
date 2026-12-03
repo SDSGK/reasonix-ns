@@ -42,21 +42,22 @@ func TestArchiveKeepsTheReasoningItFolded(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read archive dir: %v", err)
 	}
-	body := ""
+	var body strings.Builder
 	for _, entry := range entries {
 		if strings.HasPrefix(entry.Name(), "fold-") {
 			data, err := os.ReadFile(filepath.Join(outputs, entry.Name()))
 			if err != nil {
 				t.Fatalf("read archive: %v", err)
 			}
-			body += string(data)
+			body.Write(data)
 		}
 	}
-	if !strings.Contains(body, "the reasoning that produced it") {
-		t.Fatalf("archive does not carry the reasoning it folded:\n%s", body)
+	archive := body.String()
+	if !strings.Contains(archive, "the reasoning that produced it") {
+		t.Fatalf("archive does not carry the reasoning it folded:\n%s", archive)
 	}
-	if !strings.Contains(body, "more thinking") {
-		t.Fatalf("archive does not carry the second turn's reasoning:\n%s", body)
+	if !strings.Contains(archive, "more thinking") {
+		t.Fatalf("archive does not carry the second turn's reasoning:\n%s", archive)
 	}
 }
 

@@ -193,15 +193,6 @@ func New(cfg Config) provider.Provider {
 	}
 }
 
-// responsesOutputCeiling is the most a request may ask for: the user's own
-// value when they set one, the shared ceiling when they did not.
-func responsesOutputCeiling(configured int) int {
-	if configured > 0 {
-		return configured
-	}
-	return provider.MaxOutputTokensCeiling
-}
-
 func responsesReasoningDisabled(effort string) bool {
 	switch strings.ToLower(strings.TrimSpace(effort)) {
 	case "none", "disabled", "off":
