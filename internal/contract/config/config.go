@@ -41,14 +41,17 @@ type Config struct {
 	Plugins          []PluginEntry       `toml:"plugins"`
 	Skills           SkillsConfig        `toml:"skills"`
 	Memory           MemoryConfig        `toml:"memory"`
-	Statusline       StatuslineConfig    `toml:"statusline"`
-	LSP              LSPConfig           `toml:"lsp"`
-	Browser          BrowserConfig       `toml:"browser"`
-	Bot              map[string]any      `toml:"bot"` // opaque; see passthrough.go
-	Serve            ServeConfig         `toml:"serve"`
-	Attachments      AttachmentsConfig   `toml:"attachments,omitempty"`
-	Secrets          SecretsConfig       `toml:"secrets"`
-	Remote           RemoteConfig        `toml:"remote"`
+	// Wiki governs the project wiki: the generated map of a project that a new
+	// session starts from. See WikiConfig.
+	Wiki        WikiConfig        `toml:"wiki"`
+	Statusline  StatuslineConfig  `toml:"statusline"`
+	LSP         LSPConfig         `toml:"lsp"`
+	Browser     BrowserConfig     `toml:"browser"`
+	Bot         map[string]any    `toml:"bot"` // opaque; see passthrough.go
+	Serve       ServeConfig       `toml:"serve"`
+	Attachments AttachmentsConfig `toml:"attachments,omitempty"`
+	Secrets     SecretsConfig     `toml:"secrets"`
+	Remote      RemoteConfig      `toml:"remote"`
 	// AutoSubmit commits a multi-question ask once its last question is answered,
 	// instead of showing the Submit tab. User/global only; a repo cannot set it.
 	AutoSubmit bool `toml:"auto_submit"`
@@ -234,14 +237,12 @@ func (c *Config) IgnoredProjectDefaultModel() string {
 // protections.
 type SecretsConfig struct {
 	// FilterSubprocessEnv strips credential-like environment variables
-	// (*_API_KEY, *TOKEN*, *SECRET*, ...) from tool subprocesses (bash, hooks,
-	// LSP, MCP stdio). Default off: it breaks token-based workflows such as
-	// `gh`, HTTPS `git push`, and `npm publish`.
+	// (*_API_KEY, *TOKEN*, *SECRET*, ...) from tool subprocesses (bash,
+	// hooks, LSP, MCP stdio).
 	FilterSubprocessEnv bool `toml:"filter_subprocess_env"`
 	// ProtectSensitiveFiles makes read/list/search tools treat credential
 	// paths (.env, .git-credentials, .netrc, *.pem/*.key/*.p12/*.pfx, ~/.ssh)
-	// as invisible. Default off because hiding the files breaks legitimate
-	// "edit my .env" workflows.
+	// as invisible.
 	ProtectSensitiveFiles bool `toml:"protect_sensitive_files"`
 	// ProtectCredentialFiles denies raw reads of pure-credential files (SSH
 	// private keys, ~/.aws/credentials, ~/.netrc) to the read tools and the OS
@@ -666,9 +667,8 @@ type StatuslineConfig struct {
 // ServeConfig controls the HTTP serve frontend security settings.
 type ServeConfig struct {
 	// AuthMode selects the authentication mode for the HTTP serve frontend.
-	// "none" (default): no authentication.
-	// "token": a pre-shared token in the URL query string.
-	// "password": a login page with bcrypt password verification.
+	// "none" (default): no authentication. "token": a pre-shared token in the
+	// URL query string.
 	AuthMode string `toml:"auth_mode"`
 	// Token is a pre-shared token for auth_mode = "token". When empty, a
 	// cryptographically random token is generated at startup and printed.
@@ -678,9 +678,7 @@ type ServeConfig struct {
 	PasswordHash string `toml:"password_hash"`
 	// BehindProxy indicates the server sits behind a trusted reverse proxy
 	// (nginx, Caddy, Cloudflare, etc.) that sets X-Forwarded-For and
-	// X-Forwarded-Proto headers. When true, those headers are used for
-	// rate-limiting and Secure-cookie decisions. When false (default), they
-	// are ignored — an attacker can otherwise forge them.
+	// X-Forwarded-Proto headers.
 	BehindProxy bool `toml:"behind_proxy"`
 	// SharePort fixes the port of the phone-access LAN link; zero picks a free
 	// one each time the door opens. User-global like the rest of [serve].
@@ -737,15 +735,9 @@ func (c *Config) NetworkProxySpec() netclient.ProxySpec {
 	}
 }
 
-// directProxyHosts collects the base_url hosts of providers marked no_proxy, so
-// netclient bypasses the proxy for them without knowing any provider by name.
-//
-// Only for an auto-detected proxy (auto/env): that proxy is typically a
-// GFW-circumvention one not meant for domestic endpoints (e.g. mimo), so keep
-// them direct. An explicit proxy_mode = "custom" is the user saying "route
-// everything through this" — e.g. a mandatory corporate proxy — so honor it for
-// every provider; a custom-proxy user who wants a host direct uses
-// network.no_proxy instead (#3635).
+// directProxyHosts collects the base_url hosts of providers marked
+// no_proxy, so netclient bypasses the proxy for them without knowing any
+// provider by name.
 func (c *Config) directProxyHosts() []string {
 	if c.NetworkProxyMode() == netclient.ModeCustom {
 		return nil
@@ -773,15 +765,11 @@ func (c *Config) NetworkProxyMode() string {
 	return netclient.NormalizeMode(c.Network.ProxyMode)
 }
 
-// SkillsConfig configures skill discovery. Paths adds extra "custom"-scope skill
-// roots — each a directory of SKILL.md / <name>.md playbooks — scanned between
-// the project roots (.reasonix/.agents/.agent/.claude under the workspace) and
-// the global roots. ExcludedPaths hides matching discovery roots without deleting
-// folders. ~, relative paths, and ${VAR} expansion are supported. DisabledSkills
-// hides named skills from the agent prompt, slash invocation, and skill tools
-// while keeping them manageable. DisableImplicitInvocation keeps skills
-// discoverable to the host for explicit /skill use and management, but hides
-// their index and model-facing invocation tools.
+// SkillsConfig configures skill discovery. Paths adds extra
+// "custom"-scope skill roots — each a directory of SKILL.md / <name>.md
+// playbooks — scanned between the project roots
+// (.reasonix/.agents/.agent/.claude under the workspace) and the global
+// roots.
 type SkillsConfig struct {
 	Paths                     []string `toml:"paths"`
 	ExcludedPaths             []string `toml:"excluded_paths"`
@@ -869,13 +857,11 @@ func (c *Config) IsSkillDisabled(name string) bool {
 	return false
 }
 
-// SandboxConfig bounds the blast radius of tool calls. WorkspaceRoot is the
-// directory the built-in file writers (write_file / edit_file / multi_edit /
-// move_file) may modify; empty means the current working directory, so writes
-// stay inside the project by default. AllowWrite lists extra directories
-// writers may also touch (e.g. a sibling repo or a temp dir). ForbidRead lists
-// files or directories the agent may not read or list (e.g. ~/.ssh for
-// secrets). Both support ${VAR} / ${VAR:-default} expansion.
+// SandboxConfig bounds the blast radius of tool calls. WorkspaceRoot is
+// the directory the built-in file writers (write_file / edit_file /
+// multi_edit / move_file) may modify; empty means the current working
+// directory, so writes stay inside the project by default. AllowWrite
+// lists extra directories writers may also touch (e.g.
 type SandboxConfig struct {
 	WorkspaceRoot string   `toml:"workspace_root"`
 	AllowWrite    []string `toml:"allow_write"`
@@ -884,10 +870,9 @@ type SandboxConfig struct {
 	// command when an OS sandbox is available and refuses bash otherwise; "off"
 	// runs it unconfined. Empty uses the platform default.
 	Bash string `toml:"bash"`
-	// WindowsIntegrity turns the bash sandbox on for Windows: commands run under a
-	// write-restricted, Low-integrity token, and the workspace and cache roots are
-	// granted to it once (ACL entries on your disk, listed by `reasonix sandbox`).
-	// Off by default and user file only; it bounds writes, not reads or the network.
+	// WindowsIntegrity turns the bash sandbox on for Windows: commands run
+	// under a write-restricted, Low-integrity token, and the workspace and
+	// cache roots are granted to it once (ACL entries on your disk, listed by
 	WindowsIntegrity bool `toml:"windows_integrity"`
 	// Network allows network egress from inside the bash sandbox. Defaults true
 	// so module/package downloads keep working; the boundary is then writes.
@@ -1082,13 +1067,17 @@ type AgentConfig struct {
 	// DecisionModel names the backend system_one asks. It is on a decision
 	// wire, so it never falls back to the main model: a chat model has no
 	// answer for a question set, and falling back would hide that.
-	DecisionModel      string            `toml:"decision_model"`
-	SubagentEffort     string            `toml:"subagent_effort"`
-	SubagentEfforts    map[string]string `toml:"subagent_efforts"`
-	MaxSubagentDepth   int               `toml:"max_subagent_depth"`   // delegation layers; default 8 stops runaway recursion, 0 removes the stop; the user file only
-	MaxSideSessions    int               `toml:"max_side_sessions"`    // 0 (default) opens as many side conversations as asked; the user file only
-	MaxQueuedInputs    int               `toml:"max_queued_inputs"`    // 0 (default) queues as many prompts as asked; the user file only
-	MaxProviderRetries int               `toml:"max_provider_retries"` // default 10; 0 retries until cancelled; the user file only
+	DecisionModel    string            `toml:"decision_model"`
+	SubagentEffort   string            `toml:"subagent_effort"`
+	SubagentEfforts  map[string]string `toml:"subagent_efforts"`
+	MaxSubagentDepth int               `toml:"max_subagent_depth"` // delegation layers; default 8 stops runaway recursion, 0 removes the stop; the user file only
+	MaxSideSessions  int               `toml:"max_side_sessions"`  // 0 (default) opens as many side conversations as asked; the user file only
+	// SideSessionIdleSeconds is how long a side conversation may sit without
+	// a question before the kernel releases it and frees its slot; 300 (the
+	// default) keeps it for five minutes, 0 releases nothing on its own.
+	SideSessionIdleSeconds int `toml:"side_session_idle_seconds"`
+	MaxQueuedInputs        int `toml:"max_queued_inputs"`    // 0 (default) queues as many prompts as asked; the user file only
+	MaxProviderRetries     int `toml:"max_provider_retries"` // default 10; 0 retries until cancelled; the user file only
 	// GoalTokenBudget bounds an unattended Goal loop by cumulative tokens.
 	// Off unless set: a Goal runs until it finishes or you stop it.
 	GoalTokenBudget int `toml:"goal_token_budget"`
@@ -1113,10 +1102,9 @@ type AgentConfig struct {
 	// Empty leaves the prompt unmodified.
 	OutputStyle string        `toml:"output_style"`
 	Persona     PersonaConfig `toml:"persona"`
-	// Deprecated compatibility field. Automatic plan mode was retired in config
-	// version 5; old TOML remains readable, but loading normalizes it to "off"
-	// and rendering omits it. Plan mode remains available as an explicit user
-	// choice.
+	// Deprecated compatibility field. Automatic plan mode was retired in
+	// config version 5; old TOML remains readable, but loading normalizes it
+	// to "off" and rendering omits it.
 	AutoPlan string `toml:"auto_plan"`
 	// ReasoningLanguage controls the preferred language for visible reasoning
 	// text. Empty/auto follows the conversation language. Applied as transient
@@ -1136,6 +1124,9 @@ type AgentConfig struct {
 	// CheckpointCeilingRatio is how small an automatic fold's result must be,
 	// as a fraction of the window, before it is accepted. 0 selects 0.50.
 	CheckpointCeilingRatio float64 `toml:"checkpoint_ceiling_ratio"`
+	// GrowthCompactRatio is a lower waterline at which a fold may run, as a
+	// fraction of the window.
+	GrowthCompactRatio float64 `toml:"growth_compact_ratio"`
 	// EmbeddedDiffDetection marks a shell result that is a whole unified diff; nil = off.
 	EmbeddedDiffDetection *bool             `toml:"embedded_diff_detection"`
 	AskTimeoutSeconds     AskTimeoutSetting `toml:"ask_timeout_seconds"` // user file only; 0 waits
@@ -1148,8 +1139,7 @@ type AgentConfig struct {
 type ToolsConfig struct {
 	// Preset applies a named whitelist before `enabled` is considered: ""
 	// keeps every built-in tool, "minimal" keeps the lean file + shell core
-	// (see tools_preset.go). An explicit non-empty enabled list wins over
-	// the preset.
+	// (see tools_preset.go).
 	Preset  string   `toml:"preset"`
 	Enabled []string `toml:"enabled"`
 	// Disabled removes tools by name from every surface; a project file can only add to it.
@@ -1278,11 +1268,9 @@ func (e PluginEntry) ShouldAutoStart() bool {
 }
 
 // AutoStartPlugins returns enabled MCP entries for the catalog. Durable
-// enable/disable overrides in capability-activation.json take precedence over
-// the legacy auto_start field. auto_start=false without an override still maps
-// to disabled; true/nil map to enabled. "Auto start" no longer means "spawn the
-// process at session boot" — enabled servers register cached tools and start
-// on first real tool call.
+// enable/disable overrides in capability-activation.json take precedence
+// over the legacy auto_start field. auto_start=false without an override
+// still maps to disabled; true/nil map to enabled.
 func (c *Config) AutoStartPlugins() []PluginEntry {
 	return c.EnabledPlugins("", DefaultActivationStore())
 }
@@ -1323,6 +1311,9 @@ func Default() *Config {
 		Desktop: DesktopConfig{ConversationWidth: "standard"},
 		Billing: BillingConfig{},
 		Tools:   ToolsConfig{PresentFiles: true},
+		// The project wiki ships on: it saves the model a scan of a tree the
+		// host already walked, and it is a cache the user can switch off.
+		Wiki: WikiConfig{Inject: true},
 		// Set here, not left to the zero value: an absent [secrets] still protects.
 		Secrets: SecretsConfig{ProtectCredentialFiles: true},
 		Notifications: NotificationsConfig{
@@ -1346,6 +1337,9 @@ func Default() *Config {
 			MaxProviderRetries:     10,
 			MaxSubagentConcurrency: 0,
 			MaxParallelWriters:     0,
+			// A side conversation nobody asks for is released after five
+			// minutes, so a forgotten panel stops holding a slot.
+			SideSessionIdleSeconds: 300,
 			SubagentClaims:         "optimistic",
 			WriteLease:             "optimistic",
 			PlanApproval:           "ask",
@@ -1357,8 +1351,6 @@ func Default() *Config {
 		Permissions: PermissionsConfig{Mode: "ask"},
 		// Sandbox uses platform defaults: macOS/Linux jail bash by default;
 		// Windows has no OS-level Bash sandbox and always forces bash off.
-		// Network=true here so an absent [sandbox] in a user's file keeps egress
-		// (zero value would wrongly deny it).
 		Sandbox: SandboxConfig{Network: true, HostAuthorities: []string{"ssh_agent"}},
 		// LSP tools on by default, but dormant until a language server is on PATH;
 		// a missing server yields an install hint rather than an error.
@@ -1393,16 +1385,11 @@ func (c *Config) Provider(name string) (*ProviderEntry, bool) {
 	return nil, false
 }
 
-// ResolveModel resolves a model reference to a provider entry whose Model is the
-// selected model string (a copy, so the config's lists stay intact). It accepts:
-//   - "provider/model" — that exact model under that provider;
-//   - a provider name   — the provider's default model;
-//   - a bare model name — the (first) provider that lists it.
-//
-// The returned entry is ready to build a provider from (NewProvider reads .Model),
-// so a single "vendor with many models" entry yields one instance per model
-// without duplicating base_url/api_key_env. Single-`model` entries still resolve
-// by provider name, keeping older configs working unchanged.
+// ResolveModel resolves a model reference to a provider entry whose Model
+// is the selected model string (a copy, so the config's lists stay
+// intact). It accepts: - "provider/model" — that exact model under that
+// provider; - a provider name — the provider's default model; - a bare
+// model name — the (first) provider that lists it.
 func (c *Config) ResolveModel(ref string) (*ProviderEntry, bool) {
 	if e, ok := standIn(c, ref); ok || ref == "" {
 		return e, ok
@@ -1432,10 +1419,8 @@ func (c *Config) ResolveModelWithFallback(ref string) (resolvedRef string, fallb
 			return e.Name + "/" + e.Model, false, true
 		}
 	}
-	// Before falling back to the first configured provider (which may not be the
-	// user's preferred choice), try the configured default_model.  Skip when ref
-	// already WAS the DefaultModel (it already failed above, so retrying won't
-	// help) or when the default provider has no API key configured.
+	// Before falling back to the first configured provider (which may not be
+	// the user's preferred choice), try the configured default_model.
 	if ref != c.DefaultModel && c.DefaultModel != "" {
 		if e, found := c.ResolveModel(c.DefaultModel); found && e.Configured() && Answering(e.Kind, AnswersChat) {
 			return e.Name + "/" + e.Model, true, true

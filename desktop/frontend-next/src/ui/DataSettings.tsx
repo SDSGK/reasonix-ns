@@ -7,6 +7,7 @@ import { Memory } from "./Memory";
 import { UsageSettings } from "./UsageSettings";
 import { Storage } from "./Storage";
 import { AutoArchive } from "./AutoArchive";
+import { ProjectWikiSettings } from "./ProjectWikiSettings";
 import { SessionDirSettings } from "./SessionDirSettings";
 import { LegacySessionsSection } from "./LegacySessionsSection";
 import { BackupFile } from "./BackupFile";
@@ -41,6 +42,7 @@ export function DataSettings({ port, homePort, localPort, hub, workspace, cwd, b
       <SectionCard title={t("data.session_storage")} hint={t("data.where_sessions_and_indexes_live")}>
       <Group id="storage" title={t("common.storage")} hint={t("settings.storage_hint")}><Storage port={homePort} hub={hub} workspace={workspace} onRecovered={onRecovered} /></Group>
       <AutoArchive port={port} />
+      <ProjectWikiSettings port={localPort} />
       <SessionDirSettings cwd={cwd} busy={busy} onIsolate={onIsolate} />
       <LegacySessionsSection />
       </SectionCard>

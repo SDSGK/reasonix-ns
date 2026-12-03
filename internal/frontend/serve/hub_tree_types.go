@@ -55,6 +55,17 @@ type treeSession struct {
 	// Unread is a turn that finished since the person last looked. The kernel
 	// derives it from two stored timestamps; absence reads as seen.
 	Unread bool `json:"unread,omitempty"`
+	// Outcome is how the conversation's last turn ended: completed, failed or
+	// stopped. Absent when the kernel does not know; the dot then stays plain.
+	Outcome string `json:"outcome,omitempty"`
+	// OutcomeAt is unix milliseconds of when that turn ended, so a frontend can
+	// tell an outcome the person has already looked at from one that arrived
+	// afterwards. Absent when there is no outcome.
+	OutcomeAt int64 `json:"outcomeAt,omitempty"`
+	// OutcomeUnread says this outcome is one the person has not looked at
+	// yet: it happened after their last look. It is what makes the sidebar
+	// paint the dot, and what looking at the conversation clears.
+	OutcomeUnread bool `json:"outcomeUnread,omitempty"`
 	// ViewedAt is unix milliseconds of the last time the person looked, sent
 	// only while the row is unread: it is where the new answers begin.
 	ViewedAt int64 `json:"viewedAt,omitempty"`

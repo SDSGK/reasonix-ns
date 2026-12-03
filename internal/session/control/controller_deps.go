@@ -90,7 +90,11 @@ type controllerDeps struct {
 	// memory owns the loaded memory snapshot, the pending turn-tail notes queue,
 	// and write serialization behind its own locks, off c.mu — so a memory-panel
 	// save never stalls an approval or status poll. See memory.go.
-	memory  memoryManager
+	memory memoryManager
+	// wiki owns the project's generated map of itself: the block the model is
+	// told about it, and the debt that keeps it to one delivery. See
+	// project_wiki.go.
+	wiki    *projectWikiManager // nil on a bare Controller: owes nothing
 	cleanup func()
 	display displayPrefs // what this session shows; see display_prefs.go
 
@@ -193,6 +197,7 @@ func newControllerDeps(opts Options, sink event.Sink, usageTee *goalUsageTee, ru
 		skillProfile:        opts.SkillProfile,
 		hooks:               opts.Hooks,
 		memory:              newMemoryManager(opts.Memory),
+		wiki:                newProjectWikiManager(opts.WorkspaceRoot, opts.InjectProjectWiki),
 		cleanup:             opts.Cleanup,
 		display:             displayPrefsFrom(opts),
 		shell:               opts.Shell,

@@ -48,7 +48,15 @@ type BranchMeta struct {
 	// a sidecar written before they existed reads as seen.
 	FinishedAt time.Time `json:"finished_at,omitzero"`
 	ViewedAt   time.Time `json:"viewed_at,omitzero"`
-	Model      string    `json:"model,omitempty"`
+	// LastOutcome is how the last turn ended: completed, failed or stopped.
+	// It is what the sidebar dot colours by, so the person can tell a
+	// finished conversation from a broken one without opening it.
+	LastOutcome string `json:"last_outcome,omitempty"`
+	// LastOutcomeAt is when that turn ended. It is what a frontend compares
+	// against the moment the person looked, to tell an outcome already seen
+	// from one that arrived after.
+	LastOutcomeAt time.Time `json:"last_outcome_at,omitzero"`
+	Model         string    `json:"model,omitempty"`
 	// TokenMode is the legacy dual-write value (economy|full|delivery). Prefer
 	// AgentPreset (balanced|delivery) when both are present.
 	TokenMode string `json:"token_mode,omitempty"`
@@ -64,11 +72,8 @@ type BranchMeta struct {
 	Recovered      bool     `json:"recovered,omitempty"`
 	RecoveryReason string   `json:"recovery_reason,omitempty"`
 	RecoveryDigest string   `json:"recovery_digest,omitempty"`
-	// RecoveryDepth counts how many recovery forks separate this branch from a
-	// normal session (1 = forked from a normal session). SaveRecoveryBranch
-	// refuses to fork past SessionRecoveryMaxDepth so a conflict loop cannot
-	// spawn unbounded nested recovery chains (#5993 reached 8 levels). Legacy
-	// recovery metas without the field are treated as depth 1.
+	// RecoveryDepth counts how many recovery forks separate this branch from
+	// a normal session (1 = forked from a normal session).
 	RecoveryDepth int `json:"recovery_depth,omitempty"`
 	// RecoveryRootID is the conversation the whole chain of copies came from.
 	// Walking ParentID instead breaks the moment GC reclaims a middle link,
@@ -80,20 +85,12 @@ type BranchMeta struct {
 	Revision      int64  `json:"revision,omitempty"`
 	ContentDigest string `json:"content_digest,omitempty"`
 	WriterID      string `json:"writer_id,omitempty"`
-	// SchemaVersion records the BranchMeta version that last wrote the listing
-	// fields (Turns/Preview) FROM the session's content. It is stamped only by the
-	// writers that actually derive those counts — Controller.snapshot's
-	// UpdateSessionMeta and Fork/Branch — never by EnsureBranchMeta / TouchBranchMeta
-	// / rename / set-model, which don't know the turn count. ListSessions trusts
-	// positive v1 counts, but revalidates a v1 zero once because old preview errors
-	// could be cached as empty. Current-version zero counts are authoritative.
+	// SchemaVersion records the BranchMeta version that last wrote the
+	// listing fields (Turns/Preview) FROM the session's content.
 	SchemaVersion int `json:"schema_version,omitempty"`
 	// Turns and Preview are listing-only fields the desktop sidebar and CLI
 	// pickers show ("5 turns · 'help me debug…'") without decoding the whole
-	// .jsonl. The autosave path (Controller.snapshot) keeps them fresh from the
-	// in-memory conversation, so ListSessions stays O(1) per session instead of
-	// O(file size). SchemaVersion distinguishes a current, validated zero from an
-	// old zero that may have swallowed a decode error.
+	// .jsonl.
 	Turns        int               `json:"turns,omitempty"`
 	Preview      string            `json:"preview,omitempty"`
 	InFlightTurn *InFlightTurnMeta `json:"in_flight_turn,omitempty"`
@@ -207,12 +204,9 @@ func LoadBranchMeta(sessionPath string) (BranchMeta, bool, error) {
 	return m, true, nil
 }
 
-// sanitizeDisplayFields cleans persisted display strings that older builds
-// polluted with internal wrappers (memory-compiler execution contracts,
-// transient blocks) — #5666. Every reader goes through LoadBranchMeta, so this
-// is the single boundary; UserPreviewText is a no-op on clean text, and a
-// field that was pure wrapper falls back to empty so callers use their normal
-// fallbacks (preview, default title).
+// sanitizeDisplayFields cleans persisted display strings that older
+// builds polluted with internal wrappers (memory-compiler execution
+// contracts, transient blocks) — #5666.
 func (m *BranchMeta) sanitizeDisplayFields() {
 	m.TopicTitle = sanitizeStoredDisplayText(m.TopicTitle)
 	m.CustomTitle = sanitizeStoredDisplayText(m.CustomTitle)

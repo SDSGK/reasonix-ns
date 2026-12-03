@@ -48,6 +48,9 @@ const (
 	projectInstructionsTag = "project-instructions"
 	projectRulesTag        = "project-rules"
 	scopedRulesTag         = "scoped-rules"
+	// projectWikiTag carries the project's generated map of itself: what it
+	// is made of, so a new session does not scan the tree again.
+	projectWikiTag = "project-wiki"
 )
 
 // turnBlocksFor is the whole set a turn can carry, in projection order. Adding
@@ -55,6 +58,10 @@ const (
 // is what this replaced: eight of them, whose order was the order they happened
 // to be written in, reversed.
 func (c *Controller) turnBlocksFor(source string, includeOwed bool, notes []string, plan bool, goal, goalStatus, goalStopCause, responseLanguage, reasoningLanguage string) []turnBlock {
+	// Whatever the last composition owed is spent: the pending injection
+	// describes the turn being built now, not one that was composed and never
+	// sent.
+	c.wiki.clearPending()
 	var blocks []turnBlock
 	var always, scoped string
 	if includeOwed {
@@ -69,6 +76,7 @@ func (c *Controller) turnBlocksFor(source string, includeOwed bool, notes []stri
 			turnBlock{sessionScratchTag, wrapTurnBlock(sessionScratchTag, c.scratch.owed())},
 			turnBlock{availableSkillsTag, wrapTurnBlock(availableSkillsTag, c.skills.owedCatalog())},
 			turnBlock{projectInstructionsTag, wrapTurnBlock(projectInstructionsTag, c.memory.owedInstructions(c.WorkspaceTrust() != config.WorkspaceTrusted))},
+			turnBlock{projectWikiTag, wrapTurnBlock(projectWikiTag, c.wiki.owedBlock())},
 			turnBlock{projectRulesTag, wrapTurnBlock(projectRulesTag, always)},
 			turnBlock{scopedRulesTag, wrapTurnBlock(scopedRulesTag, scoped)},
 			turnBlock{"mcp-prompt-failure", wrapTurnBlock("mcp-prompt-failure", c.mcp.promptFailures.owed())},
@@ -172,5 +180,8 @@ func (c *Controller) runWithRunner(ctx context.Context, input string) error {
 		return ErrNoRunner
 	}
 	c.settleProjection()
+	// The turn is going to the model now, so whatever it carries is really
+	// being handed over: the reader is told what.
+	c.announceWikiInjection(input)
 	return c.runner.Run(ctx, input)
 }

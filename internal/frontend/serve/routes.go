@@ -56,7 +56,7 @@ func (s *Server) routes() http.Handler {
 	s.registerPersonaRoutes(mux)
 	s.registerAgentPresetRoutes(mux)
 	s.registerProgressWatchRoutes(mux)
-	s.registerChangedFilesRoutes(mux)
+	s.registerSettingsRoutes(mux)
 	s.registerFeedbackLevelNoticeRoutes(mux)
 	s.registerObservabilityRoutes(mux)
 	s.registerScheduleRoutes(mux)

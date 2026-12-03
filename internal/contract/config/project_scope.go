@@ -50,6 +50,9 @@ type heldScope struct {
 	peers         PeersConfig
 	observability ObservabilityConfig
 	mods          ModsConfig
+	// wiki is the user's [wiki] inject. The injection puts a project's own
+	// map in front of the model, so only the user file decides it.
+	wiki WikiConfig
 	// mcpResources decides whether a server's resources are readable by the model.
 	mcpResources bool
 	presentFiles bool
@@ -105,6 +108,7 @@ func holdUserScope(c *Config) heldScope {
 		peers:           clonePeers(c.Peers),
 		observability:   c.Observability,
 		mods:            c.Mods,
+		wiki:            c.Wiki,
 		mcpResources:    c.Tools.MCPResources,
 		presentFiles:    c.Tools.PresentFiles,
 
@@ -210,6 +214,7 @@ func (h heldScope) narrow(c *Config, r Roots, root string, projectMeta toml.Meta
 	h.narrowPeers(c)
 	h.narrowObservability(c)
 	h.narrowMods(c)
+	h.narrowWiki(c)
 	// Letting the model read what a server publishes widens what a third party
 	// can put in front of it, so a cloned repo must not turn it on.
 	if c.Tools.MCPResources != h.mcpResources {

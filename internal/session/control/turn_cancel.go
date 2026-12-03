@@ -113,8 +113,25 @@ func (c *Controller) finishGuardedTurn(err error, completion *guardedTurnComplet
 	owed := c.replyOwed()
 	c.onInboxTurnDone()
 	c.recordTurnFinished(done.Cancelled)
+	c.recordTurnOutcome(turnOutcomeLabel(done))
 	c.sink.Emit(done)
 	c.replyToOpener(owed, done)
+}
+
+// turnOutcomeLabel is how a finished turn reads in the sidebar: it completed,
+// it broke, or the person stopped it. A run the progress-watch paused is not a
+// failure — it is waiting on the person, so it reads as "needs you".
+func turnOutcomeLabel(done event.Event) string {
+	switch {
+	case done.Cancelled:
+		return sessionstore.OutcomeStopped
+	case done.Outcome == event.TurnOutcomeNoProgress:
+		return sessionstore.OutcomeAwaiting
+	case done.Err != nil:
+		return sessionstore.OutcomeFailed
+	default:
+		return sessionstore.OutcomeCompleted
+	}
 }
 
 // Cancel aborts the in-flight turn. A goroutine blocked awaiting approval

@@ -369,9 +369,9 @@ type Options struct {
 	RuntimeGeneration uint64 // PublishGate generation for admission
 	// RuntimeOwner isolates publish/drain gates and receipts to one
 	// controller/session rebuild lineage. Nil preserves compatibility behavior.
-	RuntimeOwner *extension.RuntimeOwner
-	// WorkspaceRoot confines checkpoint restores ("" = none); frontends pass the launch cwd.
-	WorkspaceRoot          string
+	RuntimeOwner           *extension.RuntimeOwner
+	WorkspaceRoot          string          // confines checkpoint restores ("" = none); frontends pass the launch cwd
+	InjectProjectWiki      bool            // put the project's generated map in front of the model
 	WorkspaceRepo          gitcmd.Repo     // WorkspaceRoot's identity, resolved when the session opened
 	Posture                PostureEvidence // what DefaultApprovalMode decides from
 	ExternalFolderToolRefs externalFolderToolRefs

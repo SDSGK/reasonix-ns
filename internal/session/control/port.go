@@ -351,6 +351,8 @@ type RuntimeSettings interface {
 	AutoArchiveSettings() AutoArchiveSettings
 	SaveAutoArchiveSettings(in AutoArchiveSettings) error
 	ArchiveInactiveSessions() int
+	WikiSettings() WikiSettings
+	SaveWikiSettings(in WikiSettings) error
 	ConfigProblem() *ConfigProblem
 	RepairConfigFile() (string, error)
 }

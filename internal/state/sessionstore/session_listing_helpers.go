@@ -27,6 +27,15 @@ type SessionInfo struct {
 	ManualRank     float64
 	Unread         bool
 	ViewedAt       time.Time
+	// LastOutcome is how the conversation's last turn ended: completed,
+	// failed or stopped. Empty when the kernel does not know.
+	LastOutcome string
+	// LastOutcomeAt is when that turn ended.
+	LastOutcomeAt time.Time
+	// OutcomeUnread says that outcome is one the person has not looked at
+	// yet: it happened after their last look, so the sidebar still owes them
+	// a coloured dot.
+	OutcomeUnread  bool
 	Recovered      bool
 	RecoveryReason string
 	RecoveryDigest string
@@ -52,6 +61,11 @@ type SessionOrderInfo struct {
 	ManualRank     float64
 	Unread         bool
 	ViewedAt       time.Time
+	// LastOutcome is how the conversation's last turn ended: completed,
+	// failed or stopped. Empty when the kernel does not know.
+	LastOutcome string
+	// LastOutcomeAt is when that turn ended.
+	LastOutcomeAt  time.Time
 	Recovered      bool
 	RecoveryReason string
 	RecoveryDigest string
@@ -89,6 +103,12 @@ func sessionInfoFromOrder(session SessionOrderInfo, preview string, turns int, c
 		ManualRank:     session.ManualRank,
 		Unread:         session.Unread,
 		ViewedAt:       session.ViewedAt,
+		LastOutcome:    session.LastOutcome,
+		LastOutcomeAt:  session.LastOutcomeAt,
+		// The outcome is unseen when it happened after the person's last look:
+		// both timestamps are already on the row, so the listing index does
+		// not have to carry another field.
+		OutcomeUnread:  OutcomeNeedsAttention(session.LastOutcome) && session.LastOutcomeAt.After(session.ViewedAt),
 		Recovered:      session.Recovered,
 		RecoveryReason: session.RecoveryReason,
 		RecoveryDigest: session.RecoveryDigest,

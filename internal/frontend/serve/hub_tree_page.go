@@ -105,7 +105,7 @@ func (h *Hub) projectPage(roots []string, name string, open map[string]string, w
 			lead[lineage] = len(out)
 		}
 		row := treeSession{
-			Path: si.Path, Name: name, Title: title, Turns: si.Turns, RuntimeID: runtimeID, Archived: si.Archived, Unread: si.Unread, ViewedAt: unreadSinceMs(si), LastActiveAt: activeAtMs(si), Legacy: sessionstore.IsForeignSessionLog(si.Path),
+			Path: si.Path, Name: name, Title: title, Turns: si.Turns, RuntimeID: runtimeID, Archived: si.Archived, Unread: si.Unread, Outcome: si.LastOutcome, OutcomeAt: outcomeAtMs(si), OutcomeUnread: si.OutcomeUnread, ViewedAt: unreadSinceMs(si), LastActiveAt: activeAtMs(si), Legacy: sessionstore.IsForeignSessionLog(si.Path),
 		}
 		if window.progressive {
 			known := si.CountsKnown
@@ -232,4 +232,13 @@ func activeAtMs(si sessionstore.SessionInfo) int64 {
 		return 0
 	}
 	return si.LastActivityAt.UnixMilli()
+}
+
+// outcomeAtMs is when the conversation's last turn ended, for a frontend that
+// compares it against the moment the person looked.
+func outcomeAtMs(si sessionstore.SessionInfo) int64 {
+	if si.LastOutcome == "" || si.LastOutcomeAt.IsZero() {
+		return 0
+	}
+	return si.LastOutcomeAt.UnixMilli()
 }

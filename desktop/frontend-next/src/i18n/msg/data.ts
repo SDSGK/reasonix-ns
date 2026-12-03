@@ -106,6 +106,8 @@ export const DATA: Messages = {
   "data.pointing_at_the_new_location": { zh: "正在指向新位置", en: "Pointing at the new location" },
   "data.preview_differences": { zh: "预览差异", en: "Preview differences" },
   "data.process_locks": { zh: "进程锁", en: "Process locks" },
+  "data.project_wiki_inject": { zh: "项目基础信息注入", en: "Inject project basics" },
+  "data.project_wiki_inject_desc": { zh: "自动注入、自动生成对应的项目维基，下次新窗口会代入新的会话，减少重复的项目扫描。", en: "Generates the project's wiki and injects it, so the next window starts a new session with it and the project is not scanned again." },
   "data.providers_default_model_presets_and": { zh: "供应商、默认模型、预设与界面外观；不含审批模式、权限和沙箱", en: "Providers, default model, presets and appearance; approval mode, permissions and sandbox are never included" },
   "data.records_left_when_the_kernel": { zh: "内核异常退出时留下的记录，位于上面目录里的 crash 文件夹：", en: "Records left when the kernel exited abnormally, in the crash folder inside the directory above:" },
   "data.recover_older_sessions": { zh: "找回旧版会话", en: "Recover older sessions" },
