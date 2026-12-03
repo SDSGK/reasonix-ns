@@ -65,7 +65,7 @@ func renderProgressWatchSection(b *strings.Builder, c *Config) {
 	}
 	b.WriteString("[progress_watch]\n")
 	fmt.Fprintf(b, "pause = %v   # end a run that stops producing observable effects; resumable, default off\n", c.ProgressWatch.Pause)
-	fmt.Fprintf(b, "rounds = %d   # tool rounds without a file change, check moving, task step, new read or delegated result\n", c.ProgressWatchRounds())
+	fmt.Fprintf(b, "rounds = %d   # tool rounds without a file change, check moving, task step or delegated result\n", c.ProgressWatchRounds())
 	fmt.Fprintf(b, "token_multiple = %d   # also when input spent since the last observable effect reaches this many context windows\n", c.ProgressWatchTokenMultiple())
 	renderPerseverationRetries(b, c.ProgressWatch.PerseverationRetries, nil)
 	b.WriteString("\n")

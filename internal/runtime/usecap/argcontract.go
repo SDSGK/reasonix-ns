@@ -19,8 +19,7 @@ type ArgumentContract struct {
 	// and it is there, so only the value can be.
 	Mistyped []mistypedField
 	// Example is a minimal call the schema admits, built from the schema
-	// alone. It is set only when required fields are missing: naming a field is
-	// not always enough for a caller to write the whole value.
+	// alone.
 	Example string
 }
 
@@ -223,9 +222,13 @@ func (s schemaLevel) compare(got map[string]json.RawMessage, level string) Argum
 	return contract
 }
 
-// withExample attaches a minimal valid call when required fields are missing.
+// withExample attaches a minimal valid call when the call broke the schema: a
+// required field is missing, or a supplied field holds the wrong kind. A wrong
+// kind is the case that costs the most: "tasks must be an array" names the
+// field but not what the array holds, so the caller has to guess the shape and
+// a caller that guesses wrong retries the same shape.
 func (c ArgumentContract) withExample(schema json.RawMessage) ArgumentContract {
-	if len(c.Missing) == 0 {
+	if len(c.Missing) == 0 && len(c.Mistyped) == 0 {
 		return c
 	}
 	if example, ok := exampleOf(schema, 0); ok {

@@ -474,7 +474,7 @@ func (*UseCapabilityTool) Schema() json.RawMessage {
 			"query":{"type":"string","description":"Natural-language search goal"},
 			"limit":{"type":"integer","minimum":1,"maximum":20,"description":"Result limit; default 5"},
 			"capability_id":{"type":"string","description":"Stable ID required by inspect, call, and decline"},
-			"arguments":{"type":"object","description":"Target arguments for call"},
+			"arguments":{"type":"object","description":"Target arguments for call; must match the target's own input_schema, so call action=inspect first to read it"},
 			"reason":{"type":"string","description":"Non-empty decline reason"}
 		},
 		"required":["action"]

@@ -14,9 +14,9 @@ func (a *Agent) prepareCallArguments(call provider.ToolCall) provider.ToolCall {
 	if target == nil || len(ambiguous) != 0 {
 		return call
 	}
-	if args, changed := tool.PrepareArguments(target, json.RawMessage(call.Arguments)); changed {
+	if args, reason, changed := tool.PrepareArgumentsWithReason(target, json.RawMessage(call.Arguments)); changed {
 		call.ArgumentNormalization = &provider.ArgumentNormalization{
-			Reason: provider.ArgumentEnvelopeUnwrapped, Original: call.Arguments, Effective: string(args),
+			Reason: reason, Original: call.Arguments, Effective: string(args),
 		}
 	}
 	return call

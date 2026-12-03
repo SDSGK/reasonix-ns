@@ -72,9 +72,9 @@ func renderProviderEntryAnnotatedTuning(b *strings.Builder, p ProviderEntry) {
 		fmt.Fprintf(b, "context_window = %d   # tokens; compaction triggers near this limit\n", p.ContextWindow)
 	}
 	if p.MaxOutputTokens != 0 {
-		fmt.Fprintf(b, "max_output_tokens = %d   # per-turn total output; 0 = auto (~64K on DeepSeek high), 32768/65536/131072 explicit; never affects compact_ratio\n", p.MaxOutputTokens)
+		fmt.Fprintf(b, "max_output_tokens = %d   # per-turn total output; 0 = auto (bounded at 128000), 32768/65536/131072 explicit; never affects compact_ratio\n", p.MaxOutputTokens)
 	} else {
-		b.WriteString("# max_output_tokens = 0       # recommended: automatic (DeepSeek default high → ~64K; not unlimited)\n")
+		b.WriteString("# max_output_tokens = 0       # recommended: automatic, bounded at 128000\n")
 		b.WriteString("# max_output_tokens = 32768   # ordinary coding / cost control\n")
 		b.WriteString("# max_output_tokens = 65536   # heavy reasoning / long tool loops\n")
 		b.WriteString("# max_output_tokens = 131072  # only after repeated finish_reason=length\n")

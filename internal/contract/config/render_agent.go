@@ -42,6 +42,10 @@ func renderAgentDelta(buf *strings.Builder, c, d *Config) bool {
 		fmt.Fprintf(buf, "compact_ratio = %s\n", formatFloat(c.Agent.CompactRatio))
 		wrote = true
 	}
+	if c.Agent.GrowthCompactRatio != d.Agent.GrowthCompactRatio {
+		fmt.Fprintf(buf, "growth_compact_ratio = %s\n", formatFloat(c.Agent.GrowthCompactRatio))
+		wrote = true
+	}
 	if len(c.Agent.PlanModeReadOnlyCommands) > 0 && !reflect.DeepEqual(c.Agent.PlanModeReadOnlyCommands, d.Agent.PlanModeReadOnlyCommands) {
 		fmt.Fprintf(buf, "plan_mode_read_only_commands = %s\n", renderStringArray(c.Agent.PlanModeReadOnlyCommands))
 		wrote = true

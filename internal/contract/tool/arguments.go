@@ -7,6 +7,8 @@ import (
 	"io"
 
 	jsonschema "github.com/santhosh-tekuri/jsonschema/v6"
+
+	"reasonix/internal/contract/provider"
 )
 
 // ArgumentPreparer handles a proxy's target envelope without executing or
@@ -15,22 +17,44 @@ type ArgumentPreparer interface {
 	PrepareArguments(json.RawMessage) (json.RawMessage, bool)
 }
 
+// ArgumentPreparerWithReason is an ArgumentPreparer that names the rewrite it
+// made, so the record of the call says which one happened.
+type ArgumentPreparerWithReason interface {
+	PrepareArgumentsWithReason(json.RawMessage) (json.RawMessage, string, bool)
+}
+
 // PrepareArguments removes only schema-proven redundant envelopes.
 func PrepareArguments(t Tool, args json.RawMessage) (json.RawMessage, bool) {
+	effective, _, changed := PrepareArgumentsWithReason(t, args)
+	return effective, changed
+}
+
+// PrepareArgumentsWithReason is PrepareArguments and names the rewrite it made.
+func PrepareArgumentsWithReason(t Tool, args json.RawMessage) (json.RawMessage, string, bool) {
 	if effective, changed := UnwrapArguments(t.Schema(), args); changed {
-		return effective, true
+		return effective, provider.ArgumentEnvelopeUnwrapped, true
+	}
+	if proxy, ok := t.(ArgumentPreparerWithReason); ok {
+		effective, reason, changed := proxy.PrepareArgumentsWithReason(args)
+		if !changed {
+			return args, "", false
+		}
+		if _, err := uniqueJSON(args); err != nil {
+			return args, "", false
+		}
+		return effective, reason, true
 	}
 	if proxy, ok := t.(ArgumentPreparer); ok {
 		effective, changed := proxy.PrepareArguments(args)
 		if !changed {
-			return args, false
+			return args, "", false
 		}
 		if _, err := uniqueJSON(args); err != nil {
-			return args, false
+			return args, "", false
 		}
-		return effective, true
+		return effective, provider.ArgumentEnvelopeUnwrapped, true
 	}
-	return args, false
+	return args, "", false
 }
 
 // UnwrapArguments accepts one redundant envelope only when the original misses

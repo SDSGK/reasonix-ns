@@ -45,9 +45,35 @@ func TestExampleFollowsTheSchemaForEveryKind(t *testing.T) {
 	}
 }
 
-func TestMistypedAloneCarriesNoExample(t *testing.T) {
-	c, _ := ReadArgumentContract(json.RawMessage(todoLikeSchema), json.RawMessage(`{"todos":"nope"}`))
-	if !c.Broken() || strings.Contains(c.Hint(), "valid call") {
+// A wrong kind is where the example earns its place. "todos must be an array,
+// not a string" names the field but not what the array holds, so a caller
+// that has to guess the shape retries the same guess: the failure looks like
+// the field was named wrongly rather than like the value was.
+func TestMistypedCarriesAMinimalValidCall(t *testing.T) {
+	c, ok := ReadArgumentContract(json.RawMessage(todoLikeSchema), json.RawMessage(`{"todos":"nope"}`))
+	if !ok || len(c.Mistyped) != 1 {
+		t.Fatalf("contract = %+v ok=%v", c, ok)
+	}
+	hint := c.Hint()
+	const want = `{"todos":[{"content":"…","status":"pending"}]}`
+	if !strings.Contains(hint, want) {
+		t.Fatalf("hint %q does not carry the example call %s", hint, want)
+	}
+	// The example itself satisfies the schema it was made from.
+	if again, ok := ReadArgumentContract(json.RawMessage(todoLikeSchema), json.RawMessage(want)); !ok || again.Broken() {
+		t.Fatalf("the example breaks its own schema: %+v", again)
+	}
+}
+
+// An unknown field is fixed by removing it, so an example would only invite
+// the caller to keep the field it has to drop.
+func TestUnknownFieldCarriesNoExample(t *testing.T) {
+	c, _ := ReadArgumentContract(json.RawMessage(todoLikeSchema),
+		json.RawMessage(`{"todos":[{"content":"write it","status":"pending"}],"todoz":[]}`))
+	if !c.Broken() || len(c.Unknown) != 1 {
+		t.Fatalf("contract = %+v", c)
+	}
+	if strings.Contains(c.Hint(), "valid call") {
 		t.Fatalf("hint %q", c.Hint())
 	}
 }
