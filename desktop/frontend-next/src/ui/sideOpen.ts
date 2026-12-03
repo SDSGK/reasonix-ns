@@ -51,9 +51,12 @@ export function useSidePanelOpen(scope: string): boolean {
  *  switch in that case. */
 export function focusSideEntry(): void {
   const entry = document.querySelector<HTMLElement>('[data-action="side.toggle"]');
-  if (entry && entry.getClientRects().length > 0) {
+  if (entry) {
     entry.focus();
-    return;
+    // The switch may have been gathered into the more tray and gone out of
+    // sight: focusing it then leaves the focus nowhere, so it goes to the
+    // tray's own switch instead.
+    if (document.activeElement === entry) return;
   }
   document.querySelector<HTMLElement>('.chrome .r-more')?.focus();
 }
