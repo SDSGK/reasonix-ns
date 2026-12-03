@@ -55,26 +55,27 @@ func New(cfg provider.Config) (provider.Provider, error) {
 	return &client{
 		name: name, apiKey: cfg.APIKeyResolver(), keyEnv: keyEnv, keySource: keySource,
 		requestURL: requestURL, model: cfg.Model, effort: normalizeLevel(effort), vision: vision,
-		headers: cleanHeaders(headers), maxOutput: maxOutput, http: httpClient, video: newVideoWire(videoProtocol, root),
+		headers: cleanHeaders(headers), maxOutput: maxOutput, outputCeiling: provider.NewCeiling(maxOutput), http: httpClient, video: newVideoWire(videoProtocol, root),
 		idleTimeout: provider.IdleTimeoutFromExtra(cfg.Extra),
 	}, nil
 }
 
 type client struct {
-	name        string
-	apiKey      func() string
-	keyEnv      string
-	keySource   string
-	requestURL  string
-	model       string
-	effort      string // thinking_level the entry declares; "" = the model's own default
-	vision      bool
-	video       *videoWire
-	headers     map[string]string
-	maxOutput   int
-	http        *http.Client
-	idleTimeout time.Duration
-	authed      atomic.Bool
+	name          string
+	apiKey        func() string
+	keyEnv        string
+	keySource     string
+	requestURL    string
+	model         string
+	effort        string // thinking_level the entry declares; "" = the model's own default
+	vision        bool
+	video         *videoWire
+	headers       map[string]string
+	maxOutput     int
+	outputCeiling provider.Ceiling // the most a request may ask for; a rewrite may not pass it
+	http          *http.Client
+	idleTimeout   time.Duration
+	authed        atomic.Bool
 }
 
 func (c *client) Name() string { return c.name }
@@ -198,6 +199,9 @@ func (c *client) buildRequest(req provider.Request) request {
 	if maxOut <= 0 {
 		maxOut = provider.AutoOutputBudget(level != "" && level != "minimal", level)
 	}
+	// A request may ask for more than the endpoint declares only when the user
+	// declared more; the client's own maximum is the ceiling otherwise.
+	maxOut = c.outputCeiling.Clamp(maxOut)
 	r.GenerationConfig = &genConfig{MaxOutputTokens: maxOut, ThinkingLevel: level}
 	if level != "" {
 		r.GenerationConfig.ThinkingSummaries = thoughtSummaries

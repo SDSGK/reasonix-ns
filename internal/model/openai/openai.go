@@ -22,17 +22,14 @@
 package openai
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
 	"net/http"
-	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"reasonix/internal/base/netclient"
@@ -103,7 +100,7 @@ func New(cfg provider.Config) (provider.Provider, error) {
 		visionDetail = "" // auto — omit the field
 	}
 	deepseek := protocol == "deepseek" || (protocol == "" && officialDeepSeek)
-	maxOutputTokens, _ := cfg.Extra["max_output_tokens"].(int)
+	configuredMaxOutputTokens, _ := cfg.Extra["max_output_tokens"].(int)
 	deepseekV4Flash := strings.EqualFold(strings.TrimSpace(cfg.Model), "deepseek-v4-flash")
 	minimax := protocol == "" && IsMiniMax(cfg.BaseURL)
 	zhipu := protocol == "glm" || (protocol == "" && IsZhipu(cfg.BaseURL))
@@ -114,99 +111,15 @@ func New(cfg provider.Config) (provider.Provider, error) {
 	longcat := protocol == "" && IsLongCat(cfg.BaseURL)
 	ollamaCloud := protocol == "" && IsOllamaCloud(cfg.BaseURL)
 	thinkingType := configuredThinkingType(cfg)
-	switch {
-	case protocol == "none":
-		effort = ""
-	case deepseek:
-		if thinkingType == "disabled" {
-			effort = ""
-			break
-		}
-		switch effort {
-		case "", "off": // "off" is a retired level (disabled thinking); fall back to the default depth
-			effort = "high"
-		case "disabled":
-			if hasExplicitEfforts && !supportsEffort(supportedEfforts, effort) {
-				return nil, fmt.Errorf("openai: provider %q: effort %q is not listed in supported_efforts: %v: %w", name, effort, supportedEfforts, provider.ErrEffortRefused)
-			}
-			// DeepSeek can turn thinking off too; route through thinking.type and
-			// drop the depth hint so the wire carries thinking.type=disabled only.
-			effort = ""
-			thinkingType = "disabled"
-		default:
-			if hasExplicitEfforts {
-				// A provider that declares supported_efforts defines the endpoint's
-				// complete effort vocabulary. Honor that list for compatible DeepSeek
-				// request shapes instead of applying the built-in official scale.
-				if !supportsEffort(supportedEfforts, effort) {
-					return nil, fmt.Errorf("openai: provider %q: effort %q is not listed in supported_efforts: %v: %w", name, effort, supportedEfforts, provider.ErrEffortRefused)
-				}
-				break
-			}
-			switch effort {
-			case "low":
-				if !deepseekV4Flash {
-					return nil, fmt.Errorf("openai: provider %q uses DeepSeek thinking; effort low requires deepseek-v4-flash or explicit supported_efforts", name)
-				}
-			case "high", "max":
-			default:
-				return nil, fmt.Errorf("openai: provider %q uses DeepSeek thinking; effort must be low, high, max, or disabled", name)
-			}
-		}
-	case minimax:
-		var err error
-		effort, err = resolveMiniMaxEffort(cfg, effort)
-		if err != nil {
-			return nil, err
-		}
-	case zhipu:
-		resolved, err := resolveZhipuEffort(name, zhipuDepth, effort)
-		if err != nil {
-			return nil, err
-		}
-		effort = resolved
-	case longcat:
-		// LongCat exposes a binary thinking knob on its OpenAI-compatible endpoint:
-		// thinking.type=enabled|disabled. It documents reasoning text via
-		// reasoning_content, but not the generic reasoning_effort scale.
-		switch effort {
-		case "", "enabled", "disabled":
-		default:
-			return nil, fmt.Errorf("openai: provider %q uses LongCat thinking; effort must be enabled or disabled", name)
-		}
-	case ollamaCloud:
-		// Hosted Ollama Cloud uses top-level reasoning_effort. "none" and the
-		// legacy/off aliases intentionally omit the field, which lets the model
-		// run without thinking. Local Ollama is not auto-detected because its
-		// model/version support varies.
-		switch effort {
-		case "", "none", "disabled", "off":
-			effort = ""
-		case "xhigh", "max":
-			effort = "max"
-		case "low", "medium", "high":
-		default:
-			return nil, fmt.Errorf("openai: provider %q uses Ollama Cloud thinking; effort must be none, low, medium, high, or max", name)
-		}
-	case effort != "":
-		if hasExplicitEfforts {
-			// Explicit endpoint metadata overrides the generic OpenAI enum and its
-			// legacy max-to-high compatibility clamp.
-			if !supportsEffort(supportedEfforts, effort) {
-				return nil, fmt.Errorf("openai: provider %q: effort %q is not listed in supported_efforts: %v: %w", name, effort, supportedEfforts, provider.ErrEffortRefused)
-			}
-			break
-		}
-		// Non-DeepSeek backends use OpenAI's reasoning_effort scale (low/medium/
-		// high) by default. Without an explicit provider vocabulary, max remains
-		// clamped to the OpenAI ceiling because MiMo and similar backends reject it.
-		switch effort {
-		case "max":
-			effort = "high"
-		case "low", "medium", "high":
-		default:
-			return nil, fmt.Errorf("openai: provider %q: effort must be low, medium, or high: %w", name, provider.ErrEffortRefused)
-		}
+	effort, thinkingType, err := effortContext{
+		cfg: cfg, name: name, protocol: protocol,
+		deepseek: deepseek, deepseekV4Flash: deepseekV4Flash,
+		minimax: minimax, zhipu: zhipu, zhipuDepth: zhipuDepth,
+		longcat: longcat, ollamaCloud: ollamaCloud,
+		hasExplicitEfforts: hasExplicitEfforts, supportedEfforts: supportedEfforts,
+	}.resolve(effort, thinkingType)
+	if err != nil {
+		return nil, err
 	}
 	requestEfforts := requestEffortVocabulary(effortEndpoint{protocol: protocol,
 		thinkingType: thinkingType, effort: effort, deepseek: deepseek, flash: deepseekV4Flash,
@@ -216,15 +129,7 @@ func New(cfg provider.Config) (provider.Provider, error) {
 	if minimax && provider.IsMiniMaxFlash(cfg.Model) {
 		requestEfforts = provider.MiniMaxFlashEfforts()
 	}
-	// max_output_tokens=0 means automatic (not unlimited). DeepSeek reasoning
-	// uses 32K / high-max 64K; thinking-disabled stays ordinary 16K. 128K is
-	// never automatic — users must set it explicitly after length truncations.
-	// This budget never participates in compact_ratio.
-	autoMaxOutput := maxOutputTokens == 0 && officialDeepSeek
-	if autoMaxOutput {
-		reasoningOn := thinkingType != "disabled" && effort != "disabled" && effort != "off" && effort != "none"
-		maxOutputTokens = provider.AutoOutputBudget(reasoningOn, effort)
-	}
+	maxOutputTokens, outputCeiling, autoMaxOutput := resolveOutputBudget(configuredMaxOutputTokens, officialDeepSeek, minimax, thinkingType, effort)
 	httpClient, err := newHTTPClient(cfg)
 	if err != nil {
 		return nil, fmt.Errorf("openai: network: %w", err)
@@ -254,6 +159,7 @@ func New(cfg provider.Config) (provider.Provider, error) {
 		visionDetail:       visionDetail,
 		maxOutputTokens:    maxOutputTokens,
 		autoMaxOutput:      autoMaxOutput,
+		outputCeiling:      outputCeiling,
 		effort:             effort,
 		requestEfforts:     requestEfforts,
 		http:               httpClient,
@@ -285,22 +191,23 @@ type client struct {
 	model              string
 	http               *http.Client
 	deepseek           bool
-	minimax            bool          // true for api.minimaxi.com — emits MiniMax-M3's thinking knob instead of reasoning_effort
-	zhipu              bool          // true for Zhipu GLM (bigmodel.cn / z.ai)
-	zhipuDepth         string        // documented direct-API reasoning_effort model, if any
-	longcat            bool          // true for LongCat — gates thinking via thinking.type, ignores reasoning_effort
-	kimiK3             bool          // true for the explicit K3 protocol or kimi-k3 on Moonshot's direct API hosts
-	draft202012Schemas bool          // the endpoint's dialect, not its vendor: rewrite pre-2020-12 tuple keywords
-	thinkingType       string        // explicit `thinking` config override (enabled|disabled); "" = no override
-	video              *videoWire    // how a video file reaches this model; nil when the endpoint declares none
-	vision             bool          // model accepts image input — embed attached images as image_url parts
-	visionDetail       string        // image_url detail hint (low|high); "" = auto/omit
-	maxOutputTokens    int           // resolved total output budget; <=0 omits the optional field
-	autoMaxOutput      bool          // true when max_output_tokens=0 (automatic ladder)
-	effort             string        // reasoning_effort for OpenAI; thinking.type for MiniMax; "" = auto/provider default
-	requestEfforts     []string      // depth levels a per-request EffortOverride may take; empty = overrides ignored
-	idleTimeout        time.Duration // SSE stall watchdog window; per-provider idle_timeout_seconds, else defaultStreamIdleTimeout
-	openCodeSession    string        // x-opencode-session this client presents to OpenCode Go
+	minimax            bool             // true for api.minimaxi.com — emits MiniMax-M3's thinking knob instead of reasoning_effort
+	zhipu              bool             // true for Zhipu GLM (bigmodel.cn / z.ai)
+	zhipuDepth         string           // documented direct-API reasoning_effort model, if any
+	longcat            bool             // true for LongCat — gates thinking via thinking.type, ignores reasoning_effort
+	kimiK3             bool             // true for the explicit K3 protocol or kimi-k3 on Moonshot's direct API hosts
+	draft202012Schemas bool             // the endpoint's dialect, not its vendor: rewrite pre-2020-12 tuple keywords
+	thinkingType       string           // explicit `thinking` config override (enabled|disabled); "" = no override
+	video              *videoWire       // how a video file reaches this model; nil when the endpoint declares none
+	vision             bool             // model accepts image input — embed attached images as image_url parts
+	visionDetail       string           // image_url detail hint (low|high); "" = auto/omit
+	maxOutputTokens    int              // resolved total output budget; <=0 omits the optional field
+	autoMaxOutput      bool             // true when max_output_tokens=0 (automatic ladder)
+	outputCeiling      provider.Ceiling // the most a request may ask for; a rewrite may not pass it
+	effort             string           // reasoning_effort for OpenAI; thinking.type for MiniMax; "" = auto/provider default
+	requestEfforts     []string         // depth levels a per-request EffortOverride may take; empty = overrides ignored
+	idleTimeout        time.Duration    // SSE stall watchdog window; per-provider idle_timeout_seconds, else defaultStreamIdleTimeout
+	openCodeSession    string           // x-opencode-session this client presents to OpenCode Go
 	learned            endpointFacts
 }
 
@@ -614,92 +521,9 @@ func sendChunk(ctx context.Context, out chan<- provider.Chunk, chunk provider.Ch
 }
 
 func (c *client) buildRequest(req provider.Request) chatRequest {
-	// Repair tool-call pairing before sending: an interrupted/resumed history can
-	// carry an assistant tool_calls turn whose results never landed, which DeepSeek
-	// rejects with a 400 ("must be followed by tool messages …").
-	src := provider.SanitizeToolPairing(req.Messages)
-	msgs := make([]chatMessage, 0, len(src))
-	// Images returned by tool calls can't ride in the tool message itself — the
-	// OpenAI API accepts only text content parts under role "tool" — so they are
-	// carried by a synthetic user message injected after the turn's full run of
-	// tool results, before the next non-tool message (splitting a tool-result
-	// run would break the API's tool-call pairing validation).
-	var pending toolMedia
-	openCodeGo := provider.IsOpenCodeGoEndpoint(c.chatURL)
-	flushToolImages := func() { msgs = pending.flush(msgs, c.visionDetail) }
-	for _, m := range src {
-		if m.Role != provider.RoleTool {
-			flushToolImages()
-		}
-		cm := chatMessage{
-			Role:       string(m.Role),
-			ToolCallID: m.ToolCallID,
-		}
-		if m.Role == provider.RoleTool && !openCodeGo {
-			// Strict backends (MiMo) 400 a tool result without the key, even
-			// empty (#4711); OpenCode Go 400s one that carries it.
-			name := m.Name
-			cm.Name = &name
-		}
-		cm.ReasoningContent = c.toolCallReasoning(m)
-		for _, tc := range m.ToolCalls {
-			wire := chatToolCall{ID: tc.ID, Type: "function"}
-			wire.Function.Name = tc.Name
-			wire.Function.Arguments = tc.Arguments
-			if tc.ThoughtSignature != "" && usesGeminiThoughtSignatures(c.baseURL, c.model) {
-				// Gemini's current OpenAI compatibility schema carries the
-				// opaque signature beside the function payload. Keep the
-				// legacy function.thought_signature field decode-only below so
-				// older gateways remain readable without sending an unknown
-				// function parameter to current Google endpoints.
-				wire.ExtraContent = &chatToolCallExtraContent{}
-				wire.ExtraContent.Google.ThoughtSignature = tc.ThoughtSignature
-			}
-			cm.ToolCalls = append(cm.ToolCalls, wire)
-		}
-		switch {
-		case c.vision && m.Role == provider.RoleUser && len(m.Images) > 0:
-			cm.Content = imageContentParts(m.Content, m.Images, c.visionDetail)
-		case m.Role != provider.RoleAssistant || len(cm.ToolCalls) == 0 || m.Content != "":
-			cm.Content = m.Content
-		}
-		msgs = append(msgs, cm)
-		if m.Role == provider.RoleTool {
-			pending.add(m, c.vision)
-		}
-	}
-	flushToolImages()
-
-	var tools []chatTool
-	for _, t := range req.Tools {
-		parameters := t.Parameters
-		if len(parameters) == 0 {
-			parameters = provider.CanonicalizeSchema(nil)
-		}
-		if c.draft202012Schemas {
-			parameters = provider.NormalizeLegacyTupleItemsForDraft202012(parameters)
-		}
-		tools = append(tools, chatTool{
-			Type:     "function",
-			Function: chatFunction{Name: t.Name, Description: t.Description, Parameters: parameters},
-		})
-	}
-
-	maxOutputTokens := req.MaxTokens
-	if maxOutputTokens == 0 {
-		if c.autoMaxOutput && c.deepseek {
-			// Re-resolve so per-request EffortOverride (high/max) can raise 32K→64K.
-			effort := c.requestEffort(req)
-			reasoningOn := c.thinkingType != "disabled" &&
-				effort != "disabled" && effort != "off" && effort != "none"
-			maxOutputTokens = provider.AutoOutputBudget(reasoningOn, effort)
-		} else {
-			maxOutputTokens = c.maxOutputTokens
-		}
-	}
-	if maxOutputTokens < 0 {
-		maxOutputTokens = 0
-	}
+	msgs := c.buildMessages(req)
+	tools := c.buildTools(req)
+	maxOutputTokens := c.requestMaxTokens(req)
 	out := chatRequest{
 		Model:           c.model,
 		Messages:        msgs,
@@ -781,71 +605,30 @@ func (c *client) readStream(ctx context.Context, resp *http.Response, out chan<-
 
 	// Close the response body when the context is canceled (user interrupt) or the
 	// stream stalls past c.idleTimeout, so scanner.Scan() unblocks instead of
-	// hanging on a half-open connection. done lets the watchdog exit on a normal
-	// return — otherwise it outlives the call and blocks forever on a non-cancellable
-	// context whose Done() is nil. The watchdog owns the timer; the read loop only
-	// pings the buffered activity channel, so there's no Timer.Reset race.
+	// hanging on a half-open connection.
 	idleTimeout := c.idleTimeout
 	if idleTimeout <= 0 { // zero-value client (constructed without New)
 		idleTimeout = defaultStreamIdleTimeout
 	}
-	done := make(chan struct{})
-	defer close(done)
-	activity := make(chan struct{}, 1)
-	var stalled atomic.Bool
-	go func() {
-		idle := time.NewTimer(idleTimeout)
-		defer idle.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				resp.Body.Close()
-				return
-			case <-idle.C:
-				stalled.Store(true)
-				resp.Body.Close()
-				return
-			case <-activity:
-				if !idle.Stop() {
-					select {
-					case <-idle.C:
-					default:
-					}
-				}
-				idle.Reset(idleTimeout)
-			case <-done:
-				return
-			}
-		}
-	}()
+	watchdog := c.watchIdle(ctx, resp, idleTimeout)
+	defer close(watchdog.done)
 
-	acc := map[int]*provider.ToolCall{}
-	started := map[int]bool{}
-	argBucket := map[int]int{}
-	var order []int
+	acc := newToolCallAccumulator()
 	var lastFinishReason string
 	var sawDone bool
 	var think thinkSplitter
 
-	scanner := bufio.NewScanner(resp.Body)
-	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	scanner := scanLines(resp)
 
 	for scanner.Scan() {
-		select { // ping the idle watchdog; non-blocking so a full buffer is fine
-		case activity <- struct{}{}:
-		default:
-		}
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" || !strings.HasPrefix(line, "data:") {
+		watchdog.ping()
+		data := sseData(scanner.Text())
+		if data == "" {
 			continue
 		}
-		data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
 		if data == "[DONE]" {
 			sawDone = true
 			break
-		}
-		if data == "" {
-			continue
 		}
 
 		var sr streamResponse
@@ -898,52 +681,17 @@ func (c *client) readStream(ctx context.Context, resp *http.Response, out chan<-
 			}
 		}
 		for _, tc := range delta.ToolCalls {
-			cur, ok := acc[tc.Index]
-			if !ok {
-				cur = &provider.ToolCall{}
-				acc[tc.Index] = cur
-				order = append(order, tc.Index)
-			}
-			if tc.ID != "" {
-				cur.ID = tc.ID
-			}
-			if tc.Function.Name != "" {
-				cur.Name = tc.Function.Name
-			}
-			cur.Arguments += tc.Function.Arguments
-			thoughtSignature := ""
-			if tc.ExtraContent != nil {
-				thoughtSignature = tc.ExtraContent.Google.ThoughtSignature
-			}
-			if thoughtSignature == "" {
-				// Early Gemini OpenAI-compatible responses placed the field in
-				// function. Accept that shape when replaying older sessions and
-				// when talking to compatibility gateways that still emit it.
-				thoughtSignature = tc.Function.ThoughtSignature
-			}
-			if thoughtSignature != "" {
-				cur.ThoughtSignature = thoughtSignature
-			}
-			// Signal the call's start the moment its name is known, so a frontend
-			// can show the tool card immediately rather than only after its
-			// (possibly large) arguments finish streaming.
-			if !started[tc.Index] && cur.Name != "" {
-				started[tc.Index] = true
+			start, progress, chars := acc.add(tc)
+			if start != nil {
 				emitted = true
-				if !sendChunk(ctx, out, provider.Chunk{Type: provider.ChunkToolCallStart, ToolCall: &provider.ToolCall{ID: cur.ID, Name: cur.Name}}) {
+				if !sendChunk(ctx, out, provider.Chunk{Type: provider.ChunkToolCallStart, ToolCall: start}) {
 					return emitted, ctx.Err()
 				}
 			}
-			// Progress ticks while a large argument payload streams (a 30KB
-			// write_file body can take a minute-plus): one chunk per 2KB bucket
-			// so the consumer can show liveness without per-delta spam.
-			if started[tc.Index] {
-				if bucket := len(cur.Arguments) / 2048; bucket > argBucket[tc.Index] {
-					argBucket[tc.Index] = bucket
-					emitted = true
-					if !sendChunk(ctx, out, provider.Chunk{Type: provider.ChunkToolCallArgsDelta, ToolCall: &provider.ToolCall{ID: cur.ID, Name: cur.Name}, ArgChars: len(cur.Arguments)}) {
-						return emitted, ctx.Err()
-					}
+			if progress != nil {
+				emitted = true
+				if !sendChunk(ctx, out, provider.Chunk{Type: provider.ChunkToolCallArgsDelta, ToolCall: progress, ArgChars: chars}) {
+					return emitted, ctx.Err()
 				}
 			}
 		}
@@ -952,7 +700,7 @@ func (c *client) readStream(ctx context.Context, resp *http.Response, out chan<-
 	if err := ctx.Err(); err != nil {
 		return emitted, err
 	}
-	if stalled.Load() {
+	if watchdog.stalled.Load() {
 		// A body-phase cut, so the Agent can replay the frozen request.
 		// Providers no longer reconnect here.
 		return emitted, stallCut(c.name, idleTimeout)
@@ -981,15 +729,7 @@ func (c *client) readStream(ctx context.Context, resp *http.Response, out chan<-
 		}
 	}
 
-	slices.Sort(order)
-	for _, idx := range order {
-		tc := acc[idx]
-		if tc.ID == "" {
-			// Some OpenAI-compatible gateways stream tool calls by index with no id.
-			// Synthesize a stable one so the result can be paired back to its call —
-			// an empty tool_call_id collapses multi-tool turns downstream.
-			tc.ID = fmt.Sprintf("call_%d", idx)
-		}
+	for _, tc := range acc.complete() {
 		if !sendChunk(ctx, out, provider.Chunk{Type: provider.ChunkToolCall, ToolCall: tc}) {
 			return emitted, ctx.Err()
 		}

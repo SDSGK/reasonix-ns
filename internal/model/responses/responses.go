@@ -121,7 +121,8 @@ type client struct {
 	webSearch                          bool
 	session                            sessionHeaders
 	maxOutputTokens                    int
-	vision                             bool // model accepts image input; embed Images as input_image parts
+	outputCeiling                      provider.Ceiling // the most a request may ask for; a rewrite may not pass it
+	vision                             bool             // model accepts image input; embed Images as input_image parts
 	reasoningModes                     map[string]string
 	http                               *http.Client
 	idleTimeout                        time.Duration // SSE stall watchdog window; per-provider idle_timeout_seconds, else defaultStreamIdleTimeout
@@ -146,6 +147,7 @@ func New(cfg Config) provider.Provider {
 	cap := capabilitiesFor(vendor)
 	cap.imageDetail = provider.IsOpenAIEndpoint(cfg.BaseURL)
 	maxOutputTokens := cfg.MaxOutputTokens
+	configuredMaxOutputTokens := maxOutputTokens
 	// max_output_tokens=0 is automatic. Known vendors use the 16K/32K/64K ladder;
 	// thinking-disabled DeepSeek still gets the ordinary 16K auto budget.
 	// 128K is never chosen automatically. Compact_ratio is independent.
@@ -185,10 +187,19 @@ func New(cfg Config) provider.Provider {
 	return &client{
 		name: cfg.Name, apiKey: cfg.apiKeyResolver(), keyEnv: cfg.KeyEnv, keySource: cfg.KeySource,
 		baseURL: baseURL, requestURL: requestURL, model: cfg.Model, effort: cfg.Effort,
-		vendor: vendor, caps: cap, mode: cfg.mode(), session: sessionHeaders{dashScopeCache: sessionCache, openCode: provider.NewOpenCodeSessionID()}, webSearch: cfg.WebSearch, maxOutputTokens: maxOutputTokens,
+		vendor: vendor, caps: cap, mode: cfg.mode(), session: sessionHeaders{dashScopeCache: sessionCache, openCode: provider.NewOpenCodeSessionID()}, webSearch: cfg.WebSearch, maxOutputTokens: maxOutputTokens, outputCeiling: provider.NewCeiling(configuredMaxOutputTokens),
 		vision: vision, reasoningModes: cfg.ReasoningModes,
 		http: httpClient, idleTimeout: provider.IdleTimeoutFromExtra(cfg.Extra),
 	}
+}
+
+// responsesOutputCeiling is the most a request may ask for: the user's own
+// value when they set one, the shared ceiling when they did not.
+func responsesOutputCeiling(configured int) int {
+	if configured > 0 {
+		return configured
+	}
+	return provider.MaxOutputTokensCeiling
 }
 
 func responsesReasoningDisabled(effort string) bool {
@@ -343,6 +354,9 @@ func (c *client) buildRequestBodyWithContinuation(req provider.Request, allowPre
 			maxOutputTokens = c.caps.defaultMaxOutputTokens
 		}
 	}
+	// A request may ask for more than the endpoint declares only when the user
+	// declared more; the client's own maximum is the ceiling otherwise.
+	maxOutputTokens = c.outputCeiling.Clamp(maxOutputTokens)
 	if maxOutputTokens > 0 {
 		body["max_output_tokens"] = maxOutputTokens
 	}

@@ -200,11 +200,16 @@ type ToolSchema struct {
 
 // Auto ladder for max_output_tokens=0. Bounds completion only; never compact_ratio.
 const (
-	DefaultOrdinaryOutputTokens      = 16 * 1024  // non-reasoning
-	DefaultReasoningOutputTokens     = 32 * 1024  // ordinary reasoning
-	DefaultHighReasoningOutputTokens = 64 * 1024  // high/max effort
-	DefaultHighOutputTokens          = 128 * 1024 // explicit only; never auto
+	DefaultOrdinaryOutputTokens      = 16 * 1024 // non-reasoning
+	DefaultReasoningOutputTokens     = 32 * 1024 // ordinary reasoning
+	DefaultHighReasoningOutputTokens = 64 * 1024 // high/max effort
+	DefaultMaxOutputTokens           = 128000    // the ceiling on a budget the client chooses
 )
+
+// MaxOutputTokensCeiling is the most a request may ask for when the user
+// declared no budget. A configured value is the user's own and stands as it
+// is; this bounds what the client picks and what a rewrite may raise one to.
+const MaxOutputTokensCeiling = DefaultMaxOutputTokens
 
 // AutoOutputBudget maps max_output_tokens=0 to 16K/32K/64K by reasoning effort.
 func AutoOutputBudget(reasoningEnabled bool, effort string) int {
@@ -217,6 +222,36 @@ func AutoOutputBudget(reasoningEnabled bool, effort string) int {
 	default:
 		return DefaultReasoningOutputTokens
 	}
+}
+
+// Ceiling is the most a request may ask for: the user's own value when they
+// set one, the shared ceiling when they did not.
+type Ceiling struct{ limit int }
+
+// NewCeiling reads the configured budget into a ceiling.
+func NewCeiling(configured int) Ceiling {
+	if configured > 0 {
+		return Ceiling{limit: configured}
+	}
+	return Ceiling{limit: MaxOutputTokensCeiling}
+}
+
+// Limit is the ceiling itself.
+func (c Ceiling) Limit() int { return c.limit }
+
+// Clamp bounds a requested budget by this ceiling: a rewrite may lower a
+// budget freely but never raise it past it.
+func (c Ceiling) Clamp(requested int) int { return ClampOutputBudget(c.limit, requested) }
+
+// ClampOutputBudget bounds a requested output budget by the ceiling the
+// endpoint declares: the configured value when the user set one, the ceiling
+// when they did not. A rewrite may lower a budget freely but never raise it
+// past the ceiling, so a plugin cannot widen the room a turn may take.
+func ClampOutputBudget(ceiling, requested int) int {
+	if ceiling > 0 && requested > ceiling {
+		return ceiling
+	}
+	return requested
 }
 
 // interruptedToolResult stands in for a tool result that never landed — an

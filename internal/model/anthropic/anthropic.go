@@ -110,24 +110,7 @@ func New(cfg provider.Config) (provider.Provider, error) {
 	headers, _ := cfg.Extra["headers"].(map[string]string)
 	authHeader, _ := cfg.Extra["auth_header"].(bool)
 	maxOutputTokens, _ := cfg.Extra["max_output_tokens"].(int)
-	if maxOutputTokens <= 0 {
-		// Messages requires max_tokens. 0 = automatic; negative also falls back
-		// because the wire field is mandatory.
-		reasoningOn := officialDeepSeek &&
-			!strings.EqualFold(thinking, "disabled") &&
-			!strings.EqualFold(effort, "disabled") &&
-			!strings.EqualFold(effort, "off") &&
-			!strings.EqualFold(effort, "none")
-		if officialDeepSeek {
-			maxOutputTokens = provider.AutoOutputBudget(reasoningOn, effort)
-		} else {
-			// Native Anthropic and unknown gateways: conservative ordinary default.
-			maxOutputTokens = defaultMaxTokens
-			if thinking == "adaptive" || thinking == "enabled" || effort == "enabled" {
-				maxOutputTokens = provider.AutoOutputBudget(true, effort)
-			}
-		}
-	}
+	maxOutputTokens, outputCeiling := resolveOutputBudget(maxOutputTokens, officialDeepSeek, thinking, effort)
 	httpClient, err := newHTTPClient(cfg)
 	if err != nil {
 		return nil, fmt.Errorf("anthropic: network: %w", err)
@@ -150,6 +133,7 @@ func New(cfg provider.Config) (provider.Provider, error) {
 		headers:          requestHeaders{custom: cleanCustomHeaders(headers), openCodeSession: provider.NewOpenCodeSessionID()},
 		authHeader:       authHeader,
 		defaultMaxTokens: maxOutputTokens,
+		outputCeiling:    outputCeiling,
 		http:             httpClient, // no overall timeout; lifecycle is ctx-driven
 		idleTimeout:      provider.IdleTimeoutFromExtra(cfg.Extra),
 	}, nil
@@ -173,6 +157,7 @@ type client struct {
 	headers          requestHeaders
 	authHeader       bool // send Authorization: Bearer instead of Anthropic's x-api-key header
 	defaultMaxTokens int
+	outputCeiling    provider.Ceiling // the most a request may ask for; a rewrite may not pass it
 	http             *http.Client
 	idleTimeout      time.Duration // SSE stall watchdog window; per-provider idle_timeout_seconds, else defaultStreamIdleTimeout
 	authed           atomic.Bool   // a request has succeeded — gate transient-401 retry
@@ -427,13 +412,7 @@ func (c *client) buildRequest(_ context.Context, req provider.Request) anthReque
 		}
 	}
 
-	maxTokens := req.MaxTokens
-	if maxTokens <= 0 {
-		maxTokens = c.defaultMaxTokens
-		if maxTokens <= 0 {
-			maxTokens = defaultMaxTokens
-		}
-	}
+	maxTokens := c.requestBudget(req.MaxTokens)
 	r := anthRequest{
 		Model:     c.model,
 		MaxTokens: maxTokens,
