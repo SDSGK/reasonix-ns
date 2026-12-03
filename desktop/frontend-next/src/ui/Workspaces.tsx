@@ -25,9 +25,10 @@ import { WorkspaceReveal } from "./WorkspaceReveal";
 import { SessionMenu } from "./SessionMenu";
 import { useSessionMove } from "./useSessionMove";
 import { useSessionMoveTo } from "./useSessionMoveTo";
-import { pinnedFirst } from "./pinorder"; import { Hit } from "./Hit"; import { WsMark } from "./WsMark"; import { ProjectMenuExtras } from "./ProjectMenuExtras";
+import { pinnedFirst } from "./pinorder"; import { Hit } from "./Hit"; import { WsMark } from "./WsMark"; import { ProjectMenuExtras } from "./ProjectMenuExtras"; import { ProjectWikiAction } from "./ProjectWikiAction";
 import { Confirm, removeHint, sessionDeleteHint } from "./WorkspaceConfirm";
 import { LeadDot, UnreadCount } from "./UnreadMark";
+import { useSessionOutcome } from "./useSessionOutcome";
 import { PeerThreadMark } from "./peerthreads";
 import { NO_PAGING, atCap, answers, unloaded, type TreePaging, type TreeView } from "./treewindow";
 import { SessionBatch, useSelectedRows } from "./SessionBatch";
@@ -95,6 +96,7 @@ const rowLabel = (session: TreeSession) =>
 
 function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active, folded, reload, retry, paging = NO_PAGING, previewLimit = Infinity, onFold, onToggleAll, onRecent, allFolded, canFold, opening = "", onOpen, onFocus, onClose, liveIds, listedIds = liveIds, runs, scope = "all", pinned = new Set(), onPin = () => {}, onPause = () => {}, onBranch, onArchive = async () => {}, onRename, onError, adder, children, hasOtherRows }: Props) {
   const [busy, setBusy] = useState("");
+  const outcome = useSessionOutcome(hub);
   const [confirm, setConfirm] = useState("");
   // The project whose folder an open just found gone: the question is asked about it, not about a removal chosen from the menu.
   const [gone, setGone] = useState("");
@@ -200,6 +202,9 @@ function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active
     // restore the tree can briefly retain an id that no longer exists; focusing
     // that stale id changes no pane and makes the row look unclickable.
     const held = sessionRuntime(session, runtimes);
+    // Looking at the conversation is what clears its dot; the kernel is told
+    // too, so the other windows of the app clear it as well.
+    outcome.markSeen(session);
     if (held) {
       onFocus(held.id);
       return;
@@ -504,6 +509,7 @@ function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active
                         {ws.remembered && <WorkspaceOrder root={ws.root} position={tree.filter((w) => w.remembered).findIndex((w) => w.root === ws.root)} total={tree.filter((w) => w.remembered).length}
                           hub={hub} reload={reload} dismiss={dismissMenu} onError={onError} />}
                         <ProjectMenuExtras canSelect={displayed.length > 0} selecting={selection !== null} onSelect={() => { selectFrom.current = ws.root; setSelection(new Set()); }} dismiss={dismissMenu} />
+                        <ProjectWikiAction ws={ws} hub={hub} dismiss={dismissMenu} onError={onError} />
                         <ProjectIconPanel root={ws.root} mark={mark} iconPanel={iconPanel} setIconPanel={setIconPanel} />
                         <div className="session-pop-group">
                           <button className="danger" role="menuitem" data-action="workspace.remove" onClick={() => { setConfirm(ws.root); dismissMenu(); }}>
@@ -523,6 +529,7 @@ function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active
                 {visible.map((session) => {
                     const on = opening ? session.path === opening : session.runtimeId === active;
                     const run = session.runtimeId ? runs[session.runtimeId]?.run : undefined;
+                    const dot = outcome.dot(session, run);
                     if (confirm === session.path) {
                       return (
                         <Confirm
@@ -559,6 +566,7 @@ function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active
                         data-live={session.runtimeId ? "" : undefined}
                         data-run={run === "idle" ? undefined : run}
                         data-unread={session.unread ? "" : undefined}
+                        data-outcome={dot}
                         data-just-done={session.runtimeId && justDone.has(session.runtimeId) ? "" : undefined}
                         data-busy={opening === session.path || mutations.pending.has(session.path) ? "" : undefined}
                         onClick={(ev) => { if (selection) toggleSelection(session.path); else if (ev.detail < 2 && mutations.pending.get(session.path) !== "archive") void pick(ws, session); }}
@@ -602,7 +610,7 @@ function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active
                         {selection && <input type="checkbox" className="session-select" tabIndex={-1} aria-label={t("session.select_session_name", { name: rowLabel(session) })}
                           data-action-click="session.selection" data-action-change="session.selection" data-target={session.path} checked={selection.has(session.path)}
                           onClick={(ev) => ev.stopPropagation()} onChange={() => toggleSelection(session.path)} />}
-                        <LeadDot unread={session.unread && run !== "running" && run !== "halt"} />
+                        <LeadDot tone={dot} />
                         {editing === session.path ? (
                           <input className="sessedit" aria-label={t("common.rename_this_session")} placeholder={t("common.chat_title")} autoFocus
                             defaultValue={session.title || session.name}

@@ -21,6 +21,7 @@ import { EffortColumn } from "./EffortColumn";
 import { hasVendorMark, VendorMark } from "./vendormarks";
 import { CompletionMenu, useCompletion } from "./Completion";
 import { ChipMirror, useSkillChips } from "./ChipMirror";
+import { SkillDetail } from "./SkillDetail";
 import { useIme } from "./ime";
 import { usePlaceholderFit } from "./placeholderfit";
 import { useTypedPlaceholder } from "./firstRise";
@@ -39,7 +40,6 @@ import { useModelFilter, writeModelFilter } from "../state/modelfilter";
 import { useDraft } from "./useDraft";
 import type { Submitted } from "./usesubmit";
 import { touchKeyboard } from "./touchKeyboard";
-import { SideAskButton } from "./SideAskButton";
 import { chipId, chipName, isPicture, quoteBlock, releaseChip, type Chip } from "./composerChips";
 import { ComposerShots } from "./composer_shots";
 import { rememberModel, readRememberedModel } from "./modelMemory";
@@ -72,9 +72,6 @@ interface Props {
   onChanged: () => void;
   onError: (e: unknown) => void;
   onSettings?: (section?: string) => void;
-  side?: boolean;
-  onSide?: () => void;
-  sidePanel?: ReactNode;
   queueStrip?: ReactNode;
   changeCount?: number;
   countElsewhere?: boolean;
@@ -89,7 +86,7 @@ interface Props {
   draftKey?: string;
 }
 
-export function Composer({ port, status, running, queued = false, quote, restore, inject, focus, onSubmit, onChanged, onError, onSettings = () => {}, side = false, onSide, sidePanel, queueStrip, changeCount = 0, countElsewhere = false, git = null, workspace = null, onTreeChanged, pulse = 0, draftKey = "", fresh = false, worktreeTarget, onWorktreePhase }: Props) {
+export function Composer({ port, status, running, queued = false, quote, restore, inject, focus, onSubmit, onChanged, onError, onSettings = () => {}, queueStrip, changeCount = 0, countElsewhere = false, git = null, workspace = null, onTreeChanged, pulse = 0, draftKey = "", fresh = false, worktreeTarget, onWorktreePhase }: Props) {
   const touch = touchKeyboard();
   const providerOrder = useProviderOrder();
   const modelGroups = useModelFilter();
@@ -205,6 +202,17 @@ export function Composer({ port, status, running, queued = false, quote, restore
     moveTo(next, at);
     box.current?.focus();
   }, chips, addSession);
+  // The body of the panel beside the list, so the right arrow can hand the
+  // focus over to it and the panel can hand it back.
+  const detailBody = useRef<HTMLDivElement>(null);
+  // The row the panel is about. It is the highlighted one: the list and the
+  // panel are two views of the same row. The panel stands for the whole
+  // command, so it says what the one line of the list had to cut away.
+  // Only the command menu has commands to explain: the menu that completes a
+  // parameter's value has nothing to say about the value.
+  const detailItem = menu.open && menu.completion.kind === "slash"
+    ? menu.completion.items[menu.active]
+    : undefined;
   const ime = useIme();
   const sendShortcut = useSendShortcut();
   const runningIntent = runningSendIntent(useRunningMessageIntent(), chips.list.length > 0);
@@ -480,7 +488,16 @@ export function Composer({ port, status, running, queued = false, quote, restore
           kb={menu.kb}
           onPick={menu.accept}
           onHover={menu.hover}
-        />
+          detail={detailItem ? (
+            <SkillDetail
+              item={detailItem}
+              home={box}
+              bodyRef={detailBody}
+              onSwitch={menu.move}
+              onRelease={() => box.current?.focus()}
+              onLeave={() => menu.dismiss()}
+            />
+          ) : undefined}        />
       )}
       <div role="status" aria-live="polite" aria-label={t("common.completions")}>
         {menu.loading && !menu.open && <div className="menu slashmenu">
@@ -527,7 +544,13 @@ export function Composer({ port, status, running, queued = false, quote, restore
           aria-autocomplete="list"
           aria-activedescendant={menu.open ? `${completionId}-${menu.active}` : undefined}
           onChange={(e) => type(e.target.value, e.target.selectionStart)}
-          onBlur={() => menu.dismiss()}
+          // Focus that lands in the panel beside the list is not focus that
+          // left the box: the menu is still being read.
+          onBlur={(e) => {
+            const next = e.relatedTarget as HTMLElement | null;
+            if (next?.closest?.(".skilldetail")) return;
+            menu.dismiss();
+          }}
           // Arrow keys and clicks move the caret without changing the text, and
           // the caret is what decides which token the menu is completing.
           onKeyUp={(e) => setCaret(chips.snap(e.currentTarget, caret))}
@@ -634,7 +657,7 @@ export function Composer({ port, status, running, queued = false, quote, restore
         />
         <div className="turntools" data-more={phone && toolsOpen ? "" : undefined}>
           <button
-            className="mode plain attach studio-attach"
+            className="mode plain attach studio-attach studio-addfile"
             aria-label={t("composer.add_an_attachment")}
             aria-describedby={attachTipId}
             onClick={() => picker.current?.click()}
@@ -645,8 +668,6 @@ export function Composer({ port, status, running, queued = false, quote, restore
               <span>{t("composer.you_can_also_drop_or")}</span>
             </span>
           </button>
-          {onSide && <SideAskButton open={side} onToggle={onSide} panel={sidePanel} />}
-          {refine.button}
         <div className="studio-mode-control">
           <Picker
             className="mode studio-mode-picker"
@@ -678,6 +699,10 @@ export function Composer({ port, status, running, queued = false, quote, restore
           </span>
         )}
         <Policy port={port} status={status} onChanged={onChanged} onBoundary={() => onSettings("tools:sandbox")} />
+        {/* The two that work on what is being written stand beside the model
+            that would answer them, rather than beside the button that brings
+            files in. */}
+        {refine.button}
         <div className="studio-model-group">
           {carriedModel && (
             <span className="studio-model-hint" role="status">

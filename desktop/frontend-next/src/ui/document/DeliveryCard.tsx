@@ -18,12 +18,36 @@ export function DeliveryCard({ files, reply }: { files: DeliveredFile[]; reply?:
     const name = file.path.split("/").at(-1)!;
     counts.set(name, (counts.get(name) ?? 0) + 1);
   }
+  // The totals are the conversation's own net of what it changed, so they move
+  // as it keeps working.
+  const added = files.reduce((n, file) => n + (file.added ?? 0), 0);
+  const removed = files.reduce((n, file) => n + (file.removed ?? 0), 0);
   return <div className="delivery-files" aria-label={t("chat.delivered_files")}>
+    {added > 0 || removed > 0 ? <div className="delivery-total"><TotalDelta added={added} removed={removed} /></div> : null}
     <div className="delivery-grid" data-single={files.length === 1 ? "" : undefined}>
       {files.map((file) => <DeliveryEntry key={JSON.stringify([file.root, file.path])}
         file={file} reply={reply} showLocation={(counts.get(file.path.split("/").at(-1)!) ?? 0) > 1} />)}
     </div>
   </div>;
+}
+
+// The total changes as the conversation keeps working. Remounting on a change
+// is what lets the animation play again: the same element showing a new number
+// would not restart it.
+function TotalDelta({ added, removed }: { added: number; removed: number }) {
+  const [round, setRound] = useState(0);
+  const seen = useRef(added + removed);
+  useEffect(() => {
+    const now = added + removed;
+    if (now === seen.current) return;
+    seen.current = now;
+    setRound((n) => n + 1);
+  }, [added, removed]);
+  return <span className="delivery-delta" key={round}>
+    <span className="delivery-delta-label">{t("chat.total_changed_lines")}</span>
+    <span className="delivery-delta-added">+{added}</span>
+    <span className="delivery-delta-removed">−{removed}</span>
+  </span>;
 }
 
 function DeliveryEntry({ file, reply, showLocation }: { file: DeliveredFile; reply?: ReplyActions; showLocation: boolean }) {
@@ -63,6 +87,11 @@ function DeliveryEntry({ file, reply, showLocation }: { file: DeliveredFile; rep
   if (reply?.onAddFile) actions.push({ kind: "add", label: t("chat.add_to_chat"), icon: "plus", disabled: !reference,
     title: reference ? undefined : t("common.this_name_cannot_be_represented"),
     run: () => void run(() => reply.onAddFile!(reference), t("chat.added_to_the_composer")) });
+  // The workbench holds a file under its own path, which for a granted folder
+  // is not the path the reader sees.
+  const held = file.root ? grantedFilePath(file.root, file.path) : file.path;
+  if (reply?.openDeliveredDiff && file.diff)
+    actions.push({ kind: "open", label: t("chat.view_changes"), icon: "external", run: () => void run(() => reply.openDeliveredDiff!(held, file.diff!), t("chat.viewing")) });
   if (reply?.openDeliveredFile && /\.(md|markdown|txt|csv|tsv|pdf|html?|svg|docx?|xlsx?|pptx?)$/i.test(path))
     actions.push({ kind: "open", label: t("chat.open_in_system_application"), icon: "external", run: () => void run(() => reply.openDeliveredFile!(absolute), t("chat.requested_opening_in_the_system")) });
   if (!file.root && reply?.revealDeliveredFile)
@@ -76,6 +105,10 @@ function DeliveryEntry({ file, reply, showLocation }: { file: DeliveredFile; rep
         <span className="delivery-heading">
           <strong className="delivery-name"><span>{stem}</span><span className="delivery-extension">{extension}</span></strong>
           {current && <span className="delivery-current">{t("chat.viewing")}</span>}
+          {(file.added ?? 0) > 0 || (file.removed ?? 0) > 0 ? <span className="delivery-delta">
+            <span className="delivery-delta-added">+{file.added ?? 0}</span>
+            <span className="delivery-delta-removed">−{file.removed ?? 0}</span>
+          </span> : null}
         </span>
         {showLocation && <small className="delivery-location" title={absolute}>{location || t("chat.project_root")}</small>}
         <small id={detailID} className="delivery-description">{description}</small>

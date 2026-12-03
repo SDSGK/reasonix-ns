@@ -24,6 +24,7 @@ const PAYLOAD: Record<string, string | undefined> = {
   compact_declined: undefined,
   compact_failed: "summary_failed",
   compact_held: "summary_failed",
+  project_wiki_injected: JSON.stringify({ project: "my-app", summary: "a small library", stack: "TypeScript / Vue" }),
 };
 
 describe("notice wording", () => {

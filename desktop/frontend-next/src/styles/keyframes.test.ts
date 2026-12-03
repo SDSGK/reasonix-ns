@@ -17,6 +17,7 @@ const REGISTERED: Record<string, string> = {
   "workbench-tab-in": "WB-Frame", "workbench-live": "WB-Frame",
   "srail-flash": "Sess-States", "srail-peek": "Sess-States", rowsweep: "Sess-States", "agent-live": "Subagent",
   "sel-tools-in": "Chat-Reply", "sel-tools-under": "Chat-Reply",
+  "delivery-delta-in": "Chat-Reply", "delivery-added-in": "Chat-Reply", "delivery-removed-in": "Chat-Reply",
   "compose-sweep": "Chat-Composer", sendsheen: "Chat-Composer", chromesweep: "Chat-Composer",
   "studio-io-up": "Chat-Composer", "studio-io-down": "Chat-Composer", "studio-io-tick": "Chat-Composer",
   "studio-r-run": "Run-Phases", trace: "Run-Phases", symdone: "Run-Phases",

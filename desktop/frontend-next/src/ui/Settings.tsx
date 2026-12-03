@@ -8,6 +8,9 @@ import { t } from "../i18n";
 import { listenAction } from "./listen";
 import { useRuntimeReload } from "./RuntimeReload";
 import type { CapabilityScope, McpEntry, ModelEntry, PluginPackage, SkillEntry } from "../port/port";
+import { useSettingOrder } from "./useSettingOrder";
+import { useSettingHere } from "./useSettingHere";
+import { useFolded } from "./usefold";
 import { usePageIndex, useSettingsSearch } from "./useSettingsSearch";
 import { PageIndex } from "./PageIndex";
 import { useSettingLanding } from "./useSettingLanding";
@@ -25,7 +28,8 @@ import { OpsSettings } from "./OpsSettings";
 import { AccountSettings } from "./AccountSettings";
 import { ConnectSettings } from "./ConnectSettings";
 import { SafetySettings } from "./SafetySettings";
-import { applyMode } from "./allowAll";
+import { applyChoice } from "./allowAll";
+import { plainRow } from "./approvals";
 import type { Section } from "./prefsnav";
 import { AddServer } from "./AddServer";
 import type { RemoteHost } from "../port/remote";
@@ -74,6 +78,10 @@ const SOLO_TITLE: Record<string, string> = { ext: "ext.extension", usage: "app.u
 
 export function Settings({ hub, onError, port, networkPort, localWorkspacePort, networkHost, status, theme, onTheme, contrast, onContrast, weight, onWeight, look, onLook, onClose, onChanged, onSessionsRecovered, reloadThemes, at: opened, account: acct, accountUnread, reloadAccount, workspaceRoot }: Props) {
   const navigation = useSettingsLeave();
+  // A narrow window lays the settings out as one column, where the category
+  // strip has no room for a tree — so the index of the page's blocks stays
+  // where it can be read.
+  const phone = useFolded("phone");
   const close = useCallback(() => navigation.leave(onClose), [navigation.leave, onClose]);
   const homePort = networkPort ?? port;
   const localPort = localWorkspacePort ?? homePort;
@@ -313,6 +321,11 @@ export function Settings({ hub, onError, port, networkPort, localWorkspacePort, 
   // 决定，和它有没有被渲染过无关。
   const found = useSettingsSearch(query, shown, remoteBook);
   const pageItems = usePageIndex(at, shown, remoteBook);
+  // The blocks the page draws, in the order it draws them: the tree on the
+  // left lists a page's blocks the way the page lays them out.
+  const order = useSettingOrder(root, at);
+  // The block the reader is on: the left list marks the one they are reading.
+  const here = useSettingHere(root, at);
   // 落点：跳过去之后短暂标一下「就是这里」。这是导航反馈，不是状态变化。
   const pathOf = (section: Section) => {
     const home = pageHome(section);
@@ -405,12 +418,19 @@ export function Settings({ hub, onError, port, networkPort, localWorkspacePort, 
         )}
       </div>
       <div className="prefs-body">
-        {!solo && <SettingsNav at={at} values={nav} shown={shown} danger={danger} disabled={updatingPkg.applying} onSelect={(section) => { if (section !== at) navigation.leave(() => { setLanded(""); setAt(section); }); }} page={pageNow} onPage={(section, page) => navigation.leave(() => { setLanded(""); setPages((p) => ({ ...p, [section]: page })); })} />}
+        {!solo && <SettingsNav at={at} values={nav} shown={shown} danger={danger} disabled={updatingPkg.applying}
+          onSelect={(section) => { if (section !== at) navigation.leave(() => { setLanded(""); setAt(section); }); }}
+          page={pageNow} onPage={(section, page) => navigation.leave(() => { setLanded(""); setPages((p) => ({ ...p, [section]: page })); })}
+          onAnchor={(section, anchor) => go(section, anchor)}
+          order={order} current={here} />}
 
         <div className="prefs-main" key={at} role="tabpanel" aria-labelledby={pageNow ? `prefs-${at}-${pageNow}` : `prefs-${at}`} data-sec={at}>
           <ConfigTrouble port={port} onRepaired={onChanged} />
           {!solo && <SettingsTitle at={at} />}
-          {!solo && <PageIndex items={pageItems} onGo={(entry) => go(entry.section, entry.anchor)} />}
+          {/* The index of the page's blocks: on a wide window it lives in the
+              tree on the left, and a narrow one has no room for that tree, so
+              the index stays here where it can be read. */}
+          {!solo && phone && <PageIndex items={pageItems} onGo={(entry) => go(entry.section, entry.anchor)} />}
           <Boundary
             fallback={
               <div className="find" data-lvl="err" role="alert">
@@ -457,7 +477,7 @@ export function Settings({ hub, onError, port, networkPort, localWorkspacePort, 
           {at === "tools" && (
             <>
               <SafetySettings port={port} mode={status?.toolApprovalMode} busy={busy} onChanged={onChanged}
-                onMode={(id) => run(id, () => applyMode(port, id))} />
+                onMode={(mode) => run(mode, () => applyChoice(port, plainRow(mode)))} />
               {scope && (
                 <SectionCard title={t("ext.extension_scope")}>
                   <ScopeRow scope={scope} scopes={scopes} onPick={setScopeAt} />

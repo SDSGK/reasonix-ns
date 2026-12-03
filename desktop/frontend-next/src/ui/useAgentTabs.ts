@@ -12,9 +12,9 @@ export interface AgentRequest { runs?: AgentTab[]; jobs?: JobTab[]; consumed?: (
 /** The sub-agent runs and background jobs open as workbench tabs. A request
  *  opens each once and selects the first; the workbench reports it taken so a
  *  re-render never replays it. */
-export function useAgentTabs(request: AgentRequest | undefined, pick: (key: string) => void, setDismissed: Dispatch<SetStateAction<Set<string>>>) {
+export function useAgentTabs(request: AgentRequest | undefined, pick: (key: string) => void, setDismissed: Dispatch<SetStateAction<Set<string>>>, scope = "") {
   const [agents, setAgents] = useState<RunTab[]>([]);
-  const runs = useSubagentRuns();
+  const runs = useSubagentRuns(scope);
 
   // A tab says where its run stands, and that changes while the tab is open:
   // the kernel's record is the truth, and it is read again as it changes.
@@ -37,8 +37,8 @@ export function useAgentTabs(request: AgentRequest | undefined, pick: (key: stri
   const open = agents.filter((tab) => tab.kind === "agent").length;
   useEffect(() => {
     if (!open) return;
-    return watchSubagentRuns();
-  }, [open]);
+    return watchSubagentRuns(scope);
+  }, [open, scope]);
 
   useEffect(() => {
     const asked: RunTab[] = [

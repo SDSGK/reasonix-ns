@@ -73,6 +73,7 @@ export const COMMON: Messages = {
   "common.got_it": { zh: "知道了", en: "Got it" },
   "common.h_h_m_m": { zh: "{h} 小时 {m} 分", en: "{h}h {m}m" },
   "common.high_risk": { zh: "高风险", en: "High risk" },
+  "common.low_risk": { zh: "低风险", en: "Low risk" },
   "common.importing": { zh: "正在导入…", en: "Importing…" },
   "common.in_effect": { zh: "当前生效", en: "In effect" },
   "common.input": { zh: "输入", en: "Input" },

@@ -238,6 +238,12 @@ export interface AutoArchiveSettings {
   path: string;
 }
 
+// Whether the project's generated wiki is put in front of the model on a turn.
+export interface WikiSettings {
+  inject: boolean;
+  path: string;
+}
+
 // The user's system persona. The kernel serves the built-in starting points
 // with the settings so the page never keeps a second copy of the prompt text.
 export interface PersonaPreset {

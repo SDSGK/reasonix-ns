@@ -160,6 +160,7 @@ export const SETTINGS: SettingEntry[] = [
   { section: "display", anchor: "fold-work", title: "settings.fold_the_work_in_between", scope: "machine", apply: "immediate", keywords: ["折叠", "中间过程", "工具调用", "思考", "最后一句", "收起", "摘要"] },
   // Written to the user file only; the kernel's background sweep reads it on each pass.
   { section: "storage", anchor: "auto-archive", title: "data.auto_archive_inactive_conversations", scope: "machine", apply: "immediate", keywords: ["归档", "过期", "清理", "闲置", "天数"] },
+  { section: "storage", anchor: "project-wiki", title: "data.project_wiki_inject", scope: "machine", apply: "immediate", keywords: ["维基", "wiki", "项目基础信息", "注入", "扫描", "重复"] },
   { section: "persona", anchor: "composition-picker", within: "agent-presets", title: "persona.show_mode_picker", scope: "machine", apply: "immediate", keywords: ["预设", "模式", "picker", "Agent"] },
   // Explicit selections bind immutable versions; catalog saves do not rebuild.
   { section: "persona", anchor: "agent-presets", title: "persona.agent_presets", scope: "machine", apply: "on-open", keywords: ["预设", "组合", "Agent"] },

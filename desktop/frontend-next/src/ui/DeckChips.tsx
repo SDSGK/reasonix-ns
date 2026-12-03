@@ -7,6 +7,7 @@ import { StudioIcon } from "./StudioIcon";
 import { JobDeck } from "./JobDeck";
 import { ProcessDeck } from "./ProcessDeck";
 import { JobOutputView } from "./panels/JobOutputView";
+import { notableJobs } from "./panels/jobNotable";
 import { useDismiss } from "./dismiss";
 
 export type Deck = "" | "jobs" | "processes";
@@ -29,10 +30,11 @@ export function DeckChips({ jobs, open, onOpen, onCancelJob, onReadJob, onReadPr
     );
     return () => { current = false; };
   }, [open, onReadProcesses, jobs]);
-  const liveJobs = useMemo(() => jobs.filter((j) => j.status === "running").length, [jobs]);
+  const notable = useMemo(() => notableJobs(jobs), [jobs]);
+  const liveJobs = useMemo(() => notable.filter((j) => j.status === "running").length, [notable]);
   // A failure stays loud until the list has been opened on it.
   const [seenFailed, setSeenFailed] = useState<ReadonlySet<string>>(() => new Set());
-  const failedJobs = useMemo(() => jobs.filter((j) => j.status === "failed" && !seenFailed.has(j.id)).length, [jobs, seenFailed]);
+  const failedJobs = useMemo(() => notable.filter((j) => j.status === "failed" && !seenFailed.has(j.id)).length, [notable, seenFailed]);
   useEffect(() => {
     if (open !== "jobs") return;
     const failed = jobs.filter((j) => j.status === "failed" && !seenFailed.has(j.id));
@@ -40,7 +42,7 @@ export function DeckChips({ jobs, open, onOpen, onCancelJob, onReadJob, onReadPr
   }, [open, jobs, seenFailed]);
   useDismiss(open === "jobs", jobsBox, shut);
   useDismiss(open === "processes", processBox, shut);
-  if (jobs.length === 0 && processes.length === 0) return null;
+  if (notable.length === 0 && processes.length === 0) return null;
 
   return (
     <>
@@ -65,7 +67,7 @@ export function DeckChips({ jobs, open, onOpen, onCancelJob, onReadJob, onReadPr
           </div>
         </div>
       )}
-      {jobs.length > 0 && (
+      {notable.length > 0 && (
         <div ref={jobsBox} className="studio-deck-anchor" data-open={open === "jobs" ? "" : undefined}>
           <button
             type="button"
@@ -81,7 +83,7 @@ export function DeckChips({ jobs, open, onOpen, onCancelJob, onReadJob, onReadPr
           >
             {liveJobs > 0 && <i className="agent-live" aria-hidden="true" />}
             <StudioIcon name="play" />
-            <b>{liveJobs || failedJobs || jobs.length}</b>
+            <b>{liveJobs || failedJobs || notable.length}</b>
             <span>{liveJobs ? t("subagent.background_jobs_running") : failedJobs ? t("subagent.background_jobs_failed") : t("subagent.background_jobs_done")}</span>
           </button>
           <div className="studio-deck-pop" role="dialog" aria-label={t("common.background_jobs")}>

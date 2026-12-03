@@ -66,6 +66,7 @@ import { PeerHeldBar } from "./PeerHeldBar";
 import { PostureNote, postureNote } from "./PostureNote";
 import { MemorySuggestRow } from "./MemorySuggestRow";
 import { SidePanel } from "./SidePanel";
+import { usePaneSide } from "./usePaneSide";
 import { cancelJob } from "./jobcancel";
 import { JobsLiveContext } from "./JobRunView";
 import { ThoughtFolds, useThoughtFolds } from "./thoughtfold";
@@ -81,7 +82,7 @@ import { ChangedFilesPill } from "./ChangedFilesPill";
 import { TurnDeliveries } from "./TurnDeliveries";
 import { useSubagentNotices } from "./useSubagentNotices";
 import { AgentDeckLayer } from "./AgentDeck";
-import { agentsIn } from "./panels/derive";
+import { countsOf } from "./delegation";
 import { RootMissingBanner } from "./RootMissingBanner";
 import { SessionSizeNotice } from "./SessionSizeNotice";
 import { useConversationFiles } from "./useConversationFiles";
@@ -117,7 +118,7 @@ function PaneView({ port, hub, rt, title, active, visible, sideHost, side, onFoc
   const ready = sessionRead.kind === "settled";
   const workspace = useWorkspaceInfo(port, status?.workspaceRoot || status?.cwd || rt.root, ready);
   const [tab, showView] = useShowView(rt.id, onManualBrowser);
-  const [sideAsk, setSideAsk] = useState(false);
+  const paneSide = usePaneSide(port, rt.id, rt.root, rt.sessionPath || "", status?.sessionPath, tab);
   const [worktreeTarget, setWorktreeTarget] = useState<HTMLDivElement | null>(null);
   const [worktreePhase, setWorktreePhase] = useState<string | null>(null);
   const [mcp, setMcp] = useState<McpEntry[]>([]);
@@ -154,7 +155,7 @@ function PaneView({ port, hub, rt, title, active, visible, sideHost, side, onFoc
     pushToast(shown);
   }, []);
   const statusRead = useCallback(() => dispatch({ kind: "__error_clear", from: "status" } as never), []);
-  const agentRuns = useAgentRequest(port, revealBrowser, active);
+  const agentRuns = useAgentRequest(port, revealBrowser, rt.id, active);
   const openRun = agentRuns.open;
   const openRunRef = agentRuns.openRef;
   const openJob = agentRuns.openJob;
@@ -337,11 +338,17 @@ function PaneView({ port, hub, rt, title, active, visible, sideHost, side, onFoc
   const paired = useMemo(() => pairCheckpoints(s.items, checkpoints), [s.revision, checkpoints]);
   const rail = useMemo(() => railOf(s.items, s.executions, s.subagentPhase), [s.revision, s.executions, s.subagentPhase]);
   useSubagentNotices(rail.tasks);
-  const agentDeckOpen = useAgentDeckOpen();
+  const agentDeckOpen = useAgentDeckOpen(rt.id);
+  // What this pane's rail holds, filed under this pane's own name: the
+  // chrome's badge names the session in front, and another session's count
+  // is none of its business. A pane with no delegates says so with nothing,
+  // which is what clears the badge when the reader moves on.
   useEffect(() => {
-    if (!active || rail.tasks.length === 0) return;
-    setAgentsRail({ live: rail.tasks.filter((x) => x.running).length, total: agentsIn(rail.tasks) });
-  }, [active, rail.tasks]);
+    setAgentsRail(rt.id, rail.tasks.length ? countsOf(rail.tasks) : null);
+  }, [rt.id, rail.tasks]);
+  // A pane that goes away takes its count with it: the badge must not keep
+  // naming sub-agents of a session that is no longer on screen.
+  useEffect(() => () => setAgentsRail(rt.id, null), [rt.id]);
 
   const [clearedJobs, setClearedJobs] = useState<ReadonlySet<string>>(() => new Set());
   const jobs = useMemo(() => {
@@ -474,8 +481,16 @@ function PaneView({ port, hub, rt, title, active, visible, sideHost, side, onFoc
     ...reply, files: conversationFiles.refs, activeFile,
     onAddFile: (reference: string) => setInserted((was) => ({ n: was.n + 1, text: reference })),
     openDeliveredFile: !rt.host && port.opensFiles() ? (path: string) => port.openDocument(path) : undefined,
+    // The change a delivery records is opened in the workbench, against the
+    // snapshot the conversation left behind: the worktree's state now is not
+    // what the delivery is about.
+    openDeliveredDiff: !rt.host ? (path: string, diff: string) => conversationFiles.openDiff(path, diff) : undefined,
     revealDeliveredFile: !rt.host && port.revealsFiles() ? (path: string) => port.revealInFileManager(path) : undefined,
-  }), [reply, conversationFiles.refs, rt.host, port, activeFile]);
+    // A passage picked in the conversation is asked about in the side
+    // conversation: it joins what that question carries, and the panel comes
+    // open so the question can be asked of it.
+    onQuoteToSide: paneSide.quote,
+  }), [reply, conversationFiles.refs, conversationFiles.openDiff, rt.host, port, activeFile, paneSide.quote]);
 
   // Where the bottom is moves as blocks mount under it, so this only asks the
   // transcript to follow again and lets it scroll itself into place.
@@ -549,6 +564,7 @@ function PaneView({ port, hub, rt, title, active, visible, sideHost, side, onFoc
       {agentDeckOpen && active && rail.tasks.length > 0 && createPortal(
         <AgentDeckLayer
           tasks={rail.tasks}
+          scope={rt.id}
           onOpen={(taskId) => { const call = rail.tasks.find((x) => x.id === taskId)?.tool.id; if (call) void openRun(call).catch(notify); }}
           onOpenRun={(ref) => { void openRunRef(ref).catch(notify); }}
         />,
@@ -625,6 +641,7 @@ function PaneView({ port, hub, rt, title, active, visible, sideHost, side, onFoc
           <WorkbenchPanel
             port={port}
             hub={hub}
+            agentScope={rt.id}
             fileRequest={conversationFiles.request}
             agentRequest={agentRuns.request}
             tabs={pages}
@@ -692,7 +709,7 @@ function PaneView({ port, hub, rt, title, active, visible, sideHost, side, onFoc
         <RootMissingBanner items={s.items} onPick={onOpenProject} />
         {pill && <ChangedFilesPill changes={tree?.changes ?? []} onOpen={openChanges} />}
         <TurnDeliveries items={s.items} />
-        <Composer queueStrip={<Queue queue={queue} running={running} shown={steerShown} onSendNow={onQueueSendNow} onToSteer={onQueueToSteer} onCancel={onQueueCancel} onRetry={onQueueRetry} onPause={onQueuePause} />} queued={waiting(queue).length > 0} worktreeTarget={worktreeTarget} onWorktreePhase={setWorktreePhase} port={port} workspace={workspace} fresh={ready && !historyPaging.hasMore && !historyPaging.busy && !historyPaging.failed && !rt.host && s.items.length === 0} status={status} running={running} quote={quote} restore={restored} inject={inserted} focus={askFocus} onSubmit={submit} onChanged={refreshStatus} onError={notify} onSettings={onSettings} side={sideAsk} onSide={() => setSideAsk((on) => !on)} sidePanel={sideAsk ? <SidePanel port={port} onClose={() => setSideAsk(false)} onQuote={(text) => setInserted((was) => ({ n: was.n + 1, text }))} /> : null} changeCount={changeCount} countElsewhere={pill} git={git} onTreeChanged={refreshTree} pulse={pulse} draftKey={draftKey(rt.host ?? "", rt.root, rt.sessionPath || status?.sessionPath || "")} />
+        <Composer queueStrip={<Queue queue={queue} running={running} shown={steerShown} onSendNow={onQueueSendNow} onToSteer={onQueueToSteer} onCancel={onQueueCancel} onRetry={onQueueRetry} onPause={onQueuePause} />} queued={waiting(queue).length > 0} worktreeTarget={worktreeTarget} onWorktreePhase={setWorktreePhase} port={port} workspace={workspace} fresh={ready && !historyPaging.hasMore && !historyPaging.busy && !historyPaging.failed && !rt.host && s.items.length === 0} status={status} running={running} quote={quote} restore={restored} inject={inserted} focus={askFocus} onSubmit={submit} onChanged={refreshStatus} onError={notify} onSettings={onSettings} changeCount={changeCount} countElsewhere={pill} git={git} onTreeChanged={refreshTree} pulse={pulse} draftKey={draftKey(rt.host ?? "", rt.root, rt.sessionPath || status?.sessionPath || "")} />
         <MeterRail
           tps={tps} trail={trail} running={running} speed={speed} metrics={s.metrics} ctx={ctx} mcp={mcp} compact={compact} cost={cost} turnCost={s.metrics.coverage === "none" ? NO_COST : s.metrics.turn}
           wallet={wallet} hideAmounts={hideAmounts} jobs={jobs} onSettings={onSettings}
@@ -750,6 +767,19 @@ function PaneView({ port, hub, rt, title, active, visible, sideHost, side, onFoc
           />,
           sideHost,
         )}
+      {/* The side conversation's panel floats over this pane's own top-right
+          corner. The switch that opens it is in the window's title bar, so the
+          pane reads the window's answer rather than keeping one of its own.
+          It belongs to the conversation, so it waits with the conversation:
+          over the workbench it would cover the files. */}
+      {paneSide.open && tab === "flow" && (
+        <SidePanel
+          session={paneSide.session}
+          scope={paneSide.scope}
+          onClose={paneSide.close}
+          onQuote={(text) => setInserted((was) => ({ n: was.n + 1, text }))}
+        />
+      )}
     </section>
   );
 }

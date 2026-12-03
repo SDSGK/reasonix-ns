@@ -7,6 +7,7 @@ import { SUBAGENT_WAITING, subagentWaitingVars } from "./subagent_waiting";
 import { EXTENSION_SKIPPED, extensionSkippedVars } from "./extension_skipped";
 import { INBOX_RECOVERED, inboxRecoveredVars } from "./inbox_recovered";
 import { JOB_FAILED, JOB_FINISHED, JOB_STARTED, JOB_KILLED, JOB_STALLED, jobErrorText, jobNoticeVars, jobStalledVars } from "./job_notice";
+import { PROJECT_WIKI_INJECTED, projectWikiInjectionVars } from "./project_wiki_injection";
 import { NOTICE_TEXT } from "./notices";
 import { KEPT_TURNS_FOLDED, USER_TURNS_DROPPED, turnsDroppedVars } from "./turns_dropped";
 import { PERMISSION_RULES_DORMANT, permissionRulesDormantVars } from "./permission_rules_dormant";
@@ -24,6 +25,7 @@ const VARS: Record<string, (detail: string | undefined) => NoticeVars | undefine
   [EXTENSION_SKIPPED]: extensionSkippedVars,
   [INBOX_RECOVERED]: inboxRecoveredVars,
   [PERMISSION_RULES_DORMANT]: permissionRulesDormantVars,
+  [PROJECT_WIKI_INJECTED]: projectWikiInjectionVars,
   [JOB_STARTED]: jobNoticeVars,
   [JOB_FINISHED]: jobNoticeVars,
   [JOB_KILLED]: jobNoticeVars,

@@ -2,15 +2,19 @@ import type { Item } from "../../state/session";
 import { seconds } from "../../i18n/format";
 import { shortArgs } from "../args";
 import { t } from "../../i18n";
-import { delegateStatus, delegateStatusLabel, ranLabel, ranShort } from "../delegation";
+import { byStateFirst, delegateNames, delegateStatus, delegateStatusLabel, ranLabel, ranShort } from "../delegation";
 
 import { agentsIn } from "./derive";
 import { Grp, Row } from "./kit";
 import { StudioIcon } from "../StudioIcon";
 
-export const agentName = (x: Task) => x.tool.profile?.name || shortArgs(x.tool.args ?? "") || "task";
-
 export type Task = Extract<Item, { t: "tool" }>;
+
+// What a delegate is called: the brief the model wrote when the kernel said
+// so, and the skill or tool that ran it otherwise. Two delegates of the same
+// skill are told apart by the first, where the name says the same about both.
+export const agentNames = (x: Task) =>
+  delegateNames(x.tool.profile?.label, x.tool.profile?.name || shortArgs(x.tool.args ?? "") || "task");
 
 // Same reason the file panel caps its rows: the rail reports, it does not
 // enumerate. Running delegates come first — a finished one is history.
@@ -18,7 +22,19 @@ const SHOWN = 40;
 
 export function Agents({ tasks, onOpen }: { tasks: Task[]; onOpen?: (taskId: string) => void }) {
   const live = agentsIn(tasks.filter((x) => x.running));
-  const shown = tasks.length > SHOWN ? tasks.slice(-SHOWN) : tasks;
+  // Which rows the panel shows: every delegate that is still working, and the
+  // most recent of the ones that are done — a long session keeps its newest
+  // rows. A delegate that has not started or has broken is the one the reader
+  // comes back to on purpose, so it is kept only if there is room.
+  const working = tasks.filter((x) => x.running);
+  const settled = tasks.filter((x) => !x.running);
+  const kept = new Set(working);
+  for (const x of [...settled].reverse()) {
+    if (kept.size >= SHOWN) break;
+    kept.add(x);
+  }
+  // What is running comes first, then what landed, then what broke.
+  const shown = byStateFirst(tasks.filter((x) => kept.has(x)), (x) => delegateStatus(x.running, x.tool));
   // A session that has delegated nothing has nothing to say about delegates.
   if (tasks.length === 0) return null;
 
@@ -31,6 +47,7 @@ export function Agents({ tasks, onOpen }: { tasks: Task[]; onOpen?: (taskId: str
       <div className="agents">
         {shown.map((x) => {
           const status = delegateStatus(x.running, x.tool);
+          const names = agentNames(x);
           return (
           <div className="ag" key={x.id} data-status={status}>
             <i
@@ -39,11 +56,11 @@ export function Agents({ tasks, onOpen }: { tasks: Task[]; onOpen?: (taskId: str
               data-failed={status === "failed" || status === "refused" ? "" : undefined}
               style={x.running ? { background: "var(--net)", animation: "tick 1.6s ease-in-out infinite" } : undefined}
             />
-            <span className="nm">
-              {agentName(x)}
+            <span className="nm" title={names.full}>
+              {names.title}
               {(x.tool.profile?.count ?? 1) > 1 && <b className="mult">×{x.tool.profile?.count}</b>}
             </span>
-            {x.tool.profile?.label && <span className="lbl" title={x.tool.profile.label}>{x.tool.profile.label}</span>}
+            {names.origin && <span className="lbl" title={names.origin}>{names.origin}</span>}
             {ranLabel(x.tool.profile) && <span className="ran" title={ranLabel(x.tool.profile)}>{ranShort(x.tool.profile)}</span>}
             <span className="rt" title={status === "failed" ? x.tool.err : undefined}>
               {status === "done" && x.tool.durationMs ? `${delegateStatusLabel(status)} · ${seconds(x.tool.durationMs, 0)}` : delegateStatusLabel(status)}
@@ -55,7 +72,7 @@ export function Agents({ tasks, onOpen }: { tasks: Task[]; onOpen?: (taskId: str
                 data-action="agent.open"
                 data-target={x.id}
                 title={t("subagent.open_full_transcript")}
-                aria-label={t("subagent.deck.open_full", { name: agentName(x) })}
+                aria-label={t("subagent.deck.open_full", { name: names.full })}
                 onClick={() => onOpen(x.id)}
               >
                 <StudioIcon name="chevron" />

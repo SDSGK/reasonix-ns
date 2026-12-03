@@ -74,9 +74,17 @@ export interface ReplyActions {
   activeFile?: string;
   onAddFile?: (reference: string) => void;
   openDeliveredFile?: (path: string) => Promise<void>;
+  // openDeliveredDiff opens a delivered file in the diff view, against the
+  // snapshot the conversation left behind rather than what the file holds
+  // now: the record of the change is what the delivery is about.
+  openDeliveredDiff?: (path: string, diff: string) => Promise<void> | void;
   revealDeliveredFile?: (path: string) => Promise<void>;
   onQuote: (text: string, id: string) => void;
   onQuoteFile?: (text: string, source: string) => void;
+  // onQuoteToSide hands a selection to the side conversation: the passage joins
+  // what that question will carry, and the panel comes open so the question can
+  // be asked of it.
+  onQuoteToSide?: (text: string) => void;
   canRegenerate: (id: string) => boolean;
   hasLaterTurns: (id: string) => boolean;
   onRegenerate: (id: string) => void;
@@ -293,6 +301,12 @@ export function SayCard({ item, afterAnswer, settled = true, reply, quiet }: { i
             onMouseDown={(e) => e.preventDefault()} onClick={() => { reply.onQuote(bar.at!.text, item.id); bar.clear(); }}>
             <StudioIcon name="quote" /><span>{t("common.quote_selected_text")}</span>
           </button>
+          {reply.onQuoteToSide && (
+            <button type="button" data-action-click="reply.selection.side" data-action-mousedown="reply.selection.side" data-target={item.id}
+              onMouseDown={(e) => e.preventDefault()} onClick={() => { reply.onQuoteToSide!(bar.at!.text); bar.clear(); }}>
+              <StudioIcon name="chat" /><span>{t("chat.quote_to_side_question")}</span>
+            </button>
+          )}
           <button type="button" data-action-click="reply.selection.copy" data-action-mousedown="reply.selection.copy" data-target={item.id}
             onMouseDown={(e) => e.preventDefault()} onClick={() => { copySelection(bar.at!.text); bar.clear(); }}>
             <StudioIcon name="copy" /><span>{t("chat.copy_selected_text")}</span>

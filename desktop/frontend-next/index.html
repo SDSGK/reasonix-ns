@@ -104,10 +104,10 @@
         background: var(--boot-bg);
         background-image: radial-gradient(120% 90% at 50% 46%, #12141d 0%, var(--boot-bg) 64%);
       }
-      /* Leaving settles in two steps: the app's page floods the sky while the
-         wordmark takes the app's ink, then the wordmark and the page lift off
-         together onto an app of the same colour. */
-      .boot[data-leave] { pointer-events: none; opacity: 0; transition: opacity .5s ease 1.05s }
+      /* Leaving settles in three steps: the app's page floods the sky while
+         the wordmark takes the app's ink, then the app itself rises from
+         below over the wordmark and takes the window. */
+      .boot[data-leave] { pointer-events: none; opacity: 0; transition: opacity .5s ease 1.2s }
       .bstage::before {
         content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
         background: var(--land); opacity: 0;
@@ -122,21 +122,30 @@
       .bfx { position: absolute; inset: 0; width: 100%; height: 100% }
       .boot[data-skipped] .bfx { opacity: 0; transition: opacity .3s }
       .bmid { position: relative; display: grid; justify-items: center; gap: 22px; margin-top: -4vh; z-index: 2 }
+      /* The wordmark holds where the animation left it: it neither fades nor
+         dips, so what the last frame showed is what stays on screen while
+         the app rises from below. */
       .boot[data-leave] .bmid {
-        opacity: 0; transform: scale(1.03);
-        transition: opacity .5s ease .9s, transform 1.4s cubic-bezier(.4, 0, .2, 1);
+        transform: scale(1.03);
+        transition: transform 1.4s cubic-bezier(.4, 0, .2, 1);
       }
-      /* The R is legible on both grounds and holds still; the other letters dip
-         while the ground passes through grey and come back in the app's ink. */
-      .boot[data-leave] .bmark .bl:not(.br) { animation: bootink .9s linear both }
-      @keyframes bootink {
-        0% { opacity: 1; fill: var(--boot-ink) }
-        40%, 55% { opacity: .15; fill: var(--boot-ink) }
-        56% { opacity: .15; fill: var(--land-ink) }
-        100% { opacity: 1; fill: var(--land-ink) }
-      }
+      /* The letters take the app's ink without dipping: the ground floods
+         under them, so they stay legible through the whole crossing. */
+      .boot[data-leave] .bmark .bl:not(.br) { fill: var(--land-ink); transition: fill .9s cubic-bezier(.45, 0, .55, 1) }
       .boot[data-leave] .bmark .br { fill: var(--land-gilt); transition: fill .9s cubic-bezier(.45, 0, .55, 1) }
-      .boot[data-leave] .bshine, .boot[data-leave] .bline, .boot[data-leave] .bsteps { opacity: 0; transition: opacity .3s ease }
+      .boot[data-leave] .bshine { opacity: 1 }
+      .boot[data-leave] .bline, .boot[data-leave] .bsteps { opacity: 0; transition: opacity .3s ease }
+      /* The app rises from below once the wordmark has settled: it comes up
+         over the boot screen, so what the last frame showed stays on screen
+         until the app itself covers it. */
+      :root[data-boot] .boot[data-leave] ~ #root .app {
+        position: relative; z-index: 95;
+        animation: bootrise 1.15s cubic-bezier(.16, 1, .3, 1) .4s both;
+      }
+      @keyframes bootrise {
+        from { transform: translateY(100%) }
+        to { transform: none }
+      }
       .bmark { width: min(480px, 64vw); height: auto; color: var(--boot-ink); overflow: visible }
       /* Hidden until the intro script takes them. The late fallback is for a
          bundle that never runs: the window still says what it is. */
@@ -176,11 +185,12 @@
       :root:lang(en) .bline [data-en] { display: inline }
       :root:lang(en) .bline [data-zh] { display: none }
       @media (prefers-reduced-motion: reduce) {
-        .boot[data-leave] { transition: opacity .3s }
+        .boot[data-leave] { transition: opacity .3s; opacity: 0 }
         .boot[data-leave] .bstage::before { opacity: 0; transition: none }
         .boot[data-leave] .bmark .bl:not(.br) { animation: none }
         .bsteps i[data-now] { animation: none }
         .boot[data-leave] .bmid { transform: none; filter: none }
+        :root[data-boot] .boot[data-leave] ~ #root .app { animation: none }
       }
     </style>
   </head>

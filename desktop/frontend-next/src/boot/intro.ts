@@ -9,7 +9,7 @@ const LETTER_MS = 480;
 const LETTER_GAP = 45;
 const WAIT_MS = 400;
 const SLOW_MS = 2500;
-const LEAVE_MS = 1600;
+const LEAVE_MS = 2100;
 const CALM_MS = 300;
 
 export interface Intro {

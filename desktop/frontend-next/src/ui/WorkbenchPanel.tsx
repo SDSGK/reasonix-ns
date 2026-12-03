@@ -31,6 +31,8 @@ import { LazyMarkdown } from "./LazyMarkdown";
 import type { LocalRefs } from "./Markdown";
 import { useGlance } from "./glance";
 import { useWorkbenchFiles } from "./useWorkbenchFiles";
+import { useDeliveredDiff, useOpenDeliveredFile } from "./useDeliveredDiff";
+import { useWorkbenchPreview } from "./useWorkbenchPreview";
 import { documentRefs, parseGrantedFile } from "./grantedfiles";
 import { keyOf, labelOf, shortTitle, type Surface } from "./workbench_tabs";
 import { useTabNames } from "./useTabNames";
@@ -89,6 +91,7 @@ export function WorkbenchPanel({
   fullMode,
   fileRequest,
   agentRequest,
+  agentScope,
   onShowCall,
   terminalRequest = 0,
 }: {
@@ -130,8 +133,11 @@ export function WorkbenchPanel({
   onQuoteSelection?: (text: string, path: string) => void;
   onSettings?: (at?: string) => void;
   fullMode?: { full: boolean; onToggle: () => void };
-  fileRequest?: { path: string; consumed?: () => void };
+  fileRequest?: { path: string; diff?: string; consumed?: () => void };
   agentRequest?: AgentRequest;
+  // The pane this workbench belongs to: the sub-agent runs its tabs name are
+  // that session's, not the ones a session the reader has left behind.
+  agentScope?: string;
 }) {
   const preview = useHtmlPreview(port, allTabs, remote);
   const tabs = preview.tabs;
@@ -170,7 +176,7 @@ export function WorkbenchPanel({
   const { pick, follow, supersede, current } = useBrowserSelection(port, select, allTabs);
   const [dismissed, setDismissed] = useState<Set<string>>(() => new Set()),
     [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
-  const { agents, setAgents } = useAgentTabs(agentRequest, pick, setDismissed);
+  const { agents, setAgents } = useAgentTabs(agentRequest, pick, setDismissed, agentScope);
   // The explorer's own failure, drawn in the explorer: the file view's error
   // sits in a canvas the docked file list hides.
   const [listFailed, setListFailed] = useState("");
@@ -344,11 +350,9 @@ export function WorkbenchPanel({
   const hasDocument = documentView(grantedFile?.rel ?? filePath);
   const source = sourceView(grantedFile?.rel ?? filePath);
   const previewable = !!filePath && !grantedFile && preview.can(filePath);
-  useEffect(() => {
-    setMode((m) => {
-      return m === "diff" && source ? m : hasDocument ? "document" : readable ? "read" : "file";
-    });
-  }, [filePath, readable, hasDocument, source]);
+  // A change the conversation recorded, opened against the record itself.
+  const delivered = useDeliveredDiff({ path: filePath, readable, hasDocument, source, setMode });
+  const shownSnapshot = delivered.shown(filePath);
   const previewTab = previewable ? preview.tabFor(filePath) : undefined;
   const { open: openPreview, sync: syncPreview } = preview;
   const { file, draft, diff, busy, error: fileFailed, errorCode, missing, setDraft, save, saveAt, dropAt, unsaved } = useWorkbenchFiles({
@@ -357,20 +361,10 @@ export function WorkbenchPanel({
   });
   const unpreviewableText = !hasDocument && errorCode === "workspace.file_unreadable";
   const revision = file?.revision;
-  useEffect(() => {
-    if (mode !== "preview" || !previewable || !shown || launcher || previewTab || (!revision && !fileFailed && !failed)) return;
-    if (missing) {
-      setMode("file");
-      return;
-    }
-    openPreview(filePath, revision).catch((e) => {
-      setFailed(reason(e));
-      setMode("file");
-    });
-  }, [mode, previewable, shown, launcher, previewTab, revision, fileFailed, missing, failed, filePath, openPreview, tabs]);
-  useEffect(() => {
-    if (mode === "preview" && revision) syncPreview(filePath, revision);
-  }, [mode, filePath, revision, syncPreview]);
+  useWorkbenchPreview({
+    mode, setMode, previewable, shown, launcher, previewTab, revision, fileFailed, missing, failed, filePath,
+    openPreview, syncPreview, setFailed, tabs,
+  });
   const rows = useMemo(
     () => treeRows(files, directories, query, collapsed),
     [files, directories, query, collapsed],
@@ -402,7 +396,11 @@ export function WorkbenchPanel({
     });
     pick(`file:${path}`);
   }, [pick, workspaceRoot]);
-  useEffect(() => { if (fileRequest) { openFile(fileRequest.path); fileRequest.consumed?.(); } }, [fileRequest, openFile]);
+  // A view the reader picks is about the file as it is now, so the record a
+  // delivery left behind stops being what is shown.
+  const chooseMode = delivered.choose;
+  useOpenDeliveredFile(fileRequest, openFile, delivered.take, setMode);
+
   // A rendered document's own links open beside it and its images load from the
   // tree. Held stable per document, so typing re-renders the text alone.
   const openRef = useRef(openFile);
@@ -641,7 +639,7 @@ export function WorkbenchPanel({
           )}
           {active?.kind === "changes" && (
             <WorkbenchChangesPage port={port} changes={changes} branch={gitRepos.repos.find((r) => r.dir === "")?.branch} shown={shown && !launcher}
-              remote={remote} onOpen={(path) => { openFile(path); setMode("diff"); }} onChanged={onTreeChanged} />
+              remote={remote} onOpen={(path) => { openFile(path); chooseMode("diff"); }} onChanged={onTreeChanged} />
           )}
           {active?.kind === "job" && <JobRunView key={active.id} port={port} id={active.id} name={active.name} shown={shown && !launcher} />}
           {active?.kind === "agent" && <AgentRunView key={active.ref} port={port} run={active} shown={shown && !launcher} onShowCall={onShowCall} />}
@@ -650,7 +648,7 @@ export function WorkbenchPanel({
               <WorkbenchFileBar
                 path={grantedFile ? `${grantedFile.root.replace(/[\\/]+$/, "")}/${grantedFile.rel}` : active.path}
                 mode={mode}
-                onMode={setMode}
+                onMode={chooseMode}
                 readable={readable}
                 previewable={previewable}
                 document={hasDocument}
@@ -664,12 +662,12 @@ export function WorkbenchPanel({
                   setMenu({ path: active.path, folder: false, scope, id: ++menuId.current, anchor, x: r.right - 220, y: r.bottom + 4, fromBar: true });
                 }}
               />
-              {missing && mode !== "document" ? (
+              {missing && mode !== "document" && !shownSnapshot ? (
                 <WorkbenchState icon="file" title={t("workbench.file_is_gone")} detail={t("workbench.it_may_have_been_moved")} alert>
                   <button type="button" data-action="workbench.reread" onClick={() => setReread((n) => n + 1)}>{t("workbench.read_again")}</button>
                   <button type="button" data-weak="" data-action="workbench.close" data-target={keyOf(active)} onClick={() => void close([active])}>{t("workbench.close_tab")}</button>
                 </WorkbenchState>
-              ) : (fileFailed || failed) && mode !== "document" && !unpreviewableText && !(mode === "preview" && previewTab) && (
+              ) : (fileFailed || failed) && mode !== "document" && !unpreviewableText && !(mode === "preview" && previewTab) && !shownSnapshot && (
                 <div className="workbench-error" role="alert">{fileFailed || failed}</div>
               )}
               {mode === "document" || unpreviewableText ? (
@@ -689,11 +687,11 @@ export function WorkbenchPanel({
                 ) : (
                   <div className="workbench-empty">{t("common.loading")}</div>
                 )
-              ) : busy && !file ? (
+              ) : busy && !file && !shownSnapshot ? (
                 <div className="workbench-empty">{t("common.loading")}</div>
               ) : mode === "diff" ? (
                 <div className="workbench-diff" tabIndex={0}>
-                  <UnifiedDiff diff={diff} label={active.path} target={active.path} onLine={() => setMode("file")} />
+                  <UnifiedDiff diff={shownSnapshot || diff} label={active.path} target={active.path} onLine={() => chooseMode("file")} />
                 </div>
               ) : mode === "read" && file && file.path === (grantedFile?.rel ?? active.path) ? (
                 <div className="workbench-read" tabIndex={0}>
@@ -768,7 +766,7 @@ export function WorkbenchPanel({
             current={active?.kind === "file" && mode === "diff" ? active.path : ""}
             onOpen={(path) => {
               openFile(path);
-              setMode("diff");
+              chooseMode("diff");
             }}
             onChanged={onTreeChanged}
             remote={remote}

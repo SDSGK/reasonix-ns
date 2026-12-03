@@ -17,6 +17,7 @@ export const NOTICE_TEXT: Record<string, string> = {
   project_program_changed: "kernel.a_program_in_this_project",
   project_mcp_awaiting_approval: "kernel.this_project_declares_an_mcp",
   project_mcp_changed: "kernel.what_an_enabled_project_mcp",
+  project_wiki_injected: "kernel.the_project_wiki_was_handed",
   mcp_tools_held: "kernel.an_mcp_server_has_tools",
   mcp_tools_followed: "kernel.an_mcp_server_you_follow",
   hook_unevaluable: "kernel.a_hook_could_not_be",
@@ -60,5 +61,6 @@ export const NOTICE_TEXT: Record<string, string> = {
   ask_timeout_invalid: "kernel.the_question_wait_time_in",
   fold_not_reused_history: "kernel.this_conversations_saved_compaction_was_2",
   fold_not_reused_lineage: "kernel.this_conversations_saved_compaction_was",
+  fold_degraded_history: "kernel.this_conversations_saved_compaction_was_3",
   perseveration_loop: "kernel.the_model_is_stuck_repeating",
 };

@@ -1340,7 +1340,7 @@ export const EN_SETTINGS: Record<string, string> = {
   "长时间无进展时暂停任务": "Pause a task that stops making progress",
   "默认关闭：只在输入框上方提示，由你决定是否停止。开启后达到下面的条件会暂停任务，已完成的工作都会保留，发一条消息即可继续。": "Off by default: a notice appears above the composer and stopping is your call. When on, a task that meets the conditions below is paused; the work so far is kept and one message continues it.",
   "连续无进展轮数": "Rounds without progress",
-  "没有改动文件、没有检查或任务步骤变化、没有读到新内容、也没有子代理返回的工具轮次。默认 {n}。": "Tool rounds in a row that changed no file, moved no check or task step, read nothing new and brought back no sub-agent result. Default {n}.",
+  "没有改动文件、没有检查或任务步骤变化、也没有子代理返回的工具轮次。默认 {n}。": "Tool rounds in a row that changed no file, moved no check or task step and brought back no sub-agent result. Default {n}.",
   "轮": "rounds",
   "输入 token 上限": "Input token backstop",
   "与模型无关的后备：自上次有进展以来的累计输入达到上下文窗口的这个倍数时同样提示。默认 {n} 倍。": "A model-independent backstop: the same notice once the input spent since the last progress reaches this many context windows. Default {n}×.",

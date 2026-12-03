@@ -61,6 +61,17 @@ export interface TreeSession {
   // Unix ms of the last time the person looked, sent only while the row is
   // unread; absent from a kernel that predates it.
   viewedAt?: number;
+  // How the conversation's last turn ended: completed, failed, stopped, or
+  // awaiting — the run is blocked on the person. Absent when the kernel does
+  // not know.
+  outcome?: "completed" | "failed" | "stopped" | "awaiting";
+  // Unix ms of when that turn ended, so a frontend can tell an outcome the
+  // person has already looked at from one that arrived afterwards.
+  outcomeAt?: number;
+  // True while that outcome is one the person has not looked at yet: the
+  // sidebar paints a coloured dot for it, and looking at the conversation
+  // clears it.
+  outcomeUnread?: boolean;
   // Conflict-recovery copies of this same conversation. A save that keeps
   // conflicting writes one per turn, all under one title.
   copies?: TreeSession[];
@@ -134,6 +145,22 @@ export interface TreeWorkspace {
 
 export function workspaceContains(workspace: TreeWorkspace, root: string | undefined): boolean {
   return root !== undefined && (workspace.root === root || !!workspace.workspaceRoots?.includes(root));
+}
+
+// What the kernel knows about a project's generated wiki: whether there is
+// one, when it was written, and what it says about the project.
+export interface WorkspaceWiki {
+  root: string;
+  exists: boolean;
+  // Where the wiki lives, relative to the project root.
+  path: string;
+  generatedAt?: string;
+  generator?: string;
+  summary?: string;
+  languages?: string[];
+  topDirs?: string[];
+  dependencies?: number;
+  doc?: string;
 }
 
 // The sessions a tree request counts, independently of its ordering.
@@ -220,6 +247,10 @@ export interface HubPort extends SharePort {
   moveSession(path: string, direction: -1 | 1): Promise<void>;
   /** Drop a project before another remembered one, or at the end when `before` is empty. */
   placeWorkspace(path: string, before: string): Promise<void>;
+  /** The project's generated wiki, or an empty one when it has none yet. */
+  workspaceWiki(path: string): Promise<WorkspaceWiki>;
+  /** Writes the project's wiki: what it is made of, so a new session need not scan it again. */
+  generateWorkspaceWiki(path: string): Promise<WorkspaceWiki>;
   removeSession(path: string): Promise<void>;
   /** The conversation moves into the named project; originalRemoved is false when the copy arrived but the original could not be taken away. */
   moveSessionTo(path: string, target: string): Promise<{ path: string; originalRemoved: boolean }>;
@@ -425,6 +456,14 @@ export class SseHub implements HubPort {
 
   async placeWorkspace(path: string, before: string) {
     await this.post<void>("/tree/workspaces/move", { path, before });
+  }
+
+  workspaceWiki(path: string) {
+    return this.get<WorkspaceWiki>("/tree/workspaces/wiki?root=" + encodeURIComponent(path));
+  }
+
+  generateWorkspaceWiki(path: string) {
+    return this.post<WorkspaceWiki>("/tree/workspaces/wiki", { root: path });
   }
 
   async moveSessionTo(path: string, target: string) {

@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { pushToast } from "../state/toasts";
 import { t } from "../i18n";
 import { delegateStatus, type DelegateStatus } from "./delegation";
-import { nameOf } from "./cards/SubagentGroup";
+import { namesOf } from "./cards/SubagentGroup";
 import type { Task } from "./panels/Agents";
 
 // Five minutes without a new step reads as stuck; one nudge, then silence
@@ -31,7 +31,7 @@ export function useSubagentNotices(tasks: readonly Task[]): void {
       const status = delegateStatus(task.running, task.tool);
       const steps = task.children.length;
       const prev = seen.get(task.id);
-      const name = nameOf(task);
+      const name = namesOf(task).title;
       if (!prev) {
         next.set(task.id, { status, steps, movedAt: now, nudged: false });
         continue;

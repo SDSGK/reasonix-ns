@@ -9,6 +9,10 @@ import { useAgentTabs, type AgentRequest } from "./useAgentTabs";
 import type { Task } from "./panels/Agents";
 import type { SubagentRun } from "../port/subagent";
 
+// The pane the deck belongs to: the panel and the runs it names are
+// filed under it, so one session's delegates never greet another's.
+const SCOPE = "p1";
+
 // A dispatch and the runs it opened: the deck's rows are the dispatch and, under
 // it, the sub-agents themselves.
 const task = (id: string, name: string, call: string): Task => ({
@@ -33,41 +37,41 @@ const run = (over: Partial<SubagentRun> = {}): SubagentRun => ({
 });
 
 function Watch() {
-  const open = useAgentDeckOpen();
+  const open = useAgentDeckOpen(SCOPE);
   return <span data-testid="state">{open ? "open" : "closed"}</span>;
 }
 
 /** The window as it is on screen: the chrome's badge, and the deck the badge
  *  opens. */
 function openDeck(onOpen = vi.fn(), onOpenRun = vi.fn()) {
-  setAgentDeckOpen(true);
+  setAgentDeckOpen(SCOPE, true);
   render(
     <>
       <button type="button" className="agentrail-badge" data-action="agentrail.badge">⏱ 2 个子智能体</button>
       <Watch />
     </>,
   );
-  render(<AgentDeckLayer tasks={[task("t1", "研究组", "call_a")]} onOpen={onOpen} onOpenRun={onOpenRun} />);
+  render(<AgentDeckLayer scope={SCOPE} tasks={[task("t1", "研究组", "call_a")]} onOpen={onOpen} onOpenRun={onOpenRun} />);
   return { onOpen, onOpenRun };
 }
 
 const row = (name: string) => screen.getByRole("button", { name: new RegExp(name) });
 
 beforeEach(() => {
-  setAgentDeckOpen(false);
-  setSubagentRuns([]);
+  setAgentDeckOpen(SCOPE, false);
+  setSubagentRuns(SCOPE, []);
 });
 
 afterEach(() => {
   cleanup();
-  setAgentDeckOpen(false);
-  setSubagentRuns([]);
+  setAgentDeckOpen(SCOPE, false);
+  setSubagentRuns(SCOPE, []);
   vi.useRealTimers();
 });
 
 describe("the deck's own detail: which sub-agent is which", () => {
   it("names every sub-agent of a dispatch, with where it stands and what it weighed", () => {
-    setSubagentRuns([
+    setSubagentRuns(SCOPE, [
       run({ ref: "sa_1", name: "研究助手", state: "completed" }),
       run({ ref: "sa_2", name: "审查助手", state: "failed", updatedAt: 3_000, tokens: 900 }),
     ]);
@@ -85,7 +89,7 @@ describe("the deck's own detail: which sub-agent is which", () => {
   });
 
   it("tells a finished run from a running one at a glance", () => {
-    setSubagentRuns([
+    setSubagentRuns(SCOPE, [
       run({ ref: "sa_1", name: "研究助手", state: "completed" }),
       run({ ref: "sa_2", name: "审查助手", state: "running", startedAt: Date.now() - 4_000, updatedAt: Date.now() }),
     ]);
@@ -99,7 +103,7 @@ describe("the deck's own detail: which sub-agent is which", () => {
   it("counts the seconds of a running sub-agent as they pass", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const started = Date.now() - 3_000;
-    setSubagentRuns([run({ ref: "sa_2", name: "审查助手", state: "running", startedAt: started, updatedAt: started })]);
+    setSubagentRuns(SCOPE, [run({ ref: "sa_2", name: "审查助手", state: "running", startedAt: started, updatedAt: started })]);
     openDeck();
 
     expect(row("审查助手").textContent).toContain("3s");
@@ -108,7 +112,7 @@ describe("the deck's own detail: which sub-agent is which", () => {
   });
 
   it("counts the sub-agents the kernel named, not the ones a dispatch declared", () => {
-    setSubagentRuns([
+    setSubagentRuns(SCOPE, [
       run({ ref: "sa_1", name: "研究助手" }),
       run({ ref: "sa_2", name: "审查助手" }),
       run({ ref: "sa_3", name: "记录助手" }),
@@ -121,7 +125,7 @@ describe("the deck's own detail: which sub-agent is which", () => {
 
 describe("the deck closing when a run is opened", () => {
   it("closes when a sub-agent is picked, and asks for that run", () => {
-    setSubagentRuns([run({ ref: "sa_1", name: "研究助手" })]);
+    setSubagentRuns(SCOPE, [run({ ref: "sa_1", name: "研究助手" })]);
     const { onOpenRun } = openDeck();
 
     fireEvent.click(row("研究助手"));
@@ -131,7 +135,7 @@ describe("the deck closing when a run is opened", () => {
   });
 
   it("closes when the dispatch itself is picked", () => {
-    setSubagentRuns([run({ ref: "sa_1", name: "研究助手" })]);
+    setSubagentRuns(SCOPE, [run({ ref: "sa_1", name: "研究助手" })]);
     const { onOpen } = openDeck();
 
     fireEvent.click(row("研究组"));
@@ -141,7 +145,7 @@ describe("the deck closing when a run is opened", () => {
   });
 
   it("closes even when the kernel cannot list the run", () => {
-    setSubagentRuns([run({ ref: "sa_1", name: "研究助手" })]);
+    setSubagentRuns(SCOPE, [run({ ref: "sa_1", name: "研究助手" })]);
     const { onOpenRun } = openDeck();
 
     fireEvent.click(row("研究助手"));
@@ -162,13 +166,13 @@ describe("the workbench's tab of a sub-agent", () => {
   it("follows the kernel's record while the tab is open", () => {
     const request: AgentRequest = { runs: [{ ref: "sa_1", name: "audit", state: "running" }] };
     function Tabs() {
-      const { agents } = useAgentTabs(request, () => {}, () => {});
+      const { agents } = useAgentTabs(request, () => {}, () => {}, SCOPE);
       return <span data-testid="tabs">{agents.map((a) => (a.kind === "agent" ? a.state : "")).join(",")}</span>;
     }
     render(<Tabs />);
     expect(screen.getByTestId("tabs").textContent).toBe("running");
 
-    act(() => { setSubagentRuns([run({ ref: "sa_1", name: "audit", state: "completed" })]); });
+    act(() => { setSubagentRuns(SCOPE, [run({ ref: "sa_1", name: "audit", state: "completed" })]); });
 
     expect(screen.getByTestId("tabs").textContent).toBe("completed");
   });

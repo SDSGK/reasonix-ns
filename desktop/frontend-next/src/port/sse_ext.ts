@@ -133,7 +133,8 @@ export class SseExtensions extends SseLook {
     return null;
   }
   async openSide() {
-    return (await this.post0<{ id: string }>("/side", {})).id;
+    const held = await this.post0<{ id: string; idle_seconds?: number }>("/side", {});
+    return { id: held.id, idleSeconds: held.idle_seconds ?? 0 };
   }
   async askSide(id: string, question: string, quotes: string[], onProgress?: (progress: SideProgress) => void) {
     const path = "/side/" + encodeURIComponent(id) + "/ask";

@@ -129,6 +129,11 @@ describe("the refine button's tooltip", () => {
 
   it("is reachable by keyboard with an empty draft without starting a request", async () => {
     const { refine, port } = draw(async () => "x");
+    // It stands beside the model picker, so the tab reaches it after the
+    // controls that sit between it and the box: the add button, the work
+    // mode and the permissions.
+    await userEvent.tab();
+    await userEvent.tab();
     await userEvent.tab();
     await userEvent.tab();
     await userEvent.tab();

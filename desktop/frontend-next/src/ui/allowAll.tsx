@@ -1,8 +1,9 @@
 import { t } from "../i18n";
 import type { AgentPort, ApprovalMode } from "../port/port";
+import type { PermissionRow } from "./approvals";
 
-// 「全部放行」是两件事合起来：不再逐次询问，并且命令不再关在沙箱里。审批那半
-// 由内核的 yolo 模式负责，沙箱那半是配置里的 bash 档位。少任何一半，它承诺的
+// 「全部放行（打破沙箱）」是两件事合起来：不再逐次询问，并且命令不再关在沙箱里。
+// 审批那半由内核的 yolo 模式负责，沙箱那半是配置里的 bash 档位。少任何一半，它承诺的
 // 「什么都读得到、什么都不拦」就不成立，所以两者在这里一起动。
 export const ALLOW_ALL: ApprovalMode = "yolo";
 
@@ -80,13 +81,15 @@ export async function leaveAllowAll(port: AgentPort, next: ApprovalMode): Promis
   if (failure) throw failure;
 }
 
-/** applyMode 是两处入口（对话框的权限菜单、设置页）共用的那一次切换。 */
-export function applyMode(port: AgentPort, mode: ApprovalMode): Promise<void> {
-  return mode === ALLOW_ALL ? applyAllowAll(port) : leaveAllowAll(port, mode);
+/** applyChoice 是菜单里那一档的落点。
+ *
+ * 「全部放行（打破沙箱）」连沙箱一起撤掉；其余三档只动审批模式。 */
+export function applyChoice(port: AgentPort, row: PermissionRow): Promise<void> {
+  return row.breaksSandbox ? applyAllowAll(port) : leaveAllowAll(port, row.mode);
 }
 
 /** AllowAllConfirm 是选这一档时被问的那句话。它说出这一档对文件和对命令做了
- *  什么，因为那两样事在选完之后就看不出来了。 */
+ * 什么，因为那两样事在选完之后就看不出来了。 */
 export function AllowAllConfirm({ onGo, onCancel }: { onGo: () => void; onCancel: () => void }) {
   return (
     <div className="wsconfirm" role="alertdialog" aria-label={t("safety.allow_all_confirm_what")}>

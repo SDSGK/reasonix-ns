@@ -18,8 +18,10 @@ describe("session and project rows follow the board", () => {
 
   it("marks state with a 7px dot: blue running, orange waiting, text colour unread", () => {
     expect(rule(".ds-dot")).toMatch(/width:\s*7px[^}]*height:\s*7px/);
-    expect(rule('.ds-row[data-run="running"] .ds-dot')).toMatch(/var\(--net\)/);
-    expect(rule('.ds-row[data-run="halt"] .ds-dot')).toMatch(/var\(--warn\)/);
+    expect(rule('.ds-row[data-outcome="running"] .ds-dot')).toMatch(/var\(--net\)/);
+    expect(rule('.ds-row[data-outcome="awaiting"] .ds-dot')).toMatch(/var\(--warn\)/);
+    expect(rule('.ds-row[data-outcome="completed"] .ds-dot')).toMatch(/var\(--ok\)/);
+    expect(rule('.ds-row[data-outcome="failed"] .ds-dot')).toMatch(/var\(--err\)/);
     expect(rule(".ds-dot")).toMatch(/background:\s*var\(--text\)/);
   });
 

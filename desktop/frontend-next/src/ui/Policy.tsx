@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { t } from "../i18n";
 import { StudioIcon } from "./StudioIcon";
 import { reason } from "../i18n/kernel";
-import type { AgentPort, ApprovalMode, SessionStatus } from "../port/port";
+import type { AgentPort, SessionStatus } from "../port/port";
 import { useDismiss } from "./dismiss";
-import { APPROVALS, approvalName } from "./approvals";
-import { ALLOW_ALL, AllowAllConfirm, applyMode } from "./allowAll";
+import { PERMISSION_ROWS, approvalName, type PermissionRow } from "./approvals";
+import { AllowAllConfirm, applyChoice } from "./allowAll";
 
 // Permission is one boundary, not a catch-all for every way a turn can run.
 // Work strategy and model effort live in their own controls beside this one.
@@ -16,13 +16,23 @@ interface Props {
   onBoundary?: () => void;
 }
 
+// The two groups a choice falls into, each with the note that says what the
+// group still holds: the pair that asks, and the pair that stops asking.
+const GROUPS: { risk: PermissionRow["risk"]; title: string; note: string }[] = [
+  { risk: "low", title: "common.low_risk", note: "safety.ask_group_note" },
+  { risk: "high", title: "common.high_risk", note: "safety.allow_all_group_note" },
+];
+
 export function Policy({ port, status, onChanged, onBoundary }: Props) {
   const [open, setOpen] = useState(false);
   const [asking, setAsking] = useState("");
   const [refused, setRefused] = useState("");
-  // 「全部放行」asks first: it is the one choice that takes the sandbox down
-  // with it, and that is not visible afterwards.
+  // 「全部放行（打破沙箱）」asks first: it is the one choice that takes the
+  // sandbox down with it, and that is not visible afterwards.
   const [confirming, setConfirming] = useState(false);
+  // The sandbox tier is what tells the two permissive rows apart: both set the
+  // same approval mode, and only one of them opens the jail.
+  const [jailed, setJailed] = useState(true);
   const wrap = useRef<HTMLDivElement>(null);
   useDismiss(open, wrap, () => setOpen(false));
   // 菜单收起时那句确认也该收起来：它问的是菜单里的那一档，菜单不在了，
@@ -30,32 +40,59 @@ export function Policy({ port, status, onChanged, onBoundary }: Props) {
   useEffect(() => {
     if (!open) setConfirming(false);
   }, [open]);
+  // Which of the two permissive rows is the one in force is a fact about the
+  // machine, not about this window, so it is asked of the machine. Only the
+  // permissive posture needs the answer, so only it pays for the question.
+  const apv = status?.toolApprovalMode ?? "ask";
+  useEffect(() => {
+    if (apv !== "yolo") return;
+    let live = true;
+    void Promise.resolve()
+      .then(() => port.sandbox?.())
+      .then((box) => {
+        // The tier that will actually run is the one in force, not the one
+        // written in the file.
+        if (live && box) setJailed((box.effectiveBash || box.bash || "off") !== "off");
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [apv, open, port]);
 
   if (!status) return null;
 
-  const apv = status.toolApprovalMode ?? "ask";
+  // The row in force is the one that matches the mode, and — where two rows
+  // share a mode — the one that matches the sandbox it leaves behind.
+  const inForce = (row: PermissionRow) =>
+    row.mode !== apv ? false : row.mode !== "yolo" ? true : row.breaksSandbox === !jailed;
+  // The name on the button is the mode's own name, not the row's: a session
+  // still carrying a retired mode has to say which one it is, even though
+  // nothing in the menu can be picked to restore it.
   const label = approvalName(apv);
-  const apply = (value: ApprovalMode) => {
+  const apply = (row: PermissionRow) => {
     if (asking) return;
-    if (value === ALLOW_ALL) {
+    if (row.breaksSandbox) {
       setConfirming(true);
       return;
     }
-    // 选了别的档位，那句「全部放行」的确认就该收起来：它问的是这一档，
+    // 选了别的档位，那句「打破沙箱」的确认就该收起来：它问的是这一档，
     // 而这一档已经不是要选的那一档了。
     setConfirming(false);
-    setAsking(value);
+    setAsking(row.name);
     setRefused("");
-    applyMode(port, value)
+    applyChoice(port, row)
       .then(onChanged)
       .catch((e: unknown) => setRefused(reason(e)))
       .finally(() => setAsking(""));
   };
   const allowAll = () => {
+    const row = PERMISSION_ROWS.find((r) => r.breaksSandbox);
+    if (!row) return;
     setConfirming(false);
-    setAsking(ALLOW_ALL);
+    setAsking(row.name);
     setRefused("");
-    applyMode(port, ALLOW_ALL)
+    applyChoice(port, row)
       .then(onChanged)
       .catch((e: unknown) => setRefused(reason(e)))
       .finally(() => setAsking(""));
@@ -88,23 +125,28 @@ export function Policy({ port, status, onChanged, onBoundary }: Props) {
         <div className="studio-policy-head"><b>{t("safety.execution_permissions")}</b><small>{t("common.current_task")}</small></div>
         <div className="studio-policy-primary">
           {confirming && <AllowAllConfirm onGo={allowAll} onCancel={() => setConfirming(false)} />}
-          {APPROVALS.map(([value, name, note]) => (
-            <div key={value}>
-              {value === "yolo" && <div className="studio-policy-risk">{t("common.high_risk")}</div>}
-              <button
-                className={`studio-permission-option${value === "yolo" ? " studio-permission-yolo" : ""}`}
-                data-action="tool-approval.mode"
-                data-value={value}
-                data-on={apv === value ? "" : undefined}
-                data-pending={asking === value ? "" : undefined}
-                aria-pressed={apv === value}
-                disabled={!!asking}
-                onClick={() => apply(value)}
-              >
-                <span><b>{t(name)}</b><small>{t(note)}</small></span>
-                {apv === value && <StudioIcon name="check" className="studio-permission-check" />}
-              </button>
-            </div>
+          {GROUPS.map((group) => (
+            <section className="studio-policy-group" key={group.risk} data-risk={group.risk}>
+              <div className="studio-policy-group-head"><b>{t(group.title)}</b><p>{t(group.note)}</p></div>
+              {PERMISSION_ROWS.filter((row) => row.risk === group.risk).map((row) => (
+                <button
+                  key={row.name}
+                  className={`studio-permission-option${row.breaksSandbox ? " studio-permission-yolo" : ""}`}
+                  data-action="tool-approval.mode"
+                  data-value={row.mode}
+                  data-on={inForce(row) ? "" : undefined}
+                  data-pending={asking === row.name ? "" : undefined}
+                  aria-pressed={inForce(row)}
+                  aria-label={t(row.name)}
+                  aria-describedby={`${row.name}-note`}
+                  disabled={!!asking}
+                  onClick={() => apply(row)}
+                >
+                  <span><b>{t(row.name)}</b><small id={`${row.name}-note`}>{t(row.note)}</small></span>
+                  {inForce(row) && <StudioIcon name="check" className="studio-permission-check" />}
+                </button>
+              ))}
+            </section>
           ))}
           {refused && <div className="note bad studio-policy-error" role="alert">{refused}</div>}
         </div>

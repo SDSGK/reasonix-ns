@@ -151,7 +151,7 @@ export const PANELS: Messages = {
   "panels.timeline_zoom": { zh: "时间轴缩放", en: "Timeline zoom" },
   "panels.tokens": { zh: "令牌", en: "tokens" },
   "panels.took": { zh: "耗时", en: "Took" },
-  "panels.tool_rounds_in_a_row": { zh: "没有改动文件、没有检查或任务步骤变化、没有读到新内容、也没有子代理返回的工具轮次。默认 {n}。", en: "Tool rounds in a row that changed no file, moved no check or task step, read nothing new and brought back no sub-agent result. Default {n}." },
+  "panels.tool_rounds_in_a_row": { zh: "没有改动文件、没有检查或任务步骤变化、也没有子代理返回的工具轮次。默认 {n}。", en: "Tool rounds in a row that changed no file, moved no check or task step and brought back no sub-agent result. Default {n}." },
   "panels.tool_schema": { zh: "工具 schema", en: "Tool schema" },
   "panels.tool_time": { zh: "工具耗时", en: "Tool time" },
   "panels.total_time": { zh: "总时长", en: "Total time" },

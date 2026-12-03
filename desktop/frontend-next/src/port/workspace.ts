@@ -115,6 +115,12 @@ export interface PreviewInfo {
 
 export interface DeliveredFile extends FileRef {
   description?: string;
+  // added and removed are the lines this conversation changed in the file.
+  // Absent when the conversation changed nothing.
+  added?: number;
+  removed?: number;
+  // diff is the record of that change, as the conversation left it.
+  diff?: string;
 }
 
 export interface WorkspacePreviewPort {

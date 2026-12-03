@@ -6,6 +6,10 @@ import { AgentDeckLayer } from "./AgentDeck";
 import { setAgentDeckOpen, useAgentDeckOpen } from "./agentRail";
 import type { Task } from "./panels/Agents";
 
+// The pane the deck belongs to: the panel and the runs it names are
+// filed under it, so one session's delegates never greet another's.
+const SCOPE = "p1";
+
 const SHEETS = import.meta.glob("../styles/agentrail*.css", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
 interface Box { left: number; top: number; width: number; height: number }
@@ -30,7 +34,7 @@ const task = (id: string, name: string): Task => ({
 });
 
 function Watch() {
-  const open = useAgentDeckOpen();
+  const open = useAgentDeckOpen(SCOPE);
   return <span data-testid="state">{open ? "open" : "closed"}</span>;
 }
 
@@ -38,14 +42,14 @@ function Watch() {
  *  opens. They are drawn apart because they live apart — the badge belongs to
  *  the chrome, the deck to the pane that owns the tasks. */
 function open() {
-  setAgentDeckOpen(true);
+  setAgentDeckOpen(SCOPE, true);
   const chrome = render(
     <>
       <button type="button" className="agentrail-badge" data-action="agentrail.badge">⏱ 2 个子智能体</button>
       <Watch />
     </>,
   );
-  const deck = render(<AgentDeckLayer tasks={[task("t1", "研究助手")]} onOpen={() => {}} />);
+  const deck = render(<AgentDeckLayer scope={SCOPE} tasks={[task("t1", "研究助手")]} onOpen={() => {}} />);
   return {
     chrome,
     deck,
@@ -63,12 +67,12 @@ beforeEach(() => {
     if (this.classList.contains("agentrail-float")) return rect({ left: 0, top: 0, width: DECK.width, height: DECK.height });
     return rect({ left: 0, top: 0, width: 0, height: 0 });
   });
-  setAgentDeckOpen(false);
+  setAgentDeckOpen(SCOPE, false);
 });
 
 afterEach(() => {
   cleanup();
-  setAgentDeckOpen(false);
+  setAgentDeckOpen(SCOPE, false);
   vi.restoreAllMocks();
 });
 

@@ -47,16 +47,28 @@ function draw(calls: Partial<AgentPort> = {}) {
   const view = render(<Policy port={port} status={STATUS} onChanged={onChanged} />);
   const open = () => userEvent.click(screen.getByRole("button", { name: "执行权限：询问" }));
   const option = (name: string) =>
-    within(screen.getByRole("group", { name: "执行权限" })).getByRole("button", { name: new RegExp(`^${name}`) });
+    within(screen.getByRole("group", { name: "执行权限" })).getByRole("button", { name });
   const confirm = () => screen.getByRole("alertdialog");
-  return { ...view, port, onChanged, setApprovalMode, sandbox, saveSandbox, open, option, confirm };
+  const queryConfirm = () => screen.queryByRole("alertdialog");
+  return { ...view, port, onChanged, setApprovalMode, sandbox, saveSandbox, open, option, confirm, queryConfirm };
 }
 
-describe("the allow-all choice", () => {
-  it("asks before it takes the sandbox down", async () => {
-    const { open, option, confirm, setApprovalMode } = draw();
+describe("the allow-all choices", () => {
+  it("waives the approvals and leaves the sandbox standing", async () => {
+    const { open, option, queryConfirm, setApprovalMode, saveSandbox } = draw();
     await open();
     await userEvent.click(option("全部放行"));
+    // Nothing invisible happens: the sandbox keeps the level it had, so no
+    // question stands between the choice and the machine.
+    expect(queryConfirm()).toBeNull();
+    await waitFor(() => expect(setApprovalMode).toHaveBeenCalledWith("yolo"));
+    expect(saveSandbox).not.toHaveBeenCalled();
+  });
+
+  it("asks before the choice that takes the sandbox down", async () => {
+    const { open, option, confirm, setApprovalMode } = draw();
+    await open();
+    await userEvent.click(option("全部放行（打破沙箱）"));
     expect(confirm()).toBeTruthy();
     // The question names what the choice reaches: the commands leave the jail,
     // and the level they leave is one this machine shares with every project.
@@ -67,7 +79,7 @@ describe("the allow-all choice", () => {
   it("puts the question away when another level is chosen instead", async () => {
     const { open, option, queryByRole, setApprovalMode } = draw();
     await open();
-    await userEvent.click(option("全部放行"));
+    await userEvent.click(option("全部放行（打破沙箱）"));
     expect(queryByRole("alertdialog")).toBeTruthy();
     await userEvent.click(option("询问"));
     await waitFor(() => expect(setApprovalMode).toHaveBeenCalledWith("ask"));
@@ -77,7 +89,7 @@ describe("the allow-all choice", () => {
   it("does nothing when the question is declined", async () => {
     const { open, option, setApprovalMode, saveSandbox, queryByRole } = draw();
     await open();
-    await userEvent.click(option("全部放行"));
+    await userEvent.click(option("全部放行（打破沙箱）"));
     await userEvent.click(screen.getByRole("button", { name: "取消" }));
     expect(queryByRole("alertdialog")).toBeNull();
     expect(setApprovalMode).not.toHaveBeenCalled();
@@ -87,8 +99,8 @@ describe("the allow-all choice", () => {
   it("waives the approvals and opens the sandbox once confirmed", async () => {
     const { open, option, setApprovalMode, saveSandbox } = draw();
     await open();
-    await userEvent.click(option("全部放行"));
-    await userEvent.click(screen.getByRole("button", { name: "全部放行", hidden: true }));
+    await userEvent.click(option("全部放行（打破沙箱）"));
+    await userEvent.click(screen.getByRole("button", { name: "确认打破沙箱" }));
     await waitFor(() => expect(setApprovalMode).toHaveBeenCalledWith("yolo"));
     expect(saveSandbox).toHaveBeenCalledWith({ ...BOX, bash: "off" });
   });
@@ -96,8 +108,8 @@ describe("the allow-all choice", () => {
   it("puts the sandbox back when the mode is left", async () => {
     const { open, option, setApprovalMode, saveSandbox } = draw();
     await open();
-    await userEvent.click(option("全部放行"));
-    await userEvent.click(screen.getByRole("button", { name: "全部放行", hidden: true }));
+    await userEvent.click(option("全部放行（打破沙箱）"));
+    await userEvent.click(screen.getByRole("button", { name: "确认打破沙箱" }));
     await waitFor(() => expect(saveSandbox).toHaveBeenCalledWith({ ...BOX, bash: "off" }));
     setApprovalMode.mockClear();
     saveSandbox.mockClear();
@@ -111,8 +123,8 @@ describe("the allow-all choice", () => {
       sandbox: vi.fn(async () => ({ ...BOX, bash: "off", effectiveBash: "off" })),
     });
     await open();
-    await userEvent.click(option("全部放行"));
-    await userEvent.click(screen.getByRole("button", { name: "全部放行", hidden: true }));
+    await userEvent.click(option("全部放行（打破沙箱）"));
+    await userEvent.click(screen.getByRole("button", { name: "确认打破沙箱" }));
     await waitFor(() => expect(setApprovalMode).toHaveBeenCalledWith("yolo"));
     saveSandbox.mockClear();
     await userEvent.click(option("询问"));
@@ -126,8 +138,8 @@ describe("the allow-all choice", () => {
     });
     const { open, option, setApprovalMode } = draw({ saveSandbox } as never);
     await open();
-    await userEvent.click(option("全部放行"));
-    await userEvent.click(screen.getByRole("button", { name: "全部放行", hidden: true }));
+    await userEvent.click(option("全部放行（打破沙箱）"));
+    await userEvent.click(screen.getByRole("button", { name: "确认打破沙箱" }));
     await waitFor(() => expect(setApprovalMode).toHaveBeenCalledWith("yolo"));
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("the sandbox refuses"));
   });
@@ -135,8 +147,8 @@ describe("the allow-all choice", () => {
   it("asks again even when the sandbox cannot be put back", async () => {
     const { open, option, setApprovalMode, saveSandbox } = draw();
     await open();
-    await userEvent.click(option("全部放行"));
-    await userEvent.click(screen.getByRole("button", { name: "全部放行", hidden: true }));
+    await userEvent.click(option("全部放行（打破沙箱）"));
+    await userEvent.click(screen.getByRole("button", { name: "确认打破沙箱" }));
     await waitFor(() => expect(setApprovalMode).toHaveBeenCalledWith("yolo"));
     saveSandbox.mockRejectedValueOnce(new Error("the sandbox refuses"));
     await userEvent.click(option("询问"));
@@ -153,8 +165,8 @@ describe("the allow-all choice", () => {
     });
     const { open, option, setApprovalMode, saveSandbox } = draw({ sandbox } as never);
     await open();
-    await userEvent.click(option("全部放行"));
-    await userEvent.click(screen.getByRole("button", { name: "全部放行", hidden: true }));
+    await userEvent.click(option("全部放行（打破沙箱）"));
+    await userEvent.click(screen.getByRole("button", { name: "确认打破沙箱" }));
     await waitFor(() => expect(setApprovalMode).toHaveBeenCalledWith("yolo"));
     saveSandbox.mockClear();
     // The read fails, so nothing is written and the remembered level stays.
@@ -162,8 +174,8 @@ describe("the allow-all choice", () => {
     await waitFor(() => expect(setApprovalMode).toHaveBeenCalledWith("ask"));
     expect(saveSandbox).not.toHaveBeenCalled();
     // The next attempt reads the sandbox again and puts that level back.
-    await userEvent.click(option("全部放行"));
-    await userEvent.click(screen.getByRole("button", { name: "全部放行", hidden: true }));
+    await userEvent.click(option("全部放行（打破沙箱）"));
+    await userEvent.click(screen.getByRole("button", { name: "确认打破沙箱" }));
     await waitFor(() => expect(setApprovalMode).toHaveBeenCalledWith("yolo"));
     saveSandbox.mockClear();
     await userEvent.click(option("询问"));

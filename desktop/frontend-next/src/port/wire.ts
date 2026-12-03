@@ -28,6 +28,7 @@ export type Kind =
   | "mcp_surface_ready"
   | "retrying"
   | "steer"
+  | "session_changes_updated"
   | "guardian_assessment"
   | "extension_surface"
   | "extension_status"
@@ -664,6 +665,12 @@ export type ExecutionGraphRead = ExecutionGraphView & ExecutionGraphSnapshot;
 export interface WireEvent {
   kind: Kind;
  nonPersistable?: boolean;
+  // session_changes_updated: what this conversation changed, and the net of it.
+  sessionChanges?: {
+    files: { path: string; kind: string; added: number; removed: number; diff?: string; binary?: boolean }[];
+    added: number;
+    removed: number;
+  };
   text?: string;
   detail?: string;
   code?: string;

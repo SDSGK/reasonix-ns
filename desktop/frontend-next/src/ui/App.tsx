@@ -558,6 +558,7 @@ export function App({ hub }: { hub: HubPort }) {
         onFind={find.toggle}
         view={report.view} rows={report.rows} surfaces={report.surfaces} onView={showView}
         hub={hub} onError={fail}
+        scope={active}
       />
 
       <WallpaperStage sky={!!pack?.sky && effects !== "reduced"} look={look} onLook={onLook} />

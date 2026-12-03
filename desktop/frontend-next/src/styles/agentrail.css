@@ -32,7 +32,19 @@
 }
 
 .agentrail-live {
-  color: var(--accent);
+  color: var(--net-ink);
+  font-weight: var(--w-semi);
+}
+
+/* Each state of the session's sub-agents is a colour of its own: a run still
+   working is blue, one that delivered is green, one that broke is red. */
+.agentrail-done {
+  color: var(--ok-ink);
+  font-weight: var(--w-semi);
+}
+
+.agentrail-failed {
+  color: var(--err-ink);
   font-weight: var(--w-semi);
 }
 

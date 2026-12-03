@@ -1,24 +1,15 @@
 import { StudioIcon } from "./StudioIcon";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { t } from "../i18n";
 import type { AgentPort, Completion, CompletionItem } from "../port/port";
 import { chipKind } from "./skillchips";
+import { KIND } from "./completionKinds";
 
 const EMPTY: Completion = { kind: "", from: 0, to: 0, items: [] };
 
-// What the right-hand column says a row is. A file and a command look nothing
-// alike in what they do, and the menu is the only place that difference shows.
-const KIND: Record<string, string> = {
-  builtin: "common.built_in",
-  command: "chat.commands",
-  skill: "settings.skills",
-  subagent: "common.subagents",
-  prompt: "MCP",
-  file: "common.files",
-  dir: "chat.folder",
-  resource: "chat.resource",
-  session: "common.session",
-};
+// The kinds are named in their own file because the panel beside the menu
+// reads them too, and the panel is drawn by the menu.
+export { KIND };
 
 const HINT: Record<string, string> = {
   ref: "chat.selects_enter_references_tab_completes",
@@ -240,9 +231,12 @@ interface Props {
   kb: boolean;
   onPick: (item: CompletionItem) => void;
   onHover: (i: number) => void;
+  // The panel that stands beside the list and says what the row could not
+  // fit. It is drawn by the caller because what it says is the caller's row.
+  detail?: ReactNode;
 }
 
-export function CompletionMenu({ id, items, active, kind, query, kb, onPick, onHover }: Props) {
+export function CompletionMenu({ id, items, active, kind, query, kb, onPick, onHover, detail }: Props) {
   const on = useRef<HTMLButtonElement>(null);
 
   // Arrow keys walk past the eight rows that fit; the list has to follow, or
@@ -258,7 +252,7 @@ export function CompletionMenu({ id, items, active, kind, query, kb, onPick, onH
     // Keyed on the kind so switching between completing a command and
     // completing a path replays the open animation: the menu is answering a
     // different question, and swapping the rows in place hides that.
-    <div className="menu slashmenu" key={kind}>
+    <div className={detail ? "menu slashmenu has-detail" : "menu slashmenu"} key={kind}>
       <div
         className="mlist"
         id={id}
@@ -308,6 +302,7 @@ export function CompletionMenu({ id, items, active, kind, query, kb, onPick, onH
           );
         })}
       </div>
+      {detail}
       <div className="mkeys">{t(HINT[kind] ?? HINT.slash)}</div>
     </div>
   );

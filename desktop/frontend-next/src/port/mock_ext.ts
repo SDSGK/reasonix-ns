@@ -189,7 +189,9 @@ export class MockExtensions extends MockMarket {
 
   private sides = 0;
   async openSide() {
-    return "side-" + ++this.sides;
+    // The handle carries the idle window the kernel will hold the conversation
+    // for, so the fixture hands back the same one the kernel does.
+    return { id: "side-" + ++this.sides, idleSeconds: 300 };
   }
   async askSide(_id: string, question: string, quotes: string[], onProgress?: (progress: SideProgress) => void) {
     const answer = `（演示）${quotes.length ? `引用了 ${quotes.length} 段；` : ""}这是对「${question}」的只读回答。`;

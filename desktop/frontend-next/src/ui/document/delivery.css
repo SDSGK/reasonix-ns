@@ -43,6 +43,65 @@
   font: inherit;
   cursor: pointer;
 }
+.delivery-total {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px 4px 2px 12px;
+  font: var(--w-med) var(--fs-meta)/1.5 var(--ui);
+  color: var(--muted);
+}
+.delivery-delta {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.delivery-delta-label {
+  color: var(--faint);
+}
+.delivery-delta-added {
+  color: var(--ok-ink, #2e9e5b);
+}
+.delivery-delta-removed {
+  color: var(--err-ink);
+}
+/* The total is animated rather than swapped: a reader who watched the
+   conversation keep working should see the number move. Remounting on a change
+   is what lets the animation play again. */
+.delivery-total .delivery-delta {
+  animation: delivery-delta-in 420ms cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+/* The counts themselves carry the emphasis, so the eye lands on the number
+   that moved rather than on the block around it. */
+.delivery-total .delivery-delta-added {
+  animation: delivery-added-in 640ms cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+.delivery-total .delivery-delta-removed {
+  animation: delivery-removed-in 640ms cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+@keyframes delivery-delta-in {
+  from { opacity: 0; transform: translateY(-3px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes delivery-added-in {
+  0% { color: var(--accent); transform: scale(1.14); }
+  60% { color: var(--accent); }
+  100% { color: var(--ok-ink, #2e9e5b); transform: scale(1); }
+}
+@keyframes delivery-removed-in {
+  0% { color: var(--accent); transform: scale(1.14); }
+  60% { color: var(--accent); }
+  100% { color: var(--err-ink); transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .delivery-total .delivery-delta,
+  .delivery-total .delivery-delta-added,
+  .delivery-total .delivery-delta-removed {
+    animation: none;
+  }
+}
 .delivery-cta {
   flex: none;
   height: 24px;

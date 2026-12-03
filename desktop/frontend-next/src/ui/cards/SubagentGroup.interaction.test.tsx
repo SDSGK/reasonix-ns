@@ -37,10 +37,11 @@ describe("work with delegates sent out side by side", () => {
     ]} />);
     expect(screen.getByText("3 个子代理并行")).toBeTruthy();
     const rows = [...document.querySelectorAll(".agent-row")];
-    expect(rows.map((r) => r.getAttribute("data-status"))).toEqual(["done", "running", "failed"]);
-    expect(rows[0].querySelector(".agent-reading")?.textContent).toBe("已交付 · 6 步 · 8s");
-    expect(rows[1].querySelector(".agent-reading")?.textContent).toContain("第 3 步");
-    expect(rows[1].querySelector(".agent-row-note")?.textContent).toBe("正在运行命令 pytest tests/2");
+    // What is still working comes first, then what landed, then what broke.
+    expect(rows.map((r) => r.getAttribute("data-status"))).toEqual(["running", "done", "failed"]);
+    expect(rows[0].querySelector(".agent-reading")?.textContent).toContain("第 3 步");
+    expect(rows[0].querySelector(".agent-row-note")?.textContent).toBe("正在运行命令 pytest tests/2");
+    expect(rows[1].querySelector(".agent-reading")?.textContent).toBe("已交付 · 6 步 · 8s");
     expect(rows[2].querySelector(".agent-row-note")?.textContent).toBe("超出步数上限（30 步）");
     expect(document.querySelector('.agent-pill[data-tone="run"]')?.textContent).toBe("1 运行中");
     expect(document.querySelector('.agent-pill[data-tone="err"]')?.textContent).toBe("1 失败");

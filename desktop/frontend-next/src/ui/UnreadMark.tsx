@@ -1,12 +1,31 @@
 import { plural, t } from "../i18n";
+import type { DotTone } from "../state/outcomes";
 
 export function UnreadDot() {
   return <i className="unread-dot" role="img" aria-label={t("common.unread")} title={t("common.unread")} />;
 }
 
-/** A row's lead dot. Unread is drawn by the dot alone, so the dot carries the word. */
-export function LeadDot({ unread }: { unread?: boolean }) {
-  const label = unread ? t("common.unread") : undefined;
+/** The label a dot carries: what it says about the conversation it stands
+ *  for. A dot without a tone says nothing, and stays silent. */
+export function dotLabel(tone: DotTone): string {
+  switch (tone) {
+    case "running":
+      return t("common.running");
+    case "completed":
+      return t("common.done_2");
+    case "failed":
+      return t("common.failed");
+    case "awaiting":
+      return t("session.needs_you");
+    case "unread":
+      return t("common.unread");
+  }
+}
+
+/** A row's lead dot. The dot alone carries the word, so it says what it
+ *  means — done, failed, or waiting on you. */
+export function LeadDot({ tone }: { tone?: DotTone }) {
+  const label = tone ? dotLabel(tone) : undefined;
   return <span className="ds-lead"><i className="pip ds-dot" role={label && "img"} aria-label={label} title={label} /></span>;
 }
 

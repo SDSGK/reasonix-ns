@@ -7,6 +7,8 @@ import { useDismiss } from "./dismiss";
 import { pinToViewport } from "./place";
 import { SessionAge } from "./SessionAge";
 import { LeadDot } from "./UnreadMark";
+import { outcomeSeen, sessionDot, useOutcomesVersion } from "../state/outcomes";
+import { sessionKey } from "../state/newAnswers";
 import { SessionArchiveAction, SessionMoreAction, SessionPinAction } from "./SessionRowActions";
 import { StudioIcon } from "./StudioIcon";
 import { workspaceMenuKeys } from "./WorkspaceOrder";
@@ -31,6 +33,15 @@ export function RemoteSessionRow({ host, target, session, held, active, busy, pe
   const row = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const quick = useSyncExternalStore(onSessionQuickActionsChange, showsSessionQuickActions, showsSessionQuickActions);
+  // The store says which outcomes have been looked at; a change in another
+  // window redraws the dots here too.
+  useOutcomesVersion();
+  const dot = sessionDot(session, undefined, host);
+  // Looking at the conversation is what clears its dot.
+  const seen = () => {
+    outcomeSeen(sessionKey(host, session.path), session.outcomeAt ?? Date.now());
+    if (session.outcomeUnread) write("read");
+  };
   const title = session.title || session.name;
   const close = () => { setAt(null); row.current?.focus(); };
   useDismiss(!!at, row, close, menu);
@@ -44,10 +55,11 @@ export function RemoteSessionRow({ host, target, session, held, active, busy, pe
   return <div ref={row} className="sessrow sessrow-remote ds-row" role="treeitem" aria-level={2} aria-label={title} tabIndex={0}
     aria-selected={held?.id === active} data-on={held?.id === active ? "" : undefined}
     data-live={held ? "" : undefined} data-unread={session.unread ? "" : undefined}
+    data-outcome={dot}
     data-busy={pending || busy ? "" : undefined} data-target={target}
     data-action-click="session.open" data-action-contextmenu="session.menu"
     data-action-keydown={["session.open", "session.menu", "session.delete"]}
-    onClick={() => { if (!pending || pending === "pin") held ? onFocus(held.id) : onOpen(); }}
+    onClick={() => { if (!pending || pending === "pin") { seen(); held ? onFocus(held.id) : onOpen(); } }}
     onContextMenu={(event) => { event.preventDefault(); event.stopPropagation(); if (!pending && !busy) setAt({ x: event.clientX, y: event.clientY }); }}
     onKeyDown={(event) => {
       if (event.target !== event.currentTarget) return;
@@ -58,7 +70,7 @@ export function RemoteSessionRow({ host, target, session, held, active, busy, pe
       }
       if (asksDelete(event)) { event.preventDefault(); onDelete(row.current); }
     }}>
-    <LeadDot unread={session.unread} />
+    <LeadDot tone={dot} />
     <span className="sesstitle ds-title" title={title}><span>{title}</span>{session.isolated && <em className="sessarch" title={session.workspaceRoot}>{t("common.isolated")}</em>}{session.archived && <em className="sessarch">{t("common.archived")}</em>}</span>
     <SessionPinAction target={target} title={title} pinned={!!session.pinned} enabled={quick} disabled={!!pending || busy} onPin={() => write("pin")} />
     <SessionAge at={session.lastActiveAt} unread={session.unread} dot={false} />

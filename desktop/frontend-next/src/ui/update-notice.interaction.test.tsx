@@ -54,7 +54,10 @@ it("offers a newer release in the sidebar footer and opens the version page from
   await waitFor(() => expect(document.querySelector(".app")!.hasAttribute("data-prefs")).toBe(true));
   const tabs = await screen.findAllByRole("tab");
   expect(tabs.find((el) => el.getAttribute("aria-selected") === "true")?.getAttribute("data-value")).toBe("account");
-  expect(await screen.findByText(/2\.58\.0/, { selector: ".prefs-sheet *" })).toBeTruthy();
+  // The version page says which release is new. The notice is looked for where
+  // the page says it — the sidebar's own dot and the history list both carry
+  // the number too, so a page-wide search would match three things at once.
+  expect(await screen.findByText("有新版本 2.58.0", { selector: ".prefs-main .find .t" })).toBeTruthy();
   stop();
 });
 

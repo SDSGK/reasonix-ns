@@ -2,10 +2,10 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { t } from "../i18n";
 import { elapsed, tokens } from "../i18n/format";
 import { argOf } from "./args";
-import { delegateStateLabel, delegateStatus, delegateStatusLabel, type DelegateStatus } from "./delegation";
+import { byStateFirst, delegateStateLabel, delegateStatus, delegateStatusLabel, runNames, type DelegateStatus } from "./delegation";
 import { agentsIn } from "./panels/derive";
 import type { Task } from "./panels/Agents";
-import { AgentAvatar, nameOf } from "./cards/SubagentGroup";
+import { AgentAvatar, namesOf } from "./cards/SubagentGroup";
 import { useWatched } from "./Cost";
 import { RMark } from "./RMark";
 import { StudioIcon } from "./StudioIcon";
@@ -32,23 +32,29 @@ export function AgentDeck({ tasks, runs, onOpen, onOpenRun, onStop }: {
   onOpenRun?: (ref: string) => void;
   onStop?: (callId: string) => void;
 }) {
-  const live = tasks.filter((x) => x.running);
   const list = runs ?? [];
   // The kernel's list names the runs exactly; the transcript only says how
   // many a dispatch declared. The list wins once it is there.
   const known = list.length > 0;
+  const live = tasks.filter((x) => x.running);
   const counted = known
     ? { live: list.filter((x) => x.state === "running").length, total: list.length }
     : { live: agentsIn(live), total: agentsIn(tasks) };
   const claimed = new Set<string>();
+  // A reader opening the panel is looking for what is happening now: the runs
+  // still working come first, then the ones that landed, and the ones that
+  // broke come last. A dispatch is ordered the same way, so the panel reads
+  // as one list rather than two.
+  const ordered = byStateFirst(list, (r) => runStatus(r.state));
+  const dispatchRows = byStateFirst(tasks, (x) => delegateStatus(x.running, x.tool));
   return (
     <div className="agent-deck">
       <header className="agent-deck-head">
         <b>{t("subagent.deck.title")}</b>
         <span>{t("subagent.deck.count", { live: counted.live, total: counted.total })}</span>
       </header>
-      {tasks.map((x) => {
-        const mine = runsOf(x, list, claimed);
+      {dispatchRows.map((x) => {
+        const mine = runsOf(x, ordered, claimed);
         return (
           <div key={x.id}>
             <DeckRow task={x} status={delegateStatus(x.running, x.tool)} onOpen={onOpen} />
@@ -56,7 +62,7 @@ export function AgentDeck({ tasks, runs, onOpen, onOpenRun, onStop }: {
           </div>
         );
       })}
-      {loose(list, claimed).map((run) => <RunRow key={run.ref} run={run} onOpen={onOpenRun} />)}
+      {loose(ordered, claimed).map((run) => <RunRow key={run.ref} run={run} onOpen={onOpenRun} />)}
       <footer className="agent-deck-foot">
         <span>{t("subagent.deck.hint")}</span>
         {live.length > 0 && onStop && (
@@ -75,8 +81,11 @@ export function AgentDeck({ tasks, runs, onOpen, onOpenRun, onStop }: {
  *  badge by script, so it reads as the badge's own rather than as a corner
  *  of the window, and it follows the badge when the page scrolls or the
  *  window changes shape. */
-export function AgentDeckLayer({ tasks, onOpen, onOpenRun, onStop }: {
+export function AgentDeckLayer({ tasks, scope = "", onOpen, onOpenRun, onStop }: {
   tasks: Task[];
+  // The pane this deck belongs to: the runs it names are that session's, and
+  // the panel opens and closes under this session's name alone.
+  scope?: string;
   onOpen: (taskId: string) => void;
   onOpenRun?: (ref: string) => void;
   onStop?: (callId: string) => void;
@@ -85,7 +94,7 @@ export function AgentDeckLayer({ tasks, onOpen, onOpenRun, onStop }: {
   const badge = useRef<HTMLElement | null>(null);
   // The runs the kernel named: which sub-agent is which, and where each one
   // stands. The deck asks for them again as long as it is open.
-  const runs = useSubagentRuns();
+  const runs = useSubagentRuns(scope ?? "");
 
   const place = useCallback(() => {
     const el = float.current;
@@ -109,11 +118,11 @@ export function AgentDeckLayer({ tasks, onOpen, onOpenRun, onStop }: {
   }, []);
 
   useFollow(true, place, tasks.length, { anchor: badge, container: float });
-  useEscape(true, () => setAgentDeckOpen(false));
+  useEscape(true, () => setAgentDeckOpen(scope, false));
 
   // While the deck is open the kernel is asked for the runs again and again:
   // a run that ends while the deck is open says so here.
-  useEffect(() => watchSubagentRuns(), []);
+  useEffect(() => watchSubagentRuns(scope), [scope]);
 
   // The deck takes the focus when it opens, so the keyboard reaches its rows
   // without hunting for them, and gives it back to the badge when it closes —
@@ -131,14 +140,14 @@ export function AgentDeckLayer({ tasks, onOpen, onOpenRun, onStop }: {
     <div
       className="agentrail-scrim"
       data-action="agentrail.dismiss"
-      onClick={(e) => { if (e.target === e.currentTarget) setAgentDeckOpen(false); }}
+      onClick={(e) => { if (e.target === e.currentTarget) setAgentDeckOpen(scope, false); }}
     >
       <div className="agentrail-float" ref={float}>
         <AgentDeck
           tasks={tasks}
           runs={runs}
-          onOpen={(taskId) => { setAgentDeckOpen(false); onOpen(taskId); }}
-          onOpenRun={(ref) => { setAgentDeckOpen(false); onOpenRun?.(ref); }}
+          onOpen={(taskId) => { setAgentDeckOpen(scope, false); onOpen(taskId); }}
+          onOpenRun={(ref) => { setAgentDeckOpen(scope, false); onOpenRun?.(ref); }}
           onStop={onStop}
         />
       </div>
@@ -148,7 +157,8 @@ export function AgentDeckLayer({ tasks, onOpen, onOpenRun, onStop }: {
 
 function DeckRow({ task, status, onOpen }: { task: Task; status: DelegateStatus; onOpen: (taskId: string) => void }) {
   const watched = useWatched(status === "running");
-  const raw = nameOf(task);
+  const names = namesOf(task);
+  const raw = names.title;
   // Older journals name the dispatch plainly ("task"); the prompt it carried
   // is the readable title a person recognises.
   const prompt = raw === "task" ? argOf(task.tool.args, "prompt", "task", "description") : "";
@@ -164,7 +174,7 @@ function DeckRow({ task, status, onOpen }: { task: Task; status: DelegateStatus;
       <AgentAvatar name={name} />
       <span className="agent-deck-who">
         <b>{name}</b>
-        {task.tool.profile?.label && <span>{task.tool.profile.label}</span>}
+        {names.origin && <span>{names.origin}</span>}
       </span>
       <span className="agent-deck-state">
         {status === "running" && <RMark className="plan-spin" />}
@@ -185,13 +195,17 @@ function RunRow({ run, onOpen }: { run: SubagentRun; onOpen?: (ref: string) => v
   const took = running ? Math.max(0, now - run.startedAt) : Math.max(0, run.updatedAt - run.startedAt);
   const tok = run.tokens;
   const reading = [delegateStateLabel(run.state), took > 0 ? elapsed(took) : ""].filter(Boolean);
+  // A run of a skill is called by what it was asked to do, and the skill's own
+  // name follows it: two runs of the same skill are told apart by the brief.
+  const names = runNames(run);
   return (
     <button type="button" className="ag agent-deck-row" data-status={runStatus(run.state)} data-action="agent.open" data-target={run.ref}
-      aria-label={t("subagent.deck.open_full", { name: run.name })} onClick={() => onOpen?.(run.ref)}
+      aria-label={t("subagent.deck.open_full", { name: names.title })} onClick={() => onOpen?.(run.ref)}
       style={{ paddingLeft: 22 }}>
-      <AgentAvatar name={run.name} />
+      <AgentAvatar name={names.title} />
       <span className="agent-deck-who">
-        <b>{run.name}</b>
+        <b>{names.title}</b>
+        {names.origin && <span>{names.origin}</span>}
         {run.model && <span>{run.model}</span>}
       </span>
       <span className="agent-deck-state">

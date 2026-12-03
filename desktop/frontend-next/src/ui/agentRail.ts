@@ -4,22 +4,35 @@ import type { SubagentRun } from "../port/subagent";
 // The delegate rail's summary and its panel: the chrome's badge names the
 // session's sub-agents, and the panel itself is drawn by the focused pane,
 // which owns the tasks. The window holds both so neither side reaches across.
+// The counts are sub-agents, not dispatches: one dispatch may have opened
+// several, and the badge says how many there are.
 export interface AgentsRailSummary {
-  live: number;
+  running: number;
+  done: number;
+  failed: number;
   total: number;
 }
 
-let summary: AgentsRailSummary | null = null;
-let deckOpen = false;
+// Everything the rail holds belongs to the pane that owns it, and is filed
+// under that pane's scope. A window shows one session's sub-agents at a
+// time: another session's counts are none of its business, and a session
+// that goes quiet must leave nothing behind for the next one to read.
+const summaries = new Map<string, AgentsRailSummary>();
+// The panes whose delegate panel is open. Opening it belongs to the pane
+// that drew it, so a panel left open in one session does not greet the next.
+const decks = new Set<string>();
 // The runs the kernel last named: which sub-agent is which, where it stands,
 // how long it has been at it and what it weighed. The deck reads them to say
 // which one is which; the workbench's tabs read them to say whether a run is
 // still working. Both live here because they are the same list.
-let runs: SubagentRun[] = [];
+const runLists = new Map<string, SubagentRun[]>();
 // How many places are waiting for that list. Nothing reads the kernel's runs
 // until something does, and a window that shows neither the deck nor a
 // sub-agent's tab pays nothing for the read.
-let watchers = 0;
+const watchers = new Map<string, number>();
+// The list a pane without one of its own reads: the same emptiness, every
+// time, so a reader does not see a new array and think something changed.
+const NO_RUNS: SubagentRun[] = [];
 const listeners = new Set<() => void>();
 
 const publish = () => {
@@ -33,64 +46,75 @@ const subscribe = (listener: () => void) => {
   };
 };
 
-/** setAgentsRail reports what the focused pane's delegate rail holds. */
-export function setAgentsRail(next: AgentsRailSummary | null): void {
-  summary = next;
+/** setAgentsRail reports what a pane's delegate rail holds. A pane with no
+ *  delegates of its own says so with nothing, which is what clears the
+ *  badge when the reader moves to a session that spawned none. */
+export function setAgentsRail(scope: string, next: AgentsRailSummary | null): void {
+  if (!next) summaries.delete(scope);
+  else if (!sameSummary(summaries.get(scope), next)) summaries.set(scope, next);
+  else return;
   publish();
 }
 
-/** useAgentsRail reads the rail's summary, for the chrome's badge. */
-export function useAgentsRail(): AgentsRailSummary | null {
-  return useSyncExternalStore(subscribe, () => summary, () => summary);
+/** useAgentsRail reads a pane's rail summary, for the chrome's badge. */
+export function useAgentsRail(scope: string): AgentsRailSummary | null {
+  return useSyncExternalStore(subscribe, () => summaries.get(scope) ?? null, () => summaries.get(scope) ?? null);
 }
 
-/** setAgentDeckOpen opens or closes the delegate panel. */
-export function setAgentDeckOpen(open: boolean): void {
-  deckOpen = open;
+/** setAgentDeckOpen opens or closes a pane's delegate panel. */
+export function setAgentDeckOpen(scope: string, open: boolean): void {
+  if (open) decks.add(scope);
+  else decks.delete(scope);
   publish();
 }
 
-/** toggleAgentDeck opens the delegate panel, or closes it if it is open. */
-export function toggleAgentDeck(): void {
-  deckOpen = !deckOpen;
+/** toggleAgentDeck opens a pane's delegate panel, or closes it if it is open. */
+export function toggleAgentDeck(scope: string): void {
+  if (decks.has(scope)) decks.delete(scope);
+  else decks.add(scope);
   publish();
 }
 
-/** useAgentDeckOpen reads whether the delegate panel is open. */
-export function useAgentDeckOpen(): boolean {
-  return useSyncExternalStore(subscribe, () => deckOpen, () => deckOpen);
+/** useAgentDeckOpen reads whether a pane's delegate panel is open. */
+export function useAgentDeckOpen(scope: string): boolean {
+  return useSyncExternalStore(subscribe, () => decks.has(scope), () => decks.has(scope));
 }
 
-/** setSubagentRuns publishes the runs the kernel last named. A list that says
- *  the same as the one before it is not published again: the deck and the
- *  tabs redraw on every publish, and a poll that found nothing new should
- *  leave them alone. */
-export function setSubagentRuns(next: SubagentRun[]): void {
-  if (sameRuns(runs, next)) return;
-  runs = next;
+/** setSubagentRuns publishes the runs the kernel last named for a pane. A
+ *  list that says the same as the one before it is not published again: the
+ *  deck and the tabs redraw on every publish, and a poll that found nothing
+ *  new should leave them alone. */
+export function setSubagentRuns(scope: string, next: SubagentRun[]): void {
+  if (sameRuns(runLists.get(scope) ?? NO_RUNS, next)) return;
+  runLists.set(scope, next);
   publish();
 }
 
-/** useSubagentRuns reads the runs the window last saw. */
-export function useSubagentRuns(): SubagentRun[] {
-  return useSyncExternalStore(subscribe, () => runs, () => runs);
+/** useSubagentRuns reads the runs a pane last saw. */
+export function useSubagentRuns(scope: string): SubagentRun[] {
+  return useSyncExternalStore(subscribe, () => runLists.get(scope) ?? NO_RUNS, () => runLists.get(scope) ?? NO_RUNS);
 }
 
-/** watchSubagentRuns says that something is waiting for the runs, so the
- *  kernel is asked for them again and again. It returns the release: the
+/** watchSubagentRuns says that something is waiting for a pane's runs, so
+ *  the kernel is asked for them again and again. It returns the release: the
  *  read stops when the last watcher is gone. */
-export function watchSubagentRuns(): () => void {
-  watchers++;
+export function watchSubagentRuns(scope: string): () => void {
+  watchers.set(scope, (watchers.get(scope) ?? 0) + 1);
   publish();
   return () => {
-    watchers = Math.max(0, watchers - 1);
+    watchers.set(scope, Math.max(0, (watchers.get(scope) ?? 1) - 1));
     publish();
   };
 }
 
-/** useSubagentRunsWatched tells whether anything is waiting for the runs. */
-export function useSubagentRunsWatched(): boolean {
-  return useSyncExternalStore(subscribe, () => watchers > 0, () => watchers > 0);
+/** useSubagentRunsWatched tells whether anything is waiting for a pane's runs. */
+export function useSubagentRunsWatched(scope: string): boolean {
+  return useSyncExternalStore(subscribe, () => (watchers.get(scope) ?? 0) > 0, () => (watchers.get(scope) ?? 0) > 0);
+}
+
+/** sameSummary is whether two readings of a rail say the same thing. */
+function sameSummary(a: AgentsRailSummary | undefined, b: AgentsRailSummary): boolean {
+  return !!a && a.running === b.running && a.done === b.done && a.failed === b.failed && a.total === b.total;
 }
 
 /** sameRuns is whether two lists say the same thing: the same runs, in the

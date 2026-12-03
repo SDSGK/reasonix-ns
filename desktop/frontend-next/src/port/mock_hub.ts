@@ -1,5 +1,5 @@
 import type { AgentPort } from "./port";
-import type { HistorySearch, HubPort, RuntimeView, TreeSession, TreeWindow, TreeWorkspace } from "./hub";
+import type { HistorySearch, HubPort, RuntimeView, TreeSession, TreeWindow, TreeWorkspace, WorkspaceWiki } from "./hub";
 import type { RemoteHost, RemoteListing, RemoteProbe } from "./remote";
 import type { PhoneAction, PhoneList, PhoneView, ShareStatus } from "./share";
 import { MockPort } from "./mock";
@@ -294,6 +294,24 @@ export class MockHub implements HubPort {
 
   moveSessionTo(path: string, target: string) {
     return Promise.resolve({ path: `${target}/${path.split("/").pop()}`, originalRemoved: true });
+  }
+
+  workspaceWiki(path: string): Promise<WorkspaceWiki> {
+    return Promise.resolve({ root: path, exists: false, path: ".reasonix/wiki.md" });
+  }
+
+  generateWorkspaceWiki(path: string): Promise<WorkspaceWiki> {
+    return Promise.resolve({
+      root: path,
+      exists: true,
+      path: ".reasonix/wiki.md",
+      generatedAt: new Date().toISOString(),
+      generator: "scan/v1",
+      summary: "a mock project",
+      languages: ["TypeScript"],
+      topDirs: ["src"],
+      dependencies: 3,
+    });
   }
 
   removeSession(_path: string) {

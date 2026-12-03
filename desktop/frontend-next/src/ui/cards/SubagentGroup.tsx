@@ -5,7 +5,7 @@ import type { Item } from "../../state/session";
 import type { AgentPort } from "../../port/port";
 
 type Stopper = Partial<Pick<AgentPort, "stopToolCall">>;
-import { delegateStatus, isDelegation, type DelegateStatus } from "../delegation";
+import { byStateFirst, delegateNames, delegateStatus, isDelegation, type DelegateStatus } from "../delegation";
 import { activityVerb } from "../activityEarlier";
 import { shortArgs } from "../args";
 import { useWatched } from "../Cost";
@@ -55,6 +55,15 @@ export function agentHue(name: string): number {
   return h % HUES;
 }
 
+// What a delegate is called: the brief the model wrote when the kernel said
+// so, and the profile's own name otherwise. Two runs of the same skill are
+// told apart by the first, where the name says the same thing about both.
+export const namesOf = (x: Task): { title: string; origin: string } =>
+  delegateNames(x.tool.profile?.label, x.tool.profile?.name);
+
+// The name a delegate is known by, where the brief is not told: the skill or
+// tool that ran it. It is what the avatar is coloured by, so the same delegate
+// keeps the same colour everywhere it is drawn.
 export const nameOf = (x: Task) => x.tool.profile?.name || "task";
 
 export const AgentAvatar = ({ name }: { name: string }) => (
@@ -69,6 +78,9 @@ export function SubagentGroup({ tasks, port }: { tasks: Task[]; port?: Stopper }
   const failed = status.filter((s) => s === "failed" || s === "refused").length;
   const done = status.filter((s) => s === "done").length;
   const settled = running === 0;
+  // What is still working comes first in the group, then what landed, then
+  // what broke: the reader opens the group to see what is happening now.
+  const order = byStateFirst(tasks.map((x, i) => ({ x, s: status[i] })), (r) => r.s);
   const [touched, setTouched] = useState<boolean | null>(null);
   const open = touched ?? !(settled && failed === 0);
   const total = Math.max(0, ...tasks.map((x) => x.tool.durationMs ?? 0));
@@ -98,7 +110,7 @@ export function SubagentGroup({ tasks, port }: { tasks: Task[]; port?: Stopper }
       </header>
       {open && (
         <div className="agent-group-body">
-          {tasks.map((x, i) => <AgentRow key={x.id} task={x} status={status[i]} onStop={stop} />)}
+          {order.map((r) => <AgentRow key={r.x.id} task={r.x} status={r.s} onStop={stop} />)}
         </div>
       )}
     </section>
@@ -108,7 +120,8 @@ export function SubagentGroup({ tasks, port }: { tasks: Task[]; port?: Stopper }
 function AgentRow({ task, status, onStop }: { task: Task; status: DelegateStatus; onStop?: (x: Task) => void }) {
   const open = useContext(AgentRunOpener);
   const watched = useWatched(status === "running");
-  const name = nameOf(task);
+  const names = namesOf(task);
+  const name = names.title;
   const steps = task.children.length;
   const now = status === "running" ? task.children[task.children.length - 1] : undefined;
   const took = task.tool.durationMs ? elapsed(task.tool.durationMs) : "";
@@ -120,8 +133,8 @@ function AgentRow({ task, status, onStop }: { task: Task; status: DelegateStatus
       <div className="agent-row-line">
         <AgentAvatar name={name} />
         <span className="agent-who">
-          <b>{name}</b>
-          {task.tool.profile?.label && <span title={task.tool.profile.label}>{task.tool.profile.label}</span>}
+          <b>{names.title}</b>
+          {names.origin && <span title={names.origin}>{names.origin}</span>}
         </span>
         <span className="agent-reading">
           {status === "running" && <RMark className="plan-spin" />}

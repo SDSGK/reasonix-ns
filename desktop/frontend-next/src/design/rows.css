@@ -6,8 +6,10 @@
 .ds-row[data-on], .ds-row[data-unread] { color: var(--text); font-weight: var(--w-med); }
 .ds-lead { width: 14px; display: flex; justify-content: center; flex: none; }
 .ds-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text); flex: none; }
-.ds-row[data-run="running"] .ds-dot { background: var(--net); }
-.ds-row[data-run="halt"] .ds-dot { background: var(--warn); }
+.ds-row[data-outcome="running"] .ds-dot { background: var(--net); }
+.ds-row[data-outcome="completed"] .ds-dot { background: var(--ok); }
+.ds-row[data-outcome="failed"] .ds-dot { background: var(--err); }
+.ds-row[data-outcome="awaiting"] .ds-dot { background: var(--warn); }
 .ds-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ds-title mark { background: color-mix(in srgb, var(--warn) 22%, transparent); color: inherit; border-radius: var(--r-xs); padding: 0 1px; }
 .ds-row .ds-meta, .ds-meta { font: var(--w-reg) var(--fs-micro) var(--ds-ui); font-variant-numeric: tabular-nums; color: var(--faint); white-space: nowrap; }
@@ -36,7 +38,9 @@
 .ds-row:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
 .ds-row[data-busy] { opacity: .55; }
 .ds-row .ds-dot { display: none; }
-.ds-row[data-run] .ds-dot, .ds-row[data-unread] .ds-dot { display: block; }
+.ds-row[data-run="running"] .ds-dot,
+.ds-row[data-outcome] .ds-dot,
+.ds-row[data-unread] .ds-dot { display: block; }
 .ds-row:has(> .session-select) > .ds-lead { display: none; }
 .ds-row > .session-select { margin: 0; flex: none; }
 .ds-row > .sessedit { flex: 1; min-width: 0; }

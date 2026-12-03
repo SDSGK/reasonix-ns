@@ -34,6 +34,81 @@ export const ranShort = (p: Tool["profile"]): string => {
   return at >= 0 ? `…/${p.model.slice(at + 1)}` : p.model;
 };
 
+// What a delegate is called: the task it was given when the kernel said so,
+// and the profile's own name otherwise. Two runs of the same skill are told
+// apart by the first, where the name says the same thing about both.
+export interface DelegateNames {
+  /** The brief the model wrote: what this delegate is doing. */
+  title: string;
+  /** The whole of it, for the reader who wants the sentence the row cut. */
+  full: string;
+  /** The skill or tool that runs it, when that says something the brief does not. */
+  origin: string;
+}
+
+// A brief is a sentence the model wrote, and a row is not a place for a
+// paragraph: what does not fit is cut, and the whole of it stays in the row's
+// title for the reader who wants it.
+const BRIEF_MAX = 48;
+
+const trimBrief = (s: string): string => {
+  const chars = [...s];
+  return chars.length > BRIEF_MAX ? `${chars.slice(0, BRIEF_MAX - 1).join("")}…` : s;
+};
+
+export const delegateNames = (label?: string, name?: string): DelegateNames => {
+  const brief = (label ?? "").trim();
+  const who = (name ?? "").trim();
+  return brief && brief !== who
+    ? { title: trimBrief(brief), full: brief, origin: who }
+    : { title: who, full: who, origin: "" };
+};
+
+// How many sub-agents the session holds, and where each one stands. A
+// dispatch that opened several sub-agents counts them all under the state the
+// dispatch itself reached: the transcript says one thing about the batch.
+export interface SubagentCounts {
+  running: number;
+  done: number;
+  failed: number;
+  total: number;
+}
+
+export const countsOf = (tasks: { running: boolean; tool: Tool }[]): SubagentCounts => {
+  let running = 0;
+  let done = 0;
+  let failed = 0;
+  for (const x of tasks) {
+    const n = agentsOf(x.tool);
+    const status = delegateStatus(x.running, x.tool);
+    if (status === "running") running += n;
+    else if (status === "done") done += n;
+    else failed += n;
+  }
+  return { running, done, failed, total: running + done + failed };
+};
+
+// What a run is called: a skill run is told apart by the brief the model
+// wrote, since the skill's own name says the same thing about every run of
+// it; a dispatched task keeps the title the model gave it.
+export const runNames = (run: { name: string; label?: string; kind: string }): DelegateNames =>
+  run.kind === "skill"
+    ? delegateNames(run.label, run.name)
+    : { title: run.name, full: run.name, origin: run.label ?? "" };
+
+// Where a delegate stands in the order a reader wants it: what is still
+// working first, then what landed, then what broke. A broken one is last
+// because it is the one the reader will look at on purpose, not the one
+// they are waiting on.
+export const stateRank = (status: DelegateStatus): number =>
+  status === "running" ? 0 : status === "done" ? 1 : 2;
+
+// byStateFirst orders delegates by where they stand, keeping the order they
+// came in among equals: a sort that is stable, so two sub-agents that
+// finished together still read in the order they were sent out.
+export const byStateFirst = <T,>(items: T[], status: (x: T) => DelegateStatus): T[] =>
+  [...items].sort((a, b) => stateRank(status(a)) - stateRank(status(b)));
+
 export type DelegateStatus = "running" | "refused" | "failed" | "done";
 
 // A host refusal names a call that never started; a failure is one that began

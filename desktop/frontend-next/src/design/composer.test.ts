@@ -24,3 +24,31 @@ describe("the composer's model pill in a narrow conversation", () => {
     expect(composer).toMatch(/@container conversation \(max-width: 720px\)\s*\{\s*\.compose \.studio-model-control \{ max-width: clamp\(84px, 40cqw, 220px\)/);
   });
 });
+
+describe("the composer's tool row", () => {
+  // The two that work on what is being written stand just left of the model
+  // that would answer them. The order is what puts them there; the free space
+  // of the row is taken by the first of the two, so the model keeps the
+  // right-hand end and the two sit against it.
+  it("puts the side question and the rewrite just left of the model picker", () => {
+    expect(rule(':root:not([data-fold~="phone"]) .compose .turntools > .studio-sideask')).toMatch(/order:\s*5/);
+    expect(rule(':root:not([data-fold~="phone"]) .compose .turntools > .studio-refine')).toMatch(/order:\s*5/);
+  });
+
+  it("leaves the free space of the row to them, not to the model", () => {
+    expect(rule(".compose .studio-model-group")).not.toMatch(/margin-left:\s*auto/);
+    expect(rule(':root:not([data-fold~="phone"]) .compose .turntools > .studio-sideask')).toMatch(/margin-left:\s*auto/);
+  });
+
+  // Without a side question to take it, the rewrite takes the space itself.
+  it("gives the space to the rewrite when there is no side question", () => {
+    expect(rule(':root:not([data-fold~="phone"]) .compose .turntools:not(:has(.studio-sideask)) > .studio-refine')).toMatch(/margin-left:\s*auto/);
+  });
+
+  // The way to bring work in wears a frame of its own, the way the phone
+  // already draws it.
+  it("gives the add-file button a frame of its own", () => {
+    expect(rule(".compose .studio-addfile")).toMatch(/border:\s*1px solid var\(--border\)/);
+    expect(rule(".compose .studio-addfile")).toMatch(/border-radius:\s*50%/);
+  });
+});

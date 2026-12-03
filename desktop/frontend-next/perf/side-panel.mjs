@@ -1,5 +1,5 @@
-// The side question opens from the button in the composer, above the composer
-// and inside the conversation's own column — never over what sits beside or
+// The side question opens from the switch in the window's title bar and floats
+// in the conversation's own top-right corner — never over what sits beside or
 // above it, whether the file panel is open or not and at any width.
 import { chromium } from "playwright";
 import { mkdir } from "node:fs/promises";
@@ -27,25 +27,27 @@ for (const scheme of ["light", "dark"]) {
       await page.locator('.navbtn[aria-label="文件"]').first().click();
       await page.waitForSelector(".workbench-filelist button");
     }
-    const more = page.locator(".compose .turn-more");
-    if (await more.isVisible()) await more.click();
-    await page.locator('[data-action="side.toggle"]').click();
+    const fold = page.locator(".chrome .r-more");
+    if (await fold.isVisible()) {
+      await fold.click();
+      await page.waitForTimeout(200);
+    }
+    await page.locator('.chrome [data-action="side.toggle"]').click();
     await page.waitForSelector(".sidepanel");
     await page.waitForTimeout(250);
     const r = await page.evaluate(() => {
       const box = (el) => (el ? (({ left, top, right, bottom }) => ({ left, top, right, bottom }))(el.getBoundingClientRect()) : null);
       const panel = document.querySelector(".sidepanel");
-      const compose = panel.closest(".compose");
-      const pane = compose.closest(".pane");
+      const pane = panel.closest(".pane");
       const beside = [...document.querySelectorAll(".workbench-filelist, .workbench-explorer-head")].filter((el) => !pane.contains(el)).map(box);
-      return { panel: box(panel), compose: box(compose), pane: box(pane), beside, vw: innerWidth, vh: innerHeight, button: box(document.querySelector('[data-action="side.toggle"]')) };
+      return { panel: box(panel), pane: box(pane), beside, vw: innerWidth, vh: innerHeight, button: box(document.querySelector('.chrome [data-action="side.toggle"]')) };
     });
     const p = r.panel;
-    check(`${label}: it sits above the composer`, p.bottom <= r.compose.top + 1 && r.compose.top - p.bottom < 24, `bottom ${Math.round(p.bottom)}, composer top ${Math.round(r.compose.top)}`);
+    check(`${label}: it floats in the conversation's top-right corner`, p.right <= r.pane.right + 1 && p.top <= r.pane.top + 40, `panel top ${Math.round(p.top)}, pane top ${Math.round(r.pane.top)}`);
     check(`${label}: it stays inside its pane`, p.left >= r.pane.left - 1 && p.right <= r.pane.right + 1 && p.top >= r.pane.top - 1, `panel ${Math.round(p.left)}–${Math.round(p.right)}, pane ${Math.round(r.pane.left)}–${Math.round(r.pane.right)}`);
     check(`${label}: it stays inside the window`, p.left >= 0 && p.right <= r.vw && p.top >= 0 && p.bottom <= r.vh);
     check(`${label}: it does not cover the file panel`, r.beside.every((b) => p.right <= b.left || p.left >= b.right || p.bottom <= b.top || p.top >= b.bottom), files ? `${r.beside.length} file panel parts` : "no file panel");
-    check(`${label}: it opens above the button that asked`, p.bottom <= r.button.top && p.left <= r.button.left + 1, `button ${Math.round(r.button.left)}`);
+    check(`${label}: it opens below the title bar that asked`, p.top >= r.button.bottom, `button bottom ${Math.round(r.button.bottom)}`);
     const draft = page.locator('[data-action-change="side.draft"]');
     await draft.fill("解释这个函数如何处理错误。".repeat(50));
     await page.locator('[data-action="side.send"]').click();
@@ -53,6 +55,12 @@ for (const scheme of ["light", "dark"]) {
     await draft.fill("keep this draft");
     const collapse = page.locator('[data-action="side.collapse"]');
     await collapse.click();
+    // The panel folds with a transition, so its height is only final once the
+    // fold has settled; measuring mid-way reads a height it never had.
+    await page.waitForFunction(() => {
+      const el = document.querySelector(".sidepanel");
+      return !!el && el.getBoundingClientRect().height < 72;
+    });
     const hidden = await draft.isHidden();
     const compact = await page.locator(".sidepanel").evaluate((el) => {
       const b = el.getBoundingClientRect();

@@ -78,7 +78,7 @@ describe("telling parallel sub-agents apart", () => {
 
   it("names each row by the kernel's task label, in full on hover", () => {
     const out = html([...row("a", "Audit the retry backoff"), ...row("b", "Check the docs build")]);
-    expect(out).toContain('<span class="lbl" title="Audit the retry backoff">Audit the retry backoff</span>');
+    expect(out).toContain('<span class="nm" title="Audit the retry backoff">Audit the retry backoff');
     expect(out).toContain('title="Check the docs build"');
   });
 

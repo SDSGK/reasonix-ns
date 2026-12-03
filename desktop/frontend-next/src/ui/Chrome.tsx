@@ -4,6 +4,7 @@ import { t } from "../i18n";
 import { host as hostBridge } from "../port/host";
 import { requestLeaveAgent, useAgentCrumb } from "./agentCrumb";
 import { toggleAgentDeck, useAgentsRail } from "./agentRail";
+import { toggleSidePanel, useSidePanelOpen } from "./sideOpen";
 import { AgentAvatar } from "./cards/SubagentGroup";
 import type { HubPort } from "../port/hub";
 import type { AccountState, AgentPort, SessionStatus, WorkspaceInfo } from "../port/port";
@@ -48,14 +49,17 @@ interface Props {
   // The window's port, for what belongs to the window rather than a pane.
   hub?: HubPort;
   onError?: (e: unknown) => void;
+  // The focused pane's own name: the badge names that session's sub-agents,
+  // and not the ones a session the reader has left behind.
+  scope?: string;
 }
-export function Chrome({ port, status, workspace: ws, title, steer, account, host, theme, onTheme, onFind, view, rows, surfaces, onView, hub, onError }: Props) {
+export function Chrome({ port, status, workspace: ws, title, steer, account, host, theme, onTheme, onFind, view, rows, surfaces, onView, hub, onError, scope = "" }: Props) {
   const root = status?.workspaceRoot || status?.cwd || "";
   const project = root ? base(root) : "—";
   // The sub-agent the reader is inside, named by the pane that shows it.
   const crumb = useAgentCrumb();
   // The focused pane's delegate summary, which the badge names.
-  const agentsRail = useAgentsRail();
+  const agentsRail = useAgentsRail(scope);
   // The folder mark opens the project itself. Only a shell that can enter a
   // folder offers it, and only once a pane names where that folder is; a
   // pane driven from another machine names a path this shell cannot enter,
@@ -70,6 +74,8 @@ export function Chrome({ port, status, workspace: ws, title, steer, account, hos
   const gathered = useFolded("bar") || phone;
   const device = useViewer();
   const reachable = useReachable();
+  // Whether the side conversation's panel stands open in the pane in front.
+  const sideOpen = useSidePanelOpen(scope);
   const [more, setMore] = useState(false);
   const group = useRef<HTMLDivElement>(null);
   const shut = useCallback(() => setMore(false), []);
@@ -132,11 +138,13 @@ export function Chrome({ port, status, workspace: ws, title, steer, account, hos
             className="agentrail-badge"
             data-action="agentrail.badge"
             title={t("查看本会话的子智能体")}
-            onClick={() => toggleAgentDeck()}
+            onClick={() => toggleAgentDeck(scope)}
           >
             <span aria-hidden="true">⏱</span>
             <b>{t("{n} 个子智能体", { n: agentsRail.total })}</b>
-            {agentsRail.live > 0 && <span className="agentrail-live">{t("运行中", { n: agentsRail.live })}</span>}
+            {agentsRail.running > 0 && <span className="agentrail-live">{t("subagent.badge.running", { n: agentsRail.running })}</span>}
+            {agentsRail.done > 0 && <span className="agentrail-done">{t("subagent.badge.done", { n: agentsRail.done })}</span>}
+            {agentsRail.failed > 0 && <span className="agentrail-failed">{t("subagent.badge.failed", { n: agentsRail.failed })}</span>}
           </button>
         )}
         {phone && device && (
@@ -173,6 +181,18 @@ export function Chrome({ port, status, workspace: ws, title, steer, account, hos
             title={t("common.find_in_this_conversation")} shortcut={chord("F")}
           >
             <StudioIcon name="search" />
+          </TooltipButton>
+        )}
+        {port && (
+          <TooltipButton
+            className="thbtn side-entry"
+            data-action="side.toggle"
+            aria-label={t("composer.side_question")}
+            aria-pressed={sideOpen}
+            onClick={() => toggleSidePanel(scope)}
+            title={t("composer.side_question")}
+          >
+            <StudioIcon name="chat" />
           </TooltipButton>
         )}
         {hub && onError && <PhonePop hub={hub} />}

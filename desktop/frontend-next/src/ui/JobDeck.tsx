@@ -3,6 +3,7 @@ import { t } from "../i18n";
 import type { JobEntry } from "../port/port";
 import { JobName, jobName } from "./panels/JobName";
 import { jobElapsed } from "./panels/jobElapsed";
+import { notableJobs } from "./panels/jobNotable";
 
 const ENDED: Record<string, string> = { done: "common.done_2", failed: "common.failed", killed: "plan.stopped", interrupted: "common.interrupted" };
 
@@ -18,7 +19,8 @@ export function JobDeck({ jobs, onCancel, onView, onClear }: {
   const [armed, setArmed] = useState("");
   const [stopping, setStopping] = useState<ReadonlySet<string>>(new Set());
   const live = jobs.filter((j) => j.status === "running");
-  const ended = jobs.filter((j) => j.status !== "running");
+  const allEnded = jobs.filter((j) => j.status !== "running");
+  const ended = notableJobs(jobs).filter((j) => j.status !== "running");
   useEffect(() => {
     if (!armed) return;
     const timer = setTimeout(() => setArmed(""), 3000);
@@ -80,7 +82,7 @@ export function JobDeck({ jobs, onCancel, onView, onClear }: {
         <section aria-label={t("panels.ended_n", { n: ended.length })}>
           <header className="job-deck-head">
             <b>{t("panels.ended_n", { n: ended.length })}</b>
-            {onClear && <button type="button" className="agent-quiet" data-action="job.clear" onClick={() => onClear(ended.map((j) => j.id))}>{t("panels.clear")}</button>}
+            {onClear && <button type="button" className="agent-quiet" data-action="job.clear" onClick={() => onClear(allEnded.map((j) => j.id))}>{t("panels.clear")}</button>}
           </header>
           {ended.map(row)}
           <p className="job-deck-note">{t("panels.ended_jobs_stay")}</p>

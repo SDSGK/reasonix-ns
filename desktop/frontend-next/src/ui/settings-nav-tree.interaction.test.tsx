@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { cleanup, act, fireEvent, render } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import "./testkit";
 import { SettingsNav } from "./SettingsNav";
@@ -85,14 +85,21 @@ describe("the settings column as a tree", () => {
   });
 
   it("folds a section away and opens another one", () => {
+    vi.useFakeTimers();
     draw("session");
     const twist = document.querySelector<HTMLElement>('.prefs-twist[data-value="session"]')!;
     expect(twist.getAttribute("aria-expanded")).toBe("true");
     fireEvent.click(twist);
+    // The fold is read, not blinked: the tree stays on screen while it
+    // closes, and is taken away once the fold is over.
+    const closing = document.querySelector<HTMLElement>(".prefs-tree")!;
+    expect(closing.getAttribute("data-closing")).toBe("");
+    act(() => { vi.advanceTimersByTime(240); });
     expect(document.querySelectorAll(".prefs-tree")).toHaveLength(0);
     fireEvent.click(document.querySelector('.prefs-twist[data-value="tools"]')!);
     expect(document.querySelectorAll(".prefs-tree")).toHaveLength(1);
     expect(leaf("approval")).not.toBeNull();
+    vi.useRealTimers();
   });
 
   it("hangs a region under the block that holds it", () => {
@@ -101,6 +108,23 @@ describe("the settings column as a tree", () => {
     expect(region).not.toBeNull();
     const order = [...document.querySelectorAll(".prefs-leaf")].map((el) => el.getAttribute("data-target"));
     expect(order.indexOf("persona")).toBeGreaterThan(order.indexOf("agent-presets"));
+  });
+
+  it("lists the blocks in the order the page draws them", () => {
+    // The page lays its blocks out where it reads best, not in the order the
+    // catalogue files them. The list follows the page, so a reader who picks
+    // a name lands on the block that name is on.
+    draw("session", { order: ["approval", "ask-timeout"] });
+    const order = [...document.querySelectorAll(".prefs-leaf")].map((el) => el.getAttribute("data-target"));
+    expect(order.indexOf("approval")).toBeLessThan(order.indexOf("ask-timeout"));
+  });
+
+  it("marks the block the reader is on", () => {
+    draw("session", { current: "ask-timeout" });
+    const here = document.querySelector<HTMLElement>('.prefs-leaf[data-target="ask-timeout"]');
+    expect(here?.getAttribute("aria-current")).toBe("true");
+    const other = document.querySelector<HTMLElement>('.prefs-leaf[data-target="session-ref"]');
+    expect(other?.hasAttribute("aria-current")).toBe(false);
   });
 
   it("names every action it renders among the ones the registry knows", () => {

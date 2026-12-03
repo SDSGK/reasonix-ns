@@ -1,5 +1,5 @@
 import type { Adjudications, BrowserToolsSettings, SubagentClaimsSettings, WriteLeaseSettings, PlanApprovalSettings, DefaultModeSettings, ToolSettings, PeerReceipt, PeersState, PeersSettings, PeersSettingsEdit, PeerRemember, ConfigProblem, ConfigRepair, PermissionLists, PermissionRules, SandboxSettings, UpdateMode } from "./port";
-import type { AskTimeoutSettings, ModStatus, ModsSettings, ModsSettingsEdit, SessionRefSettings, AutoArchiveSettings, ChangedFilesSettings, FeedbackLevelNotices, FoldWorkSettings, ChangedSettings, TurnNarrationSettings, ObservabilityPatch, ObservabilitySettings, WebAccessPatch, WebAccessSettings, SearxngProbe, DisplayCurrencyMode, DisplayCurrencySettings, ProgressWatchSettings, WorkspaceRoots } from "./boundary";
+import type { AskTimeoutSettings, ModStatus, ModsSettings, ModsSettingsEdit, SessionRefSettings, AutoArchiveSettings, WikiSettings, ChangedFilesSettings, FeedbackLevelNotices, FoldWorkSettings, ChangedSettings, TurnNarrationSettings, ObservabilityPatch, ObservabilitySettings, WebAccessPatch, WebAccessSettings, SearxngProbe, DisplayCurrencyMode, DisplayCurrencySettings, ProgressWatchSettings, WorkspaceRoots } from "./boundary";
 import { mockMods } from "./mock_mods";
 import type { ScheduleBoard, ScheduleDraft, SchedulePreview, ScheduleResultView, ScheduleView } from "./schedule";
 import { HttpError } from "./http_error";
@@ -355,6 +355,17 @@ export class MockBoundary extends MockShell {
     if (s.days < 1 || s.days > 3650) throw new Error("auto archive setting out of range");
     this.archive = { ...this.archive, ...s };
     return { ...this.archive };
+  }
+
+  private wiki: WikiSettings = { inject: true, path: "/Users/you/.reasonix/config.toml" };
+
+  async wikiSettings(): Promise<WikiSettings> {
+    return { ...this.wiki };
+  }
+
+  async saveWikiSettings(s: Pick<WikiSettings, "inject">): Promise<WikiSettings> {
+    this.wiki = { ...this.wiki, ...s };
+    return { ...this.wiki };
   }
   private personaState: PersonaSettings = {
     prefix: "", suffix: "", include_runtime_context: true,

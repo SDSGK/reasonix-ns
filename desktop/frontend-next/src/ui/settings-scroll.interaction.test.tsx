@@ -7,7 +7,7 @@ import { Settings } from "./Settings";
 import { MockPort } from "../port/mock";
 import { MockHub } from "../port/mock_hub";
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); delete document.documentElement.dataset.fold; });
 
 function draw(at: string, port = new MockPort()) {
   render(<Settings
@@ -70,6 +70,14 @@ function anchorScrolling() {
   });
 }
 
+// The blocks the page draws, and the room the landing has to leave for what
+// sits above them. On a wide window the index of the page lives in the tree
+// on the left, so nothing is stuck above the column and a landing only has
+// to leave a little air. On a narrow one the index is still a sticky bar of
+// its own, and a landing has to clear it.
+const WIDE_TOP = 484;
+const NARROW_TOP = 420;
+
 it("keeps a search result's anchor after switching away from a scrolled category", async () => {
   const scroll = anchorScrolling();
   draw("session");
@@ -79,8 +87,8 @@ it("keeps a search result's anchor after switching away from a scrolled category
   const target = document.querySelector<HTMLElement>('[data-setting="contrast"]')!;
   expect(target.hasAttribute("data-landed")).toBe(true);
   expect(scroll.mock.contexts).toContain(screen.getByRole("tabpanel"));
-  expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ top: 420 }));
-  expect(screen.getByRole("tabpanel").scrollTop).toBe(420);
+  expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ top: WIDE_TOP }));
+  expect(screen.getByRole("tabpanel").scrollTop).toBe(WIDE_TOP);
 });
 
 it("lands on an initial anchor and scrolls it into view", async () => {
@@ -90,8 +98,18 @@ it("lands on an initial anchor and scrolls it into view", async () => {
   const target = document.querySelector<HTMLElement>('[data-setting="contrast"]')!;
   expect(target.hasAttribute("data-landed")).toBe(true);
   expect(scroll.mock.contexts).toContain(screen.getByRole("tabpanel"));
-  expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ top: 420 }));
-  expect(screen.getByRole("tabpanel").scrollTop).toBe(420);
+  expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ top: WIDE_TOP }));
+  expect(screen.getByRole("tabpanel").scrollTop).toBe(WIDE_TOP);
+});
+
+it("clears the sticky index of the page when the window is narrow", async () => {
+  document.documentElement.dataset.fold = "phone";
+  const scroll = anchorScrolling();
+  draw("appearance:contrast");
+  await screen.findByRole("tab", { name: /^外观/, selected: true });
+  expect(document.querySelector(".page-index")).not.toBeNull();
+  expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ top: NARROW_TOP }));
+  expect(screen.getByRole("tabpanel").scrollTop).toBe(NARROW_TOP);
 });
 
 it("waits for a delayed setting before starting the landing feedback lifetime", async () => {
@@ -109,7 +127,7 @@ it("waits for a delayed setting before starting the landing feedback lifetime", 
   expect(target.getAttribute("data-landed")).toBe("");
   expect(target.hasAttribute("data-landed")).toBe(true);
   expect(scroll.mock.contexts).toContain(screen.getByRole("tabpanel"));
-  expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ top: 420 }));
+  expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ top: WIDE_TOP }));
 });
 
 it("lands on a searched setting that arrives after navigation", async () => {
@@ -126,7 +144,7 @@ it("lands on a searched setting that arrives after navigation", async () => {
   expect(target.getAttribute("data-landed")).toBe("");
   expect(target.hasAttribute("data-landed")).toBe(true);
   expect(scroll.mock.contexts).toContain(screen.getByRole("tabpanel"));
-  expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ top: 420 }));
+  expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ top: WIDE_TOP }));
 });
 
 it("cancels a pending landing when the user chooses another category", async () => {
