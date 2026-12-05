@@ -2,6 +2,7 @@ package serve
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -25,6 +26,21 @@ type wikiView struct {
 	Doc          string    `json:"doc,omitempty"`
 }
 
+// wikiViewOf is the one place a facts record becomes what the sidebar reads.
+func wikiViewOf(dir string, facts projectwiki.Facts) wikiView {
+	return wikiView{
+		Root:         dir,
+		Exists:       true,
+		Path:         filepath.Join(projectwiki.DirName, projectwiki.DocName),
+		GeneratedAt:  facts.GeneratedAt,
+		Generator:    facts.Generator,
+		Summary:      facts.Summary,
+		Languages:    facts.Languages,
+		TopDirs:      facts.TopDirs,
+		Dependencies: len(facts.Dependencies),
+	}
+}
+
 // workspaceWiki answers what the sidebar asks about a project's wiki. It
 // reads only: generating one is the other endpoint's job.
 func (h *Hub) workspaceWiki(w http.ResponseWriter, r *http.Request) {
@@ -42,18 +58,9 @@ func (h *Hub) workspaceWiki(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, wikiView{Root: dir, Path: filepath.Join(projectwiki.DirName, projectwiki.DocName)})
 		return
 	}
-	writeJSON(w, wikiView{
-		Root:         dir,
-		Exists:       true,
-		Path:         filepath.Join(projectwiki.DirName, projectwiki.DocName),
-		GeneratedAt:  facts.GeneratedAt,
-		Generator:    facts.Generator,
-		Summary:      facts.Summary,
-		Languages:    facts.Languages,
-		TopDirs:      facts.TopDirs,
-		Dependencies: len(facts.Dependencies),
-		Doc:          projectwiki.Render(facts),
-	})
+	view := wikiViewOf(dir, facts)
+	view.Doc = projectwiki.Render(facts)
+	writeJSON(w, view)
 }
 
 // generateWorkspaceWiki writes a project's wiki. The scan reads files and
@@ -86,15 +93,48 @@ func (h *Hub) generateWorkspaceWiki(w http.ResponseWriter, r *http.Request) {
 		saveFailed(w, http.StatusInternalServerError, "wiki.scan_failed", err)
 		return
 	}
-	writeJSON(w, wikiView{
-		Root:         dir,
-		Exists:       true,
-		Path:         filepath.Join(projectwiki.DirName, projectwiki.DocName),
-		GeneratedAt:  facts.GeneratedAt,
-		Generator:    facts.Generator,
-		Summary:      facts.Summary,
-		Languages:    facts.Languages,
-		TopDirs:      facts.TopDirs,
-		Dependencies: len(facts.Dependencies),
-	})
+	writeJSON(w, wikiViewOf(dir, facts))
+}
+
+// saveWorkspaceWikiSummary puts a narrative into a wiki that already exists and
+// changes nothing else: the facts are read back and written again as the scan
+// left them, so prose can never reshape the structured file.
+func (h *Hub) saveWorkspaceWikiSummary(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Root    string `json:"root"`
+		Summary string `json:"summary"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+		badBody(w)
+		return
+	}
+	dir, err := resolveWorkspaceDir(strings.TrimSpace(body.Root))
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	facts, ok, err := projectwiki.Load(dir)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	if !ok {
+		// A narrative with no scan under it says nothing about the project, so
+		// the scan has to have run first. The refusal writes nothing.
+		saveFailed(w, http.StatusConflict, "wiki.scan_failed", errors.New("the project wiki has not been generated yet"))
+		return
+	}
+	if strings.TrimSpace(body.Summary) == "" {
+		// An empty narrative would drop the words already there, which is not
+		// what a call that only ever adds prose came to do.
+		missingField(w, "summary")
+		return
+	}
+	facts.SetSummary(body.Summary)
+	facts.GeneratedAt = time.Now()
+	if err := projectwiki.Save(dir, facts); err != nil {
+		saveFailed(w, http.StatusInternalServerError, "wiki.scan_failed", err)
+		return
+	}
+	writeJSON(w, wikiViewOf(dir, facts))
 }

@@ -9,6 +9,7 @@
 package projectwiki
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,6 +20,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"reasonix/internal/base/filelock"
 	"reasonix/internal/base/fileutil"
 )
 
@@ -37,6 +39,9 @@ const (
 	// wiki stays on disk, so a project too big for the budget loses detail,
 	// not its file.
 	InjectLimit = 6000
+	// SummaryLimit is the character budget of the narrative a model may write
+	// into a wiki: it is prose for orientation, not a document of its own.
+	SummaryLimit = 2000
 )
 
 // Dependency is one declared dependency of the project.
@@ -65,6 +70,13 @@ type Facts struct {
 	Fingerprint      string            `json:"fingerprint,omitempty"`
 	SourceEvidence   []string          `json:"source_evidence,omitempty"`
 	ManifestProjects []string          `json:"manifest_projects,omitempty"`
+}
+
+// SetSummary puts a narrative into the facts, cut to the budget on a character
+// boundary. It is the only door a model's prose comes through: the structured
+// fields beside it are the scan's, and stay the scan's.
+func (f *Facts) SetSummary(text string) {
+	f.Summary = cutRunes(strings.TrimSpace(text), SummaryLimit)
 }
 
 // Dir is the project-local directory the wiki lives in.
@@ -102,7 +114,9 @@ func Load(root string) (Facts, bool, error) {
 
 // Save writes the wiki of a project: the rendered document first, the
 // structured facts second, so a crash between the two leaves the previous
-// structured facts in charge rather than a document nothing agrees with.
+// structured facts in charge rather than a document nothing agrees with. Every
+// writer goes through the wiki's lock, so a manual regeneration and a
+// background refresh cannot interleave those two files.
 func Save(root string, facts Facts) error {
 	if strings.TrimSpace(root) == "" {
 		return errors.New("projectwiki: empty project root")
@@ -115,6 +129,18 @@ func Save(root string, facts Facts) error {
 	if err := os.MkdirAll(Dir(root), 0o755); err != nil {
 		return err
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), lockTimeout)
+	defer cancel()
+	release, err := filelock.Acquire(ctx, lockPath(root))
+	if err != nil {
+		return err
+	}
+	defer release()
+	return saveLocked(root, facts)
+}
+
+// saveLocked writes the two files of a wiki whose lock the caller already holds.
+func saveLocked(root string, facts Facts) error {
 	doc := []byte(Render(facts))
 	if err := fileutil.AtomicWriteFile(DocPath(root), doc, 0o644); err != nil {
 		return err
@@ -186,7 +212,12 @@ func writeSection(b *strings.Builder, title, body string) {
 // summary, not the wiki: the full document stays on disk and the model is
 // told where to find it, so the budget is spent on what a model cannot
 // infer cheaply.
-func Block(f Facts) string {
+func Block(f Facts) string { return BlockFor(f, false) }
+
+// BlockFor renders the block, saying so when the project has moved on since the
+// scan: a map that quietly misdescribes a project is worse than one that admits
+// its age.
+func BlockFor(f Facts, stale bool) string {
 	var head strings.Builder
 	name := filepath.Base(f.ProjectRoot)
 	if name == "" || name == "." {
@@ -224,16 +255,21 @@ func Block(f Facts) string {
 	if len(f.Conventions) > 0 {
 		head.WriteString("约定: " + strings.Join(conventionNames(f.Conventions), "; ") + "\n")
 	}
+	var tail strings.Builder
+	if stale {
+		tail.WriteString("注意: 项目在上次扫描后有改动，此信息可能陈旧；需要时请自行 read_file 或重新扫描。\n")
+	}
 	// The pointer to the full wiki is the one line that must survive every
 	// truncation: without it the model cannot ask for the rest.
-	tail := "（完整 wiki: " + filepath.Join(DirName, DocName) + "，需要时自行 read_file）\n"
+	tail.WriteString("（完整 wiki: " + filepath.Join(DirName, DocName) + "，需要时自行 read_file）\n")
 	if !f.GeneratedAt.IsZero() {
-		tail += "生成时间: " + f.GeneratedAt.Format("2006-01-02 15:04") + "\n"
+		tail.WriteString("生成时间: " + f.GeneratedAt.Format("2006-01-02 15:04") + "\n")
 	}
-	if utf8.RuneCountInString(head.String())+utf8.RuneCountInString(tail) <= InjectLimit {
-		return head.String() + tail
+	headText, tailText := head.String(), tail.String()
+	if utf8.RuneCountInString(headText)+utf8.RuneCountInString(tailText) <= InjectLimit {
+		return headText + tailText
 	}
-	return truncateBlock(head.String(), tail)
+	return truncateBlock(headText, tailText)
 }
 
 // truncateBlock drops whole trailing sections until the block fits the
@@ -316,7 +352,7 @@ func conventionNames(conventions []string) []string {
 // so the same project always produces the same block.
 func scriptNames(scripts map[string]string) []string {
 	order := []string{"dev", "start", "build", "test", "lint", "typecheck", "preview", "serve"}
-	names := make([]string, 0, len(order))
+	names := make([]string, 0, len(scripts))
 	for _, name := range order {
 		cmd, ok := scripts[name]
 		if !ok || strings.TrimSpace(cmd) == "" {

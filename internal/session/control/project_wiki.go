@@ -1,12 +1,12 @@
 package control
 
 import (
-	"os"
+	"log/slog"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"reasonix/internal/base/nilutil"
 	"reasonix/internal/contract/event"
@@ -23,11 +23,17 @@ type projectWikiManager struct {
 	// switch, so it is atomic rather than a field under the cache lock.
 	enabled atomic.Bool
 	debt    projectionDebt
+	// auto paces the automatic rescan of a project that moved on; nil when
+	// there is no project root to rescan.
+	auto *projectwiki.AutoRefresh
 
 	mu      sync.Mutex
 	stamp   string
 	block   string
 	present bool
+	// stale says the project moved on since the wiki was scanned, which the
+	// block the model reads has to admit.
+	stale bool
 	// facts are what the block was rendered from: the map the model was
 	// handed, kept so the reader can be told the same thing.
 	facts projectwiki.Facts
@@ -48,6 +54,9 @@ const projectWikiClearedBlock = "此项目的项目 Wiki 已不存在，先前�
 // model has been told.
 func newProjectWikiManager(root string, enabled bool) *projectWikiManager {
 	m := &projectWikiManager{root: strings.TrimSpace(root)}
+	if m.root != "" {
+		m.auto = projectwiki.NewAutoRefresh(m.root, time.Now)
+	}
 	m.enabled.Store(enabled)
 	return m
 }
@@ -68,6 +77,7 @@ func (m *projectWikiManager) owedBlock() string {
 	if m == nil || !m.enabled.Load() || m.root == "" {
 		return ""
 	}
+	m.rescanIfDue()
 	block := m.current()
 	if block == "" {
 		return ""
@@ -80,6 +90,15 @@ func (m *projectWikiManager) owedBlock() string {
 	}
 	m.noteInjection()
 	return owed
+}
+
+// rescanIfDue lets a wiki whose project moved on catch up, at the pace the
+// debounce and the interval allow. A turn is the idle moment, so nothing runs
+// behind a session that has ended.
+func (m *projectWikiManager) rescanIfDue() {
+	if _, _, err := m.auto.Run(); err != nil {
+		slog.Warn("control: refresh project wiki", "root", m.root, "err", err)
+	}
 }
 
 // noteInjection records that this turn is carrying the wiki to the model, so
@@ -165,23 +184,29 @@ func (c *Controller) announceWikiInjection(input string) {
 
 // current renders the block, re-reading only when the wiki file changed.
 func (m *projectWikiManager) current() string {
-	metaPath := projectwiki.MetaPath(m.root)
-	info, err := os.Stat(metaPath)
-	if err != nil {
+	stamp := projectwiki.MetaStamp(m.root)
+	if stamp == "" {
 		return m.cleared()
 	}
-	stamp := stampOf(info)
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if stamp == m.stamp && m.present {
-		return m.block
+	if stamp != m.stamp || !m.present {
+		facts, ok, err := projectwiki.Load(m.root)
+		if err != nil || !ok {
+			m.stamp, m.block, m.present, m.stale = stamp, "", false, false
+			return ""
+		}
+		m.stamp, m.present, m.facts = stamp, true, facts
 	}
-	facts, ok, err := projectwiki.Load(m.root)
-	if err != nil || !ok {
-		m.stamp, m.block, m.present = stamp, "", false
-		return ""
+	// The project may have moved on while the wiki file did not, so staleness
+	// is asked of the project rather than of the file's timestamp.
+	stale := projectwiki.Stale(m.root, m.facts)
+	if stale != m.stale || m.block == "" {
+		m.stale, m.block = stale, projectwiki.BlockFor(m.facts, stale)
 	}
-	m.stamp, m.block, m.present, m.facts = stamp, projectwiki.Block(facts), true, facts
+	if stale {
+		m.auto.Note()
+	}
 	return m.block
 }
 
@@ -192,12 +217,6 @@ func (m *projectWikiManager) cleared() string {
 	if !m.present {
 		return ""
 	}
-	m.stamp, m.block, m.present = "", "", false
+	m.stamp, m.block, m.present, m.stale = "", "", false, false
 	return projectWikiClearedBlock
-}
-
-// stampOf identifies a file version by its size and modification time, so a
-// rewritten wiki is noticed without reading it.
-func stampOf(info os.FileInfo) string {
-	return info.ModTime().UTC().Format("2006-01-02T15:04:05.000000000") + ":" + strconv.FormatInt(info.Size(), 10)
 }

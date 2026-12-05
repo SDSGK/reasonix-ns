@@ -118,6 +118,37 @@ func TestBlockFitsItsBudget(t *testing.T) {
 	}
 }
 
+// A model's narrative is prose for orientation, so it is cut to the budget on a
+// character boundary — a cut through a multi-byte character would leave a wiki
+// that no reader can open.
+func TestSetSummaryCutsAnOverlongNarrativeOnACharacterBoundary(t *testing.T) {
+	facts := Facts{Schema: Schema, ProjectRoot: "/tmp/demo", Generator: "scan/v1", Summary: "scanned"}
+	facts.SetSummary("  " + strings.Repeat("叙", SummaryLimit+500) + "  ")
+	if n := utf8.RuneCountInString(facts.Summary); n != SummaryLimit {
+		t.Fatalf("summary is %d chars, budget is %d", n, SummaryLimit)
+	}
+	if !utf8.ValidString(facts.Summary) {
+		t.Fatalf("summary is not valid UTF-8: %q", facts.Summary)
+	}
+	if !strings.HasPrefix(facts.Summary, "叙") {
+		t.Fatalf("summary = %q, want the trimmed text", facts.Summary)
+	}
+}
+
+// A narrative shorter than the budget is kept whole, and an empty one clears
+// the field rather than leaving the scan's sentence behind it.
+func TestSetSummaryKeepsAShortNarrativeWhole(t *testing.T) {
+	facts := Facts{Summary: "scanned"}
+	facts.SetSummary("一个演示项目：Vite + Vue，入口在 src/main.ts。")
+	if facts.Summary != "一个演示项目：Vite + Vue，入口在 src/main.ts。" {
+		t.Fatalf("summary = %q", facts.Summary)
+	}
+	facts.SetSummary("   ")
+	if facts.Summary != "" {
+		t.Fatalf("summary = %q, want it cleared", facts.Summary)
+	}
+}
+
 func write(t *testing.T, path, body string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
