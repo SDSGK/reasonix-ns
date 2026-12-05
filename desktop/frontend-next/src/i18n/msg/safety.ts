@@ -15,6 +15,8 @@ export const SAFETY: Messages = {
   "safety.allow_all_confirm_go": { zh: "确认打破沙箱", en: "Confirm" },
   "safety.allow_all_confirm_hint": { zh: "命令不再关在沙箱里，也不再逐次询问。沙箱档位是这台机器上的全局设置，所有项目共用它；当前对话还有未结束的工作时，它仍按原来的边界运行。", en: "Commands run outside the sandbox and nothing asks any more. The sandbox level is a global setting every project on this machine shares; a conversation with work still in flight keeps the boundary it had." },
   "safety.allow_all_confirm_what": { zh: "全部放行（打破沙箱）会打开所有权限", en: "Allow all (breaks the sandbox) turns on every permission" },
+  "safety.allow_all_pending_state": { zh: "全局档位已关闭，但这个对话还在按原边界运行（配置写下了，运行中的对话不会被换掉）。", en: "The global level is off, but this conversation still runs on the boundary it was built with — the setting was written down, and a conversation in flight is not swapped out from under itself." },
+  "safety.allow_all_apply_now": { zh: "停止当前任务并立即生效", en: "Stop the current task and make it take effect now" },
   "safety.allow_all_group_note": { zh: "这两档都还留着边界：写入与命令仍按规则来，只是问得少一些。", en: "Both keep their boundaries: writes and commands still follow the rules, they are only asked about less often." },
   "safety.ask_group_note": { zh: "这两档随时会问你要确认，命令也仍在沙箱里。", en: "Both ask you whenever something needs a decision, and commands stay inside the sandbox." },
   "safety.allow_network_inside_the_sandbox": { zh: "沙箱里允许联网", en: "Allow network inside the sandbox" },

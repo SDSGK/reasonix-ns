@@ -150,6 +150,10 @@ export interface Tool {
   argChars?: number;
   refreshed?: boolean;
   parentId?: string;
+  // The session whose call owns this frame. A workspace fans one event stream
+  // to every window, so a sub-agent's progress is only this window's when the
+  // session it names is.
+  sessionId?: string;
   // Who initiated this call. A separate axis from Event.source, which says who
   // produced the frame: an executor frame carries calls the model asked for,
   // calls the host minted for it, and calls the provider ran on its own side.

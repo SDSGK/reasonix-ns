@@ -314,6 +314,20 @@ export class MockHub implements HubPort {
     });
   }
 
+  saveWorkspaceWikiSummary(path: string, summary: string): Promise<WorkspaceWiki> {
+    return Promise.resolve({
+      root: path,
+      exists: true,
+      path: ".reasonix/wiki.md",
+      generatedAt: new Date().toISOString(),
+      generator: "scan/v1",
+      summary,
+      languages: ["TypeScript"],
+      topDirs: ["src"],
+      dependencies: 3,
+    });
+  }
+
   removeSession(_path: string) {
     return Promise.resolve();
   }

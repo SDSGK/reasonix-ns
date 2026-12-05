@@ -486,8 +486,12 @@ export interface AgentPort extends RunningWorkPort, MemoryHoldPort, WorkspacePre
   applyBackup(planId: string, items: string[], consented: string[]): Promise<BackupApplyResult>;
   // A read-only question beside the session: its own conversation, never the
   // main transcript, billed to the session and released once it has sat idle.
+  //
+  // The signal stops an answer that is still being written: the kernel stops
+  // when the request goes away, so what has been said so far is what the
+  // reader keeps.
   openSide(): Promise<SideHandle>;
-  askSide(id: string, question: string, quotes: string[], onProgress?: (progress: SideProgress) => void): Promise<string>;
+  askSide(id: string, question: string, quotes: string[], onProgress?: (progress: SideProgress) => void, signal?: AbortSignal): Promise<string>;
   closeSide(id: string): Promise<void>;
   // The same sealed envelope as a file the person saves and opens again. The
   // window only: a paired device is refused, and no account is needed.

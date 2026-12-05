@@ -1,7 +1,7 @@
 // What a session is made of, apart from the reducer that maintains it: the
 // rows the transcript draws and the state one turn hands the next.
 import type { StateTool } from "./outputcap";
-import type { Ask, Approval, Compaction, CostCoverage, ExtensionSurface, Guardian, StoredAttachment, Via, WorkspaceLease } from "../port/wire";
+import type { Ask, Approval, Compaction, CostCoverage, ExtensionSurface, Guardian, StoredAttachment, Tool, Via, WorkspaceLease } from "../port/wire";
 import type { Sample } from "../port/tokens";
 import type { Executions } from "./executions";
 
@@ -293,4 +293,8 @@ export interface SessionState {
   // The last phase each sub-agent reported, by call id. Kept beside the cards
   // because a background child outlives the call that started it.
   subagentPhase: Record<string, string>;
+  // Progress frames whose spawning call this window has not recorded yet,
+  // keyed by that call. A frame can outrun its dispatch; one this window will
+  // never own is dropped once the hold is full.
+  subagentHeld?: Record<string, Tool[]>;
 }

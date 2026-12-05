@@ -136,13 +136,14 @@ export class SseExtensions extends SseLook {
     const held = await this.post0<{ id: string; idle_seconds?: number }>("/side", {});
     return { id: held.id, idleSeconds: held.idle_seconds ?? 0 };
   }
-  async askSide(id: string, question: string, quotes: string[], onProgress?: (progress: SideProgress) => void) {
+  async askSide(id: string, question: string, quotes: string[], onProgress?: (progress: SideProgress) => void, signal?: AbortSignal) {
     const path = "/side/" + encodeURIComponent(id) + "/ask";
     const res = await fetch(this.base + path, {
       method: "POST",
       headers: { "content-type": "application/json", accept: "text/event-stream" },
       credentials: "same-origin",
       body: JSON.stringify({ question, quotes }),
+      signal,
     });
     if (!res.ok) await SseExtensions.fail(path, res);
     return readSideAnswer(res, onProgress);

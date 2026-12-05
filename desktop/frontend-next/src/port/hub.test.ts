@@ -158,3 +158,16 @@ describe("closing a pane the kernel no longer has", () => {
     await expect(new SseHub().close("r1")).rejects.toBeInstanceOf(HttpError);
   });
 });
+
+// A narrative goes to the route that only fills the summary: the model never
+// reaches the structured wiki, so the call carries nothing but the words.
+it("puts a narrative on the summary route and nothing else", async () => {
+  const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ root: "/project", exists: true, path: ".reasonix/wiki.md", summary: "一段叙述" }) });
+  vi.stubGlobal("fetch", fetch);
+  try {
+    const view = await new SseHub().saveWorkspaceWikiSummary("/project", "一段叙述");
+    expect(fetch).toHaveBeenCalledWith("/tree/workspaces/wiki/summary",
+      expect.objectContaining({ method: "PUT", body: JSON.stringify({ root: "/project", summary: "一段叙述" }), credentials: "same-origin" }));
+    expect(view.summary).toBe("一段叙述");
+  } finally { vi.unstubAllGlobals(); }
+});

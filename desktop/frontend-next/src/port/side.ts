@@ -3,6 +3,8 @@ import { HttpError } from "./http_error";
 export interface SideProgress {
   kind: "waiting" | "thinking" | "text" | "tool";
   text?: string;
+  /** What the model was thinking while it answered, when it said so. */
+  reasoning?: string;
   tool?: string;
 }
 

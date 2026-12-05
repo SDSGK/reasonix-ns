@@ -29,7 +29,7 @@ import { chipLabel, IDLE, RUNNING } from "./chip";
 import { foldStall } from "./stall";
 import { nameQueued, QUEUE_HELD, withoutPendingRow } from "./queued";
 import { capToolOutput } from "./outputcap";
-import { dropTool, foldProgress, foldTool, isSubagentProgress, mergeReads, notePhase, noteRan } from "./fold";
+import { dropTool, foldProgress, foldTool, isSubagentProgress, mergeReads, releaseHeld, subagentProgress } from "./fold";
 import { rebuild } from "./rebuild";
 export { chipLabel };
 export { quoteAmount };
@@ -171,7 +171,7 @@ const holdsWait = new Set<string>([
 // bumps it. Wrapping the switch keeps that rule in one place instead of on each
 // of its two dozen returns.
 export function reduce(s: SessionState, ev: SessionEvent): SessionState {
-  const next = foldStall(apply(measureInteractions(s, ev), ev), ev);
+  const next = releaseHeld(foldStall(apply(measureInteractions(s, ev), ev), ev));
   if (next.items === s.items) return next;
   const streamed = ev.kind === "text" || ev.kind === "reasoning";
   const bumped = streamed ? next : { ...next, revision: next.revision + 1 };
@@ -406,11 +406,12 @@ function apply(s: SessionState, ev: SessionEvent): SessionState {
         ? { ...s, doing: ev.tool.name, executions: noteTool(s.executions, ev.tool, false), items: foldTool(ev.tool.parentId ? s.items : ev.tool.partial ? stopThought(s.items) : sealSay(s.items), ev.tool, true) }
         : s;
 
-    case "tool_progress":
-      if (ev.tool && isSubagentProgress(ev.tool.name)) return { ...s, subagentPhase: notePhase(s.subagentPhase, ev.tool), items: noteRan(s.items, ev.tool) };
-      return ev.tool
-        ? { ...s, executions: noteTool(s.executions, ev.tool, false), items: foldProgress(s.items, ev.tool) }
-        : s;
+    case "tool_progress": {
+      const tool = ev.tool;
+      if (!tool) return s;
+      if (!isSubagentProgress(tool.name)) return { ...s, executions: noteTool(s.executions, tool, false), items: foldProgress(s.items, tool) };
+      return subagentProgress(s, tool);
+    }
 
     case "tool_result": {
       if (!ev.tool) return s;

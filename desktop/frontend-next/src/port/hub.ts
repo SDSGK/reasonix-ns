@@ -251,6 +251,8 @@ export interface HubPort extends SharePort {
   workspaceWiki(path: string): Promise<WorkspaceWiki>;
   /** Writes the project's wiki: what it is made of, so a new session need not scan it again. */
   generateWorkspaceWiki(path: string): Promise<WorkspaceWiki>;
+  /** Puts a narrative the model wrote into that wiki: the scanned facts stay as they are. */
+  saveWorkspaceWikiSummary(path: string, summary: string): Promise<WorkspaceWiki>;
   removeSession(path: string): Promise<void>;
   /** The conversation moves into the named project; originalRemoved is false when the copy arrived but the original could not be taken away. */
   moveSessionTo(path: string, target: string): Promise<{ path: string; originalRemoved: boolean }>;
@@ -383,6 +385,17 @@ export class SseHub implements HubPort {
     return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
   }
 
+  private async put<T>(path: string, body?: unknown): Promise<T> {
+    const res = await fetch(path, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      credentials: "same-origin",
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (!res.ok) await SseHub.fail(path, res);
+    return (await res.json()) as T;
+  }
+
   // The ceiling comes back on the response rather than being hardcoded here:
   // the machine's own [desktop] max_panes decides it, and a client guessing 8
   // greys out the button at the wrong count.
@@ -464,6 +477,10 @@ export class SseHub implements HubPort {
 
   generateWorkspaceWiki(path: string) {
     return this.post<WorkspaceWiki>("/tree/workspaces/wiki", { root: path });
+  }
+
+  saveWorkspaceWikiSummary(path: string, summary: string) {
+    return this.put<WorkspaceWiki>("/tree/workspaces/wiki/summary", { root: path, summary });
   }
 
   async moveSessionTo(path: string, target: string) {

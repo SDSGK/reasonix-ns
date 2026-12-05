@@ -52,7 +52,6 @@ export const SUBAGENT: Messages = {
   "subagent.step": { zh: "第 {n} 步", en: "Step {n}" },
   "subagent.steps": { zh: "{n} 步", en: "{n} steps" },
   "subagent.tab.back": { zh: "回到对话里那一组", en: "Back to its group in the conversation" },
-  "subagent.tab.continue_note": { zh: "这里的消息直接发给这个子代理，它会在自己的记录里接着干。", en: "A message here goes straight to this sub-agent, which carries on in its own record." },
   "subagent.tab.continue_placeholder": { zh: "告诉它接着做什么…", en: "Tell it what to do next…" },
   "subagent.tab.finished": { zh: "这个子代理已经结束，不能再发消息了", en: "This sub-agent has ended; it cannot be sent another message." },
   "subagent.tab.stop": { zh: "停止子代理", en: "Stop subagent" },

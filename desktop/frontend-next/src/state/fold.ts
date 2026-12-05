@@ -1,4 +1,4 @@
-import type { Item } from "./session_types";
+import type { Item, SessionState } from "./session_types";
 import type { Tool } from "../port/wire";
 import { nextId } from "./ids";
 
@@ -45,6 +45,40 @@ export function noteRan(items: Item[], tool: Tool): Item[] {
     return i;
   });
   return changed ? next : items;
+}
+
+// One workspace fans every session's events to every window: a child's progress
+// is folded only by the window that recorded the call which spawned it.
+function applySubagent(s: SessionState, tool: Tool): SessionState {
+  return { ...s, subagentPhase: notePhase(s.subagentPhase, tool), items: noteRan(s.items, tool) };
+}
+
+// A frame can outrun its own dispatch, so one whose call is not recorded yet is
+// held rather than dropped, and the hold is bounded both ways: a window that
+// will never own the call must not grow for as long as it listens.
+const HELD_PER_CALL = 8;
+const HELD_CALLS = 32;
+
+export function subagentProgress(s: SessionState, tool: Tool): SessionState {
+  const parent = tool.parentId;
+  if (!parent || s.executions[parent]) return applySubagent(s, tool);
+  const held = { ...(s.subagentHeld ?? {}), [parent]: [...(s.subagentHeld?.[parent] ?? []), tool].slice(-HELD_PER_CALL) };
+  const ids = Object.keys(held);
+  for (const gone of ids.slice(0, Math.max(0, ids.length - HELD_CALLS))) delete held[gone];
+  return { ...s, subagentHeld: held };
+}
+
+// Frames held for a call this window has now recorded are applied, in order.
+export function releaseHeld(s: SessionState): SessionState {
+  const held = s.subagentHeld;
+  if (!held || !Object.keys(held).some((id) => s.executions[id])) return s;
+  let next = s;
+  const left: Record<string, Tool[]> = {};
+  for (const [id, frames] of Object.entries(held)) {
+    if (!s.executions[id]) { left[id] = frames; continue; }
+    for (const tool of frames) next = applySubagent(next, tool);
+  }
+  return { ...next, subagentHeld: Object.keys(left).length > 0 ? left : undefined };
 }
 
 /** A child is working until its tracker says otherwise. */

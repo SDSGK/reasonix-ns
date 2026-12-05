@@ -53,4 +53,9 @@ export interface SubagentTurn {
   answer: string;
   read?: string[];
   wrote?: string[];
+  /** The message is waiting in the session queue: the turn that holds the
+   *  session ends before it reaches the run. */
+  queued?: boolean;
+  /** The queue entry that holds it, so the waiting message can be taken back. */
+  itemId?: string;
 }
