@@ -24,11 +24,15 @@ type archiveIndex struct {
 	Users      int
 	Assistants int
 	Tools      int
-	From       time.Time
-	To         time.Time
-	Said       []string
-	ToolNames  []string
-	Paths      []string
+	// ThinkingTurns and ThinkingChars size the reasoning the record keeps, so a
+	// reader can tell a grep for [assistant thinking] is worth the call.
+	ThinkingTurns int
+	ThinkingChars int
+	From          time.Time
+	To            time.Time
+	Said          []string
+	ToolNames     []string
+	Paths         []string
 }
 
 // indexSaidLimit bounds what the index quotes. An index that quotes
@@ -64,8 +68,17 @@ func (a *contextWindow) buildArchiveIndex(fold []provider.Message) archiveIndex 
 			idx.Users++
 		case provider.RoleAssistant:
 			idx.Assistants++
+			reasoning := archivedReasoning(m)
+			if reasoning != "" {
+				idx.ThinkingTurns++
+				idx.ThinkingChars += utf8.RuneCountInString(reasoning)
+			}
 			if text := strings.TrimSpace(m.Content); text != "" {
-				idx.Said = append(idx.Said, truncateRunes(text, indexSaidRunes))
+				line := truncateRunes(text, indexSaidRunes)
+				if reasoning != "" {
+					line += fmt.Sprintf(" (thinking: %d chars)", utf8.RuneCountInString(reasoning))
+				}
+				idx.Said = append(idx.Said, line)
 			}
 			for _, c := range m.ToolCalls {
 				calls[c.ID] = c
@@ -144,6 +157,9 @@ func (i archiveIndex) render(archivePath string) string {
 		for _, line := range i.Said {
 			fmt.Fprintf(&b, "- %s\n", strings.ReplaceAll(line, "\n", " "))
 		}
+	}
+	if i.ThinkingTurns > 0 {
+		fmt.Fprintf(&b, "\n## Thinking kept\n%d of %d assistant turn(s) carry their reasoning, %d chars in all, each under an [assistant thinking] heading in the record.\n", i.ThinkingTurns, i.Assistants, i.ThinkingChars)
 	}
 	if len(i.ToolNames) > 0 {
 		fmt.Fprintf(&b, "\n## Tools used\n%s\n", strings.Join(i.ToolNames, ", "))

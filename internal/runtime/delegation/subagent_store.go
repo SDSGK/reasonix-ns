@@ -33,7 +33,10 @@ type SubagentSpec struct {
 	Label string
 	// Task is the task the parent handed over, word for word. The record
 	// keeps it so a reader sees the work the run was given.
-	Task             string
+	Task string
+	// ContextBrief is what the parent handed over besides the task. It is
+	// not kept in the record: only its effect on the capsule is.
+	ContextBrief     string
 	WorkspaceRoot    string
 	ParentSession    string
 	ParentToolCallID string
@@ -72,6 +75,7 @@ type SubagentRun struct {
 
 func (r *SubagentRun) Release() {
 	if r != nil && r.store != nil && r.Ref != "" {
+		r.store.stopFlush(r.Ref)
 		r.store.setLive(r.Ref, nil)
 	}
 	if r != nil && r.release != nil {
@@ -104,13 +108,17 @@ type SubagentStore struct {
 	// live holds the conversation of every run this process is executing, so a
 	// reader sees a child while it works: its file is written only at the end.
 	live map[string]*liveRun
+	// flushers holds the periodic transcript writer of every run this process
+	// is executing, so a killed process leaves the work it had done readable.
+	flushers map[string]*transcriptFlusher
 }
 
 func NewSubagentStore(dir string) *SubagentStore {
 	if strings.TrimSpace(dir) == "" {
 		return nil
 	}
-	return &SubagentStore{dir: dir, locked: map[string]bool{}, live: map[string]*liveRun{}}
+	return &SubagentStore{dir: dir, locked: map[string]bool{}, live: map[string]*liveRun{},
+		flushers: map[string]*transcriptFlusher{}}
 }
 
 // WithDestroyedChecker makes saves for destroyed parent sessions no-op. This is
@@ -422,7 +430,13 @@ func (s *SubagentStore) MarkRunning(run *SubagentRun) error {
 	meta := run.Meta
 	meta.Status = sessionstore.SubagentRunning
 	meta.UpdatedAt = time.Now().UTC()
-	return s.saveMeta(meta)
+	if err := s.saveMeta(meta); err != nil {
+		return err
+	}
+	// The run works from here on, so its transcript starts reaching disk now
+	// instead of only when it ends.
+	s.startFlush(run)
+	return nil
 }
 
 func (s *SubagentStore) SaveCompleted(run *SubagentRun) error {
@@ -432,7 +446,10 @@ func (s *SubagentStore) SaveCompleted(run *SubagentRun) error {
 	if s.parentDestroyed(run) {
 		return nil
 	}
-	if err := s.ensureBranchCreatedAt(run); err != nil {
+	// The terminal write lands after every partial one, so the finished
+	// transcript is the last thing this run writes.
+	s.stopFlush(run.Ref)
+	if err := s.ensureBranchCreatedAt(s.sessionPath(run.Ref), run.Meta.CreatedAt); err != nil {
 		return err
 	}
 	if err := run.Session.Save(s.sessionPath(run.Ref)); err != nil {
@@ -456,26 +473,20 @@ func (s *SubagentStore) SaveFailed(run *SubagentRun) error {
 }
 
 // ensureBranchCreatedAt seeds the session list sidecar before the first
-// transcript save. Subagent transcripts are written only on completion, so
-// Session.Save would otherwise backfill BranchMeta.CreatedAt with the save
-// moment (completion time). The real start time already lives on run.Meta.
-func (s *SubagentStore) ensureBranchCreatedAt(run *SubagentRun) error {
-	if s == nil || run == nil || run.Ref == "" {
-		return nil
-	}
-	path := s.sessionPath(run.Ref)
+// transcript save, so the record says when the run started and not when its
+// first write landed.
+func (s *SubagentStore) ensureBranchCreatedAt(path string, created time.Time) error {
 	if _, ok, err := sessionstore.LoadBranchMeta(path); err != nil {
 		return err
 	} else if ok {
 		return nil
 	}
-	created := run.Meta.CreatedAt.UTC()
 	if created.IsZero() {
 		created = time.Now().UTC()
 	}
 	return sessionstore.SaveBranchMetaPreserveUpdated(path, sessionstore.BranchMeta{
 		ID:        sessionstore.BranchID(path),
-		CreatedAt: created,
+		CreatedAt: created.UTC(),
 	})
 }
 

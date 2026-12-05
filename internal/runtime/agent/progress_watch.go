@@ -42,9 +42,9 @@ type progressRun struct {
 	effects *evidence.EffectWatch
 	idle    int
 	stalled bool
-	// spentAtEffect is the run's input tokens when it last did something
-	// observable; the backstop counts only what was spent after it.
-	spentAtEffect int
+	// promptAtEffect is the prompt size of the context when the run last did
+	// something observable; the backstop counts only what grew past it.
+	promptAtEffect int
 }
 
 // progressMark is where a round starts in the two records its effects land in.
@@ -83,12 +83,15 @@ func (a *Agent) settleProgressRound(ctx context.Context, state *turnRuntime, mar
 		}
 		effect := w.effects.RoundHadEffect(a.task.ledger.ReceiptsSince(mark.receipts))
 		if effect || a.task.todoRevs.progress != mark.todo {
-			w.idle, w.spentAtEffect = 0, state.budget.promptTokens
+			w.idle, w.promptAtEffect = 0, state.budget.latestPromptTokens
 		} else if cfg.Rounds > 0 {
 			w.idle++
 		}
 	}
-	report := a.progressReport(cfg, w.idle, state.budget.promptTokens-w.spentAtEffect)
+	// New input is what the context gained since the last effect, not what the
+	// run sent in total: re-sending the same context is not new input.
+	newInput := max(state.budget.latestPromptTokens-w.promptAtEffect, 0)
+	report := a.progressReport(cfg, w.idle, newInput)
 	if !report.Stalled && !w.stalled {
 		return nil
 	}
@@ -118,10 +121,10 @@ func (a *Agent) emitPerseverationNotice(sink event.Sink) {
 	sink.Emit(event.Event{Kind: event.ProgressWatchEvent, ProgressWatch: &report})
 }
 
-func (a *Agent) progressReport(cfg ProgressWatch, idle, promptTokens int) event.ProgressWatch {
+func (a *Agent) progressReport(cfg ProgressWatch, idle, newInput int) event.ProgressWatch {
 	report := event.ProgressWatch{
 		IdleRounds: idle, RoundLimit: max(cfg.Rounds, 0),
-		PromptTokens: promptTokens, TokenMultiple: max(cfg.TokenMultiple, 0),
+		PromptTokens: newInput, TokenMultiple: max(cfg.TokenMultiple, 0),
 	}
 	if window := a.ContextWindow(); window > 0 && cfg.TokenMultiple > 0 {
 		report.TokenLimit = window * cfg.TokenMultiple
@@ -129,7 +132,7 @@ func (a *Agent) progressReport(cfg ProgressWatch, idle, promptTokens int) event.
 	switch {
 	case cfg.Rounds > 0 && idle >= cfg.Rounds:
 		report.Cause = event.ProgressWatchCauseRounds
-	case report.TokenLimit > 0 && promptTokens >= report.TokenLimit:
+	case report.TokenLimit > 0 && newInput >= report.TokenLimit:
 		report.Cause = event.ProgressWatchCauseTokens
 	}
 	report.Stalled = report.Cause != ""
@@ -147,7 +150,7 @@ type noProgressPause struct {
 func newNoProgressPause(r event.ProgressWatch) *noProgressPause {
 	if r.Cause == event.ProgressWatchCauseTokens {
 		return &noProgressPause{limit: r.TokenMultiple, key: "progress_watch.token_multiple", detail: fmt.Sprintf(
-			"%d input tokens since the run last did anything observable, %d times the model's context window", r.PromptTokens, r.TokenMultiple)}
+			"%d new input tokens since the run last did anything observable, %d times the model's context window", r.PromptTokens, r.TokenMultiple)}
 	}
 	return &noProgressPause{limit: r.RoundLimit, key: "progress_watch.rounds", detail: fmt.Sprintf(
 		"%d tool rounds in a row changed no file, moved no check or task step and brought back no delegated result", r.IdleRounds)}

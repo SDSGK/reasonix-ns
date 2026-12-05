@@ -135,13 +135,27 @@ func (s *SubagentStore) read(ref, parentSession, workspaceRoot string, partialOK
 	if parentSession == "" {
 		return "", "", fmt.Errorf("subagent result parent session is required")
 	}
-	release, err := s.lock(ref)
+	meta, err := s.LoadMeta(ref)
 	if err != nil {
 		return "", "", err
 	}
+	if err := s.checkOwner(ref, meta, parentSession, workspaceRoot); err != nil {
+		return "", meta.Status, err
+	}
+	// A run that is still working has no answer, and it holds the lock a
+	// reader would otherwise wait on: answering here says so at once.
+	if meta.Status == sessionstore.SubagentRunning {
+		return "", meta.Status, fmt.Errorf("subagent reference %q is still running; its answer is not ready — keep working and read it once the run reports completed", ref)
+	}
+
+	release, err := s.lock(ref)
+	if err != nil {
+		return "", meta.Status, err
+	}
 	defer release()
 
-	meta, err := s.LoadMeta(ref)
+	// Re-read under the lock: the run may have ended since the first read.
+	meta, err = s.LoadMeta(ref)
 	if err != nil {
 		return "", "", err
 	}

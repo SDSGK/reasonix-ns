@@ -45,9 +45,12 @@ type runBudget struct {
 	rounds       int
 	requests     int
 	promptTokens int
-	outputTokens int
-	tokens       uint64
-	cost         runCost
+	// latestPromptTokens is the prompt size of the most recent request: the
+	// context as it stands now, not what the run has sent in total.
+	latestPromptTokens int
+	outputTokens       int
+	tokens             uint64
+	cost               runCost
 	// limit is configuration, not accumulation: it survives the reset that
 	// starts a new task.
 	limit      TaskBudget
@@ -68,6 +71,9 @@ func (b *runBudget) observe(usage *provider.Usage, quote *pricing.CostQuote) {
 	b.requests += usageRequestCount(usage)
 	b.promptTokens += usage.PromptTokens
 	b.outputTokens += usage.CompletionTokens
+	if latest := usage.LatestPromptTokens(); latest > 0 {
+		b.latestPromptTokens = latest
+	}
 }
 
 func (b *runBudget) elapsed() time.Duration {

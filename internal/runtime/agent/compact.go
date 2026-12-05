@@ -453,6 +453,20 @@ func fullToolBody(m provider.Message) string {
 	return m.Content
 }
 
+// archiveReasoningRunes bounds one turn's reasoning in the record. The archive
+// is written to disk, so this is not a token budget: it stops one runaway turn
+// from writing a file nothing reads back. A cut chain still says it existed.
+const archiveReasoningRunes = 32 * 1024
+
+// archivedReasoning is the reasoning a record keeps for one turn, empty when
+// there is none: an empty heading reads as a record that lost the thinking.
+func archivedReasoning(m provider.Message) string {
+	if m.ReasoningContent == "" {
+		return ""
+	}
+	return truncateRunes(m.ReasoningContent, archiveReasoningRunes)
+}
+
 func renderTranscriptWith(msgs []provider.Message, renderArgs func(string) string, toolBody func(provider.Message) string, withReasoning bool) string {
 	var b strings.Builder
 	for _, m := range msgs {
@@ -463,8 +477,10 @@ func renderTranscriptWith(msgs []provider.Message, renderArgs func(string) strin
 		case provider.RoleUser:
 			fmt.Fprintf(&b, "[user]\n%s\n\n", m.Content)
 		case provider.RoleAssistant:
-			if withReasoning && m.ReasoningContent != "" {
-				fmt.Fprintf(&b, "[assistant thinking]\n%s\n", m.ReasoningContent)
+			if withReasoning {
+				if reasoning := archivedReasoning(m); reasoning != "" {
+					fmt.Fprintf(&b, "[assistant thinking]\n%s\n", reasoning)
+				}
 			}
 			if m.Content != "" {
 				fmt.Fprintf(&b, "[assistant]\n%s\n", m.Content)

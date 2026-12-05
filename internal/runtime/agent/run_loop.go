@@ -26,17 +26,20 @@ import (
 // available, and a failed recovery can still fall back to the complete first
 // response without re-running any tool.
 type streamedTurn struct {
-	text               string
-	reasoning          string
-	thoughtMs          int64 // see thoughtClock
-	firstTokenMs       int64 // see thoughtClock; 0 = not measured
-	signature          string
-	reasoningID        string
-	reasoningStatus    string
-	calls              []provider.ToolCall
-	responsesItems     []json.RawMessage
-	usage              *provider.Usage
-	interrupted        bool
+	text            string
+	reasoning       string
+	thoughtMs       int64 // see thoughtClock
+	firstTokenMs    int64 // see thoughtClock; 0 = not measured
+	signature       string
+	reasoningID     string
+	reasoningStatus string
+	calls           []provider.ToolCall
+	responsesItems  []json.RawMessage
+	usage           *provider.Usage
+	interrupted     bool
+	// failedInStream marks a failure the provider reported inside an
+	// established stream (a chunk error) rather than from its own call.
+	failedInStream     bool
 	partialToolStarted bool
 	partialCalls       []provider.ToolCall
 	maxArgChars        int      // peak streaming tool-arg size for failed-attempt estimates

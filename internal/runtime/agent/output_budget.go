@@ -132,6 +132,19 @@ func (a *contextWindow) configuredOutputBudget(explicit int) int {
 	return a.sess.output.outputBudget
 }
 
+// clampRequestedOutputTokens bounds what a request may ask for at the budget
+// this session declared. The ceiling reads the agent's own configuration, never
+// the request: an extension rewrites req.MaxTokens at provider.request, and a
+// value it wrote is not a declaration the user made. Unset and negative
+// requests — the host's omit mark — pass through for the provider to resolve.
+func (a *contextWindow) clampRequestedOutputTokens(requested int) int {
+	budget := a.configuredOutputBudget(a.maxOutputTokens)
+	if budget <= 0 || requested <= budget {
+		return requested
+	}
+	return budget
+}
+
 func requestCalibrationShapeOf(req provider.Request) requestCalibrationShape {
 	return requestCalibrationShapeWithPolicy(req, provider.SharedWindowInputPolicy{})
 }

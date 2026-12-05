@@ -160,7 +160,10 @@ func TestCompressContextNoSavingsIsNoop(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CompressContext: %v", err)
 	}
-	if got.Status != "noop" || !strings.Contains(got.Reason, "not be smaller") {
+	// Either refusal is a noop here: a region this small never pays for its own
+	// summarizer call, and nothing was installed either way.
+	if got.Status != "noop" ||
+		(!strings.Contains(got.Reason, "not be smaller") && !strings.Contains(got.Reason, "pay for itself")) {
 		t.Fatalf("result = %+v", got)
 	}
 	if len(a.sess.win.compactionState.Projection.Messages) != 0 {

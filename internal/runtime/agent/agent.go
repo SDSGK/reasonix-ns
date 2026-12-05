@@ -1236,6 +1236,7 @@ func (a *Agent) streamWithFrozen(ctx context.Context, turn int, sink event.Sink,
 				usage = provider.UsageWithRequestAttemptCount(ctx, usage)
 				st := collect(stored, chunk.Err)
 				st.interrupted = true
+				st.failedInStream = true
 				return st
 			}
 			stored, _ := finishReasoning()
@@ -1243,7 +1244,9 @@ func (a *Agent) streamWithFrozen(ctx context.Context, turn int, sink event.Sink,
 				usage = bestEffortStreamUsage(usage, text.Len(), reasoningBytes, "interrupted")
 			}
 			usage = provider.UsageWithRequestAttemptCount(ctx, usage)
-			return collect(stored, chunk.Err)
+			st := collect(stored, chunk.Err)
+			st.failedInStream = true
+			return st
 		}
 		if cut := a.perseverationStep(perseveration, chunk, sink, &perseverationDetected, perseverationAbort{ctx: ctx, sink: sink,
 			finishReasoning: finishReasoning, collect: collect, reasoningBytes: reasoningBytes, thoughtMs: thought.ms(), firstTokenMs: thought.firstMs()}); cut != nil {

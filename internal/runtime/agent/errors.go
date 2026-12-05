@@ -79,3 +79,41 @@ func (e *EmptyFinalError) Error() string {
 	}
 	return msg
 }
+
+// StreamRetriedError reports that the host replayed the provider request
+// before the failure that ended the turn. Retries is how many replays it
+// actually made: an identity a caller projects, never one it re-derives from
+// the message.
+type StreamRetriedError struct {
+	Retries int
+	Err     error
+}
+
+func (e *StreamRetriedError) Error() string {
+	if e == nil || e.Err == nil {
+		return "provider request failed after retries"
+	}
+	times := "times"
+	if e.Retries == 1 {
+		times = "time"
+	}
+	return fmt.Sprintf("%s (retried %d %s)", e.Err.Error(), e.Retries, times)
+}
+
+func (e *StreamRetriedError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.Err
+}
+
+// StreamRetries reports how many times the host replayed a failed provider
+// request before the failure reached the caller. Zero when the failure was
+// not preceded by a replay.
+func StreamRetries(err error) int {
+	var retried *StreamRetriedError
+	if errors.As(err, &retried) && retried != nil {
+		return retried.Retries
+	}
+	return 0
+}

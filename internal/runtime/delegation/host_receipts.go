@@ -13,7 +13,10 @@ func (s *SubagentStore) saveTerminal(run *SubagentRun, status sessionstore.Subag
 	if s.parentDestroyed(run) {
 		return nil
 	}
-	branchErr := s.ensureBranchCreatedAt(run)
+	// The terminal write lands after every partial one, so the finished
+	// transcript is the last thing this run writes.
+	s.stopFlush(run.Ref)
+	branchErr := s.ensureBranchCreatedAt(s.sessionPath(run.Ref), run.Meta.CreatedAt)
 	var sessionErr error
 	if run.Session != nil {
 		sessionErr = run.Session.Save(s.sessionPath(run.Ref))

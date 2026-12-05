@@ -197,6 +197,14 @@ func (a *contextWindow) compressVisibleRange(
 		return plan.result, nil
 	}
 	result := plan.result
+	// The tool is held to the economics a threshold fold answers to: a region
+	// too small to pay for its own summarizer call spends the prefix cache and
+	// frees nothing, however insistently the model asked for it.
+	if trigger == CompactionTriggerTool && !a.foldEconomics(plan.fold) {
+		result.Reason = "the selected range is too small for a fold to pay for itself; choose an anchor with more history behind it"
+		a.emitCompactionAborted(trigger, NoopFoldBelowEconomics)
+		return result, nil
+	}
 
 	// The size is already known here, and the fold's own model call can take
 	// most of a minute. Announcing only the trigger leaves a card that says

@@ -27,6 +27,10 @@ const (
 // The phases the parent's frontend reads. They are the ones the contract
 // names; a phase outside this set is not one the parent can place.
 const (
+	// A dispatched run waits for a slot before it works, and says so: the
+	// parent would otherwise read the silence before the first phase as a run
+	// that never started.
+	childPhaseQueued     = "queued"
 	childPhaseRunning    = "running"
 	childPhaseReasoning  = "reasoning"
 	childPhaseResponding = "responding"
@@ -40,10 +44,11 @@ const (
 // childProgress is one child's live preview: the phase it is in, and the
 // deltas it has produced but not yet sent.
 type childProgress struct {
-	parentID string
-	prefix   string
-	parent   event.Sink
-	profile  *event.Profile
+	sessionID string
+	parentID  string
+	prefix    string
+	parent    event.Sink
+	profile   *event.Profile
 
 	mu sync.Mutex
 	// phase is the phase the parent was last told about.
@@ -54,13 +59,14 @@ type childProgress struct {
 	pending map[string]*strings.Builder
 }
 
-func newChildProgress(parentID, prefix string, parent event.Sink, profile *event.Profile) *childProgress {
+func newChildProgress(sessionID, parentID, prefix string, parent event.Sink, profile *event.Profile) *childProgress {
 	return &childProgress{
-		parentID: parentID,
-		prefix:   prefix,
-		parent:   parent,
-		profile:  profile,
-		pending:  map[string]*strings.Builder{},
+		sessionID: sessionID,
+		parentID:  parentID,
+		prefix:    prefix,
+		parent:    parent,
+		profile:   profile,
+		pending:   map[string]*strings.Builder{},
 	}
 }
 
@@ -176,10 +182,12 @@ func (p *childProgress) finish(phase string, took time.Duration) {
 	})
 }
 
-// emit hands one progress event to the parent.
+// emit hands one progress event to the parent, named for the session that owns
+// the call: every window of the workspace is handed the same stream.
 func (p *childProgress) emit(tool event.Tool) {
 	if p.parent == nil {
 		return
 	}
+	tool.SessionID = p.sessionID
 	p.parent.Emit(event.Event{Kind: event.ToolProgress, Tool: tool})
 }

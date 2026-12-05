@@ -26,6 +26,15 @@ func metaFromSpec(ref string, status sessionstore.SubagentStatus, created, updat
 		ParentSession:      strings.TrimSpace(spec.ParentSession),
 		ParentToolCallID:   strings.TrimSpace(spec.ParentToolCallID),
 	}
+	if strings.TrimSpace(spec.ContextBrief) != "" {
+		// The brief is the parent's contribution that opened this run, so
+		// the capsule says the child inherited something and names the
+		// call it came from.
+		capsule.Inherited.ParentConversation = true
+		if id := strings.TrimSpace(spec.ParentToolCallID); id != "" {
+			capsule.Inherited.UpstreamFrom = []string{id}
+		}
+	}
 	return sessionstore.SubagentMeta{
 		Ref:       ref,
 		CreatedAt: created,

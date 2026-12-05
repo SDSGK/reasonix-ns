@@ -29,7 +29,7 @@ func (c *progressCapture) progress() []event.Event {
 // own thinking and carry it into the parent's own transcript.
 func TestChildThinkingReachesTheParentAsProgress(t *testing.T) {
 	cap := &progressCapture{}
-	sink := childSink("call_parent", 1, cap, &event.Profile{Model: "m", Effort: "high"})
+	sink := childSink("sess-a", "call_parent", 1, cap, &event.Profile{Model: "m", Effort: "high"})
 
 	sink.Emit(event.Event{Kind: event.Reasoning, Text: "thinking about it"})
 	sink.progress.flush()
@@ -66,7 +66,7 @@ func TestChildThinkingReachesTheParentAsProgress(t *testing.T) {
 // changed says nothing new.
 func TestChildPhaseIsSentOnChangeOnly(t *testing.T) {
 	cap := &progressCapture{}
-	sink := childSink("call_parent", 0, cap, nil)
+	sink := childSink("sess-a", "call_parent", 0, cap, nil)
 
 	sink.progress.notePhase(childPhaseRunning)
 	sink.progress.notePhase(childPhaseRunning)
@@ -88,7 +88,7 @@ func TestChildPhaseIsSentOnChangeOnly(t *testing.T) {
 // otherwise see nothing at all and read the wait as a hang.
 func TestChildRetryIsVisibleToTheParent(t *testing.T) {
 	cap := &progressCapture{}
-	sink := childSink("call_parent", 0, cap, nil)
+	sink := childSink("sess-a", "call_parent", 0, cap, nil)
 
 	sink.Emit(event.Event{Kind: event.Retrying})
 
@@ -106,7 +106,7 @@ func TestChildRetryIsVisibleToTheParent(t *testing.T) {
 // A child that ended says how it ended, and how long it took.
 func TestChildEndIsToldWithItsDuration(t *testing.T) {
 	cap := &progressCapture{}
-	sink := childSink("call_parent", 0, cap, nil)
+	sink := childSink("sess-a", "call_parent", 0, cap, nil)
 
 	sink.progress.finish(childPhaseCompleted, 1500*time.Millisecond)
 
@@ -126,7 +126,7 @@ func TestChildEndIsToldWithItsDuration(t *testing.T) {
 // was cut says so.
 func TestChildDeltaIsBounded(t *testing.T) {
 	cap := &progressCapture{}
-	sink := childSink("call_parent", 0, cap, nil)
+	sink := childSink("sess-a", "call_parent", 0, cap, nil)
 
 	long := strings.Repeat("x", childProgressMaxChars+500)
 	sink.progress.noteDelta(event.SubagentProgressReasoningName, long)
@@ -144,4 +144,26 @@ func TestChildDeltaIsBounded(t *testing.T) {
 		return
 	}
 	t.Fatal("the long thought never reached the parent")
+}
+
+// One workspace fans a single event stream to every window, so a child's
+// progress has to name the session whose call spawned it — otherwise no window
+// can tell a child of its own from a neighbour's.
+func TestChildProgressNamesTheSessionThatOwnsIt(t *testing.T) {
+	cap := &progressCapture{}
+	sink := childSink("sess-a", "call_parent", 0, cap, nil)
+
+	sink.progress.notePhase(childPhaseRunning)
+	sink.progress.noteDelta(event.SubagentProgressTextName, "the answer")
+	sink.progress.finish(childPhaseCompleted, time.Second)
+
+	got := cap.progress()
+	if len(got) == 0 {
+		t.Fatal("no progress reached the parent")
+	}
+	for _, e := range got {
+		if e.Tool.SessionID != "sess-a" {
+			t.Fatalf("progress carries session %q, want the session that owns the call", e.Tool.SessionID)
+		}
+	}
 }

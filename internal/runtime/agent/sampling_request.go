@@ -31,6 +31,11 @@ func (a *Agent) streamProviderRequest(ctx context.Context, req provider.Request)
 	return a.svc.prov.Stream(ctx, req)
 }
 
+// handleSamplingError decides whether a failed body attempt is replayed, and
+// what the host says about it. Two classes of failure can be replayed: the
+// wire broke (a stream interruption), and the far side reported an error
+// inside a stream it had already answered 200 to. Both are read off the
+// identities the provider attached — never off the wording.
 func (a *Agent) handleSamplingError(
 	ctx context.Context,
 	attemptID string,
@@ -39,19 +44,20 @@ func (a *Agent) handleSamplingError(
 	result, last streamedTurn,
 	billable *provider.Usage,
 ) (retry bool, terminal streamedTurn) {
-	if provider.IsStreamInterrupted(result.err) && attempt < maxSamplingAttempts {
-		reason := provider.StreamInterruptReason(result.err)
-		a.emitStreamAttempt(attemptID, event.StreamAttemptDiscard, attempt, reason, result.err, 0)
-		delay := streamRetryDelay(attempt)
-		a.svc.sink.Emit(event.Event{
-			Kind: event.Retrying, RetryAttempt: attempt, RetryMax: maxStreamRecoveries,
-			RetryScope: event.RetryScopeStream, RetryCause: provider.RetryCauseOfStreamInterrupt(reason),
-			RetryDelayMs: delay.Milliseconds(),
-		})
-		if !streamRetrySleep(ctx, delay) {
-			return false, streamedTurn{usage: finalizeSamplingUsage(billable, result.usage), attemptID: attemptID, interrupted: true, err: ctx.Err()}
+	if attempt < maxSamplingAttempts {
+		if failure, ok := classifyStreamFailure(result.err, result.failedInStream); ok {
+			a.emitStreamAttempt(attemptID, event.StreamAttemptDiscard, attempt, failure.reason, result.err, 0)
+			delay := streamRetryDelay(attempt)
+			a.svc.sink.Emit(event.Event{
+				Kind: event.Retrying, RetryAttempt: attempt, RetryMax: maxStreamRecoveries,
+				RetryScope: event.RetryScopeStream, RetryCause: failure.cause, RetryStatus: failure.status,
+				RetryDelayMs: delay.Milliseconds(),
+			})
+			if !streamRetrySleep(ctx, delay) {
+				return false, streamedTurn{usage: finalizeSamplingUsage(billable, result.usage), attemptID: attemptID, interrupted: true, err: ctx.Err()}
+			}
+			return true, streamedTurn{}
 		}
-		return true, streamedTurn{}
 	}
 	if attempt < maxSamplingAttempts && a.window().recoverContextOverflow(ctx, frozen, result.err) {
 		a.emitStreamAttempt(attemptID, event.StreamAttemptDiscard, attempt, "context overflow", result.err, 0)
@@ -62,8 +68,42 @@ func (a *Agent) handleSamplingError(
 	if frozen != nil && frozen.overflowRecovery != nil && last.err != nil {
 		last.err = fmt.Errorf("%w (context recovery did not help: %w)", last.err, frozen.overflowRecovery)
 	}
+	// The replays that led here are part of what the failure means: without
+	// the count the user reads a provider error as the first thing that
+	// happened, not as the last of several tries.
+	if attempt > 1 && last.err != nil {
+		last.err = &StreamRetriedError{Retries: attempt - 1, Err: last.err}
+	}
 	last.usage = finalizeSamplingUsage(billable, result.usage)
 	return false, last
+}
+
+// streamFailure is the host's reading of why a body attempt failed: the
+// reason its discard carries, and the cause a frontend words.
+type streamFailure struct {
+	reason string
+	cause  provider.RetryCause
+	status int
+}
+
+// classifyStreamFailure reads the identities the provider attached to err.
+// failedInStream says the failure arrived inside an established stream (a
+// chunk error) rather than from the provider's own call: a status error the
+// headers carried belongs to the connection layer's budget, and replaying it
+// here would stack a second budget on it.
+func classifyStreamFailure(err error, failedInStream bool) (streamFailure, bool) {
+	if provider.IsStreamInterrupted(err) {
+		reason := provider.StreamInterruptReason(err)
+		return streamFailure{reason: reason, cause: provider.RetryCauseOfStreamInterrupt(reason)}, true
+	}
+	cause, status, ok := provider.UpstreamFailure(err)
+	if !ok {
+		return streamFailure{}, false
+	}
+	if cause == provider.RetryCauseUpstreamStatus && !failedInStream {
+		return streamFailure{}, false
+	}
+	return streamFailure{reason: provider.StreamInterruptUpstreamError, cause: cause, status: status}, true
 }
 
 // prepareSamplingRequest freezes one model-round request (preflight + interceptors).
@@ -140,6 +180,9 @@ func (a *Agent) buildSamplingRequest(ctx context.Context, trigger string) (sampl
 	if err != nil {
 		return samplingRequest{}, err
 	}
+	// Host-owned and set after every extension ruling: a rewrite may narrow the
+	// turn's output room, never widen it past what this session declared.
+	req.MaxTokens = a.window().clampRequestedOutputTokens(req.MaxTokens)
 	// Host-owned and set after the extension ruling: the payload it rewrites
 	// has no mode, and a replaced request must not drop the session's choice.
 	req.Mode = a.sess.mode.get()
