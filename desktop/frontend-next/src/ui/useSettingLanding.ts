@@ -21,9 +21,10 @@ export function useSettingLanding(root: RefObject<HTMLDivElement | null>, anchor
         done = setTimeout(() => setAnchor(""), 900);
       }
       const panel = col.closest<HTMLElement>(".prefs-main");
+      // Nothing sits above the column now, so the landing only leaves the
+      // small gap that keeps the block off the very top of the panel.
       if (panel) {
-        const index = panel.querySelector(".page-index")?.getBoundingClientRect().height ?? 0;
-        panel.scrollTo({ top: panel.scrollTop + found.getBoundingClientRect().top - panel.getBoundingClientRect().top - index - 16, behavior });
+        panel.scrollTo({ top: panel.scrollTop + found.getBoundingClientRect().top - panel.getBoundingClientRect().top - 16, behavior });
       }
     };
     const grew = new ResizeObserver(aim);

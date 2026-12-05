@@ -25,7 +25,7 @@ it("does not declare no results until all history has been searched", () => {
 it("keeps regex and case controls active while earlier history is loading", () => {
   function PagingSearch() {
     const find = useFind([], 1, true, () => {});
-    return <Find find={find} pending />;
+    return <Find find={{ ...find, open: true }} pending />;
   }
   render(<PagingSearch />);
   fireEvent.change(screen.getByRole("searchbox"), { target: { value: "earlier.*message" } });

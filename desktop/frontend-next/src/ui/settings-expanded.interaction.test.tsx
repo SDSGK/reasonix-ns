@@ -21,7 +21,7 @@ it("shows appearance controls together and keeps them mounted when a pill locate
   const font = await screen.findByRole("combobox", { name: "界面" });
   expect(document.querySelector('#set-wallpaper input[type="file"]')).toBeTruthy();
   expect(document.querySelector('#set-size input[type="range"]')).toBeTruthy();
-  await userEvent.click(document.querySelector('[data-action="settings.page-index"][data-target="size"]')!);
+  await userEvent.click(document.querySelector('.prefs-leaf[data-target="size"]')!);
   expect(screen.getByRole("combobox", { name: "界面" })).toBe(font);
   expect(document.querySelector(".deep-page")).toBeNull();
 });
@@ -38,7 +38,7 @@ it("keeps an unsaved preset mounted when a pill scrolls within the same category
   await userEvent.click(await screen.findByRole("button", { name: "新建预设" }));
   const name = screen.getByRole("textbox", { name: "预设名称" });
   await userEvent.type(name, "保留编辑内容");
-  await userEvent.click(document.querySelector('[data-action="settings.page-index"][data-target="ask-timeout"]')!);
+  await userEvent.click(document.querySelector('.prefs-leaf[data-target="ask-timeout"]')!);
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   expect(screen.getByRole("textbox", { name: "预设名称" })).toBe(name);
   expect((name as HTMLInputElement).value).toBe("保留编辑内容");

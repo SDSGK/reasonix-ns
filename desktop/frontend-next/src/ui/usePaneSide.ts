@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { AgentPort } from "../port/port";
 import { useSideSession, type SideSession } from "./sidesession";
-import { focusSideEntry, setSidePanelOpen, useSidePanelOpen } from "./sideOpen";
+import { focusSideEntry, requestSideFocus, setSidePanelOpen, useSidePanelOpen } from "./sideOpen";
 
 // The side conversation a pane carries: the record it keeps, where its panel
 // stands, and the rules that tie the two together.
@@ -21,6 +21,8 @@ export interface PaneSide {
   scope: string;
   /** Quotes a passage into the conversation and opens the panel for it. */
   quote: (text: string) => void;
+  /** Opens the panel, so a question can be looked into beside the answer. */
+  show: () => void;
   /** Closes the panel, as the panel's own switch does. */
   close: () => void;
 }
@@ -58,11 +60,21 @@ export function usePaneSide(
     if (tab !== "flow") setSidePanelOpen(paneId, false);
   }, [tab, paneId]);
 
-  const quote = (text: string) => {
+  const quote = useCallback((text: string) => {
     session.quote(text);
     setSidePanelOpen(paneId, true);
-  };
-  const close = () => setSidePanelOpen(paneId, false);
+  }, [session, paneId]);
+  // Opening the panel from inside the conversation — the ask card's own
+  // button — leaves the question box waiting for what to ask it.
+  //
+  // It is memoised because it travels down to every card of the transcript:
+  // a new function on every render would undo the rows' own memo and make a
+  // long conversation re-render all of it for nothing.
+  const show = useCallback(() => {
+    setSidePanelOpen(paneId, true);
+    requestSideFocus();
+  }, [paneId]);
+  const close = useCallback(() => setSidePanelOpen(paneId, false), [paneId]);
 
-  return { session, open, scope, quote, close };
+  return { session, open, scope, quote, show, close };
 }

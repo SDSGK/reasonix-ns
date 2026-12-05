@@ -33,7 +33,11 @@ it("folds from the folder title without a separate arrow, and reveals search mat
   render(<Preview />);
   expect(document.querySelector(".wsrow .twist")).toBeNull();
   await userEvent.click(screen.getByText("Project"));
-  expect(screen.queryByText("Task 0")).toBeNull();
+  // The branch is folded to nothing rather than taken out of the page: its
+  // rows stay in the markup, shut to no height and out of the tree's walk.
+  expect(screen.getByText("Project").closest(".wsrow")?.getAttribute("aria-expanded")).toBe("false");
+  expect(document.querySelector(".ws-children")?.hasAttribute("data-open")).toBe(false);
+  expect(screen.queryAllByRole("treeitem")).toHaveLength(1);
   await userEvent.type(screen.getByRole("searchbox", { name: "搜索会话 / 项目" }), "Task 6");
   expect(screen.getByText("Task 6")).toBeTruthy();
 });

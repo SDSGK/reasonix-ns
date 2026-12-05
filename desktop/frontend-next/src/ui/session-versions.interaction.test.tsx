@@ -54,7 +54,7 @@ const openVersions = async (row: HTMLElement) => {
 // until asked for, named as a version, and opened as a whole conversation.
 it("folds an earlier version under its conversation and opens it", async () => {
   const onOpen = draw();
-  expect(screen.queryByText("早先版本 · 4 轮")).toBeNull();
+  expect(screen.queryByRole("treeitem", { name: /早先版本/ })).toBeNull();
   await openVersions(screen.getAllByRole("treeitem").find((e) => e.getAttribute("aria-level") === "2")!);
   expect(screen.getByTitle(VERSION_TITLE).textContent).toBe("早先版本 · 4 轮");
   await userEvent.click(screen.getByText("早先版本 · 4 轮"));

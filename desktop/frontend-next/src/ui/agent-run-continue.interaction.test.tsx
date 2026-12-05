@@ -94,6 +94,22 @@ describe("talking to a sub-agent from its own view", () => {
     expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("hello");
   });
 
+  it("says the message is queued when the session is working on a turn", async () => {
+    const port = {
+      workspaceImageURL: () => "",
+      subagentTranscript: vi.fn(async () => page([say("first", 1)], 0, { live: false, run: run({ state: "running" }) })),
+      subagentContinue: vi.fn(async (ref: string) => ({ ref, answer: "", queued: true, itemId: "inbox-1" })),
+    } as unknown as AgentPort;
+    render(<AgentRunView port={port} run={{ ref: "sa_1", name: "audit" }} shown />);
+    const box = await screen.findByRole("textbox");
+    fireEvent.change(box, { target: { value: "hello" } });
+    fireEvent.click(screen.getByRole("button", { name: "发送" }));
+    await act(async () => {});
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect((await screen.findByRole("status")).textContent).toContain("已排队");
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("");
+  });
+
   it("offers no box to a run that could not be read at all", async () => {
     const port = { workspaceImageURL: () => "", subagentTranscript: vi.fn(async () => { throw new Error("no such run"); }) } as unknown as AgentPort;
     render(<AgentRunView port={port} run={{ ref: "sa_1", name: "audit" }} shown />);

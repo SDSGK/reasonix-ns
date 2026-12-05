@@ -19,12 +19,16 @@ export interface SideTurn {
   role: "me" | "side";
   text: string;
   quotes?: string[];
+  /** The thought the answer was written after, kept so it can be read again. */
+  reasoning?: string;
 }
 
 export interface SidePending {
   question: string;
   quotes: string[];
   text: string;
+  /** What the model has been thinking while it answers, so far. */
+  reasoning: string;
   phase: SideProgress["kind"] | "failed";
   tool?: string;
   since: number;
@@ -47,6 +51,9 @@ export interface SideSession {
   quote: (text: string) => void;
   unquote: (index: number) => void;
   send: () => void;
+  /** Stops an answer that is still being written. What was said before the
+   *  stop is kept: the reader stops it, they do not lose it. */
+  stop: () => void;
   /** Start over: the record goes, and the kernel's conversation with it. */
   newChat: () => void;
 }
@@ -79,6 +86,14 @@ export function useSideSession(port: AgentPort): SideSession {
   // Whether this window still wants the conversation. A pane that goes away
   // stops holding it, even if the kernel has not answered the opening yet.
   const alive = useRef({ here: true });
+  // The thought the current answer is being written after. It is held here
+  // rather than read back off the pending state, because the answer arrives
+  // after the last frame of thinking and the record needs the whole of it.
+  const thought = useRef("");
+  // The answer so far, and the handle that can stop it: the kernel stops
+  // writing when the request goes away, so a stop is a request withdrawn.
+  const said = useRef("");
+  const asking = useRef<AbortController | null>(null);
 
   const quote = useCallback((text: string) => {
     const said = text.trim();
@@ -120,7 +135,11 @@ export function useSideSession(port: AgentPort): SideSession {
     // person can ask it again, and the interrupted answer goes with the retry.
     if (pending && pending.phase !== "failed") return;
     const sent = quotes;
-    setPending({ question, quotes: sent, text: "", phase: "waiting", since: Date.now() });
+    thought.current = "";
+    said.current = "";
+    const ctl = new AbortController();
+    asking.current = ctl;
+    setPending({ question, quotes: sent, text: "", reasoning: "", phase: "waiting", since: Date.now() });
     setError("");
     // What was asked leaves the box the moment it is sent, and comes back only
     // if the ask fails.
@@ -140,19 +159,37 @@ export function useSideSession(port: AgentPort): SideSession {
         handle.current = held;
         active.current = { at: Date.now(), idleSeconds: held.idleSeconds };
         const answer = await port.askSide(held.id, question, sent, (progress) => {
+          if (progress.kind === "thinking") thought.current += progress.reasoning ?? "";
+          if (progress.kind === "text") said.current += progress.text ?? "";
           setPending((current) =>
             current && {
               ...current,
               text: progress.kind === "text" ? current.text + (progress.text ?? "") : current.text,
+              reasoning: thought.current,
               phase: progress.kind,
               tool: progress.tool,
             },
           );
-        });
+        }, ctl.signal);
         active.current = { at: Date.now(), idleSeconds: held.idleSeconds };
-        setTurns((all) => [...all, { role: "me", text: question, quotes: sent }, { role: "side", text: answer }]);
+        setTurns((all) => [
+          ...all,
+          { role: "me", text: question, quotes: sent },
+          { role: "side", text: answer, reasoning: thought.current },
+        ]);
         setPending(null);
       } catch (e) {
+        // A stop is not a failure: the answer that was being written is kept,
+        // and the question is not handed back to be asked again.
+        if (ctl.signal.aborted) {
+          setTurns((all) => [
+            ...all,
+            { role: "me", text: question, quotes: sent },
+            { role: "side", text: said.current, reasoning: thought.current },
+          ]);
+          setPending(null);
+          return;
+        }
         setDraft((now) => now || question);
         setQuotes((now) => (now.length ? now : sent));
         if (wasReleased(e)) {
@@ -167,9 +204,17 @@ export function useSideSession(port: AgentPort): SideSession {
         // An opening that never produced a handle must not be reused: the next
         // question opens a fresh one rather than asking the same dead promise.
         if (!handle.current) opened.current = null;
+      } finally {
+        if (asking.current === ctl) asking.current = null;
       }
     })();
   }, [draft, pending, quotes, released, port, release]);
+
+  // stop ends an answer that is still being written. The kernel stops when the
+  // request goes away, so withdrawing it is the stop.
+  const stop = useCallback(() => {
+    asking.current?.abort();
+  }, []);
 
   const newChat = useCallback(() => {
     const held = handle.current;
@@ -214,6 +259,7 @@ export function useSideSession(port: AgentPort): SideSession {
     quote,
     unquote,
     send,
+    stop,
     newChat,
   };
 }

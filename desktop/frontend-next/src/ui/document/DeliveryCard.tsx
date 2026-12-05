@@ -98,7 +98,7 @@ function DeliveryEntry({ file, reply, showLocation }: { file: DeliveredFile; rep
     actions.push({ kind: "reveal", label: t("chat.show_in_folder"), icon: "folder", run: () => void run(() => reply.revealDeliveredFile!(file.path), t("chat.requested_showing_the_file_location")) });
   actions.push({ kind: "copy", label: t("common.copy_path"), icon: "copy", run: () => void run(() => copyText(absolute), t("chat.path_copied")) });
   return <div className="delivery-file" data-current={current ? "" : undefined}>
-    <button type="button" className="delivery-open" data-action="delivery.preview" data-target={path} disabled={!open} title={`${absolute}\n${description}`}
+    <button type="button" className="delivery-open" data-action="delivery.preview" data-target={held} disabled={!open} title={`${absolute}\n${description}`}
       aria-label={t("chat.preview_name", { name })} aria-describedby={detailID} aria-current={current ? "true" : undefined} onClick={() => open?.()}>
       <FileTypeIcon path={file.path} />
       <span className="delivery-details">
@@ -115,11 +115,11 @@ function DeliveryEntry({ file, reply, showLocation }: { file: DeliveredFile; rep
       </span>
       {open && <span className="delivery-cta" aria-hidden="true">{t("common.open")}</span>}
     </button>
-    <TooltipButton ref={trigger} className="delivery-more" data-action="delivery.more" data-target={path} title={t("common.more_actions")} aria-label={t("chat.more_actions_for_name", { name })}
+    <TooltipButton ref={trigger} className="delivery-more" data-action="delivery.more" data-target={held} title={t("common.more_actions")} aria-label={t("chat.more_actions_for_name", { name })}
       aria-haspopup="menu" aria-expanded={menu} disabled={feedback?.kind === "busy"} onClick={() => setMenu((value) => !value)}>
       <StudioIcon name="more" />
     </TooltipButton>
-    {menu && <DeliveryMenu anchor={trigger} label={t("chat.file_actions_for_name", { name })} target={path} actions={actions} onClose={close} />}
+    {menu && <DeliveryMenu anchor={trigger} label={t("chat.file_actions_for_name", { name })} target={held} actions={actions} onClose={close} />}
     {feedback && <div className="delivery-feedback" role={feedback.kind === "error" ? "alert" : "status"} data-kind={feedback.kind}>{feedback.text}</div>}
   </div>;
 }

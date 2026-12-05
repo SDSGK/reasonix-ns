@@ -42,7 +42,11 @@ export function useFind(items: Item[], pulse: number, active: boolean, onOpen: (
     if (at) setNonce((n) => n + 1);
   }, [at?.id, at?.at]);
 
-  const seen = useRef(0);
+  // The pulse is the window's, and a pane mounted later inherits whatever the
+  // window has already asked for. What opens the bar is a pulse that arrives
+  // after this pane exists, so the count it starts from is the one it was
+  // given, not zero.
+  const seen = useRef(pulse);
   useEffect(() => {
     if (pulse === seen.current) return;
     seen.current = pulse;
@@ -52,7 +56,7 @@ export function useFind(items: Item[], pulse: number, active: boolean, onOpen: (
   }, [pulse, active, onOpen]);
 
   // The title bar button is a switch: the same press that opens the bar closes it.
-  const seenToggle = useRef(0);
+  const seenToggle = useRef(togglePulse);
   useEffect(() => {
     if (togglePulse === seenToggle.current) return;
     seenToggle.current = togglePulse;

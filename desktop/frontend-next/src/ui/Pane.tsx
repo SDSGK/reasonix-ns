@@ -90,6 +90,8 @@ import { NewAnswerAnchor } from "./NewAnswerLine";
 import { useFrozenNewAnswerAnchor } from "./newAnswerMark";
 import { onNewAnswerMarkerChange, sessionKey, showsNewAnswerMarker, useUnreadSince } from "../state/newAnswers";
 import { setAgentsRail, useAgentDeckOpen } from "./agentRail";
+import { projectScope, rememberModel } from "./modelMemory";
+import { openedNewCount, watchOpenedNew } from "./newsession";
 
 export type { PaneReport };
 
@@ -116,6 +118,18 @@ function PaneView({ port, hub, rt, title, active, visible, sideHost, side, onFoc
   const [sessionRead, setSessionRead] = useState<SessionRead>({ kind: "pending" });
   const status = sessionRead.kind === "settled" ? sessionRead.status : null;
   const ready = sessionRead.kind === "settled";
+  const statusRef = useRef(status);
+  statusRef.current = status;
+  // The project this pane belongs to, and the model it last ran on. The
+  // memory is kept per project; a project with no reading of its own falls
+  // back to the one the machine keeps for every project.
+  const scope = projectScope(rt.root);
+  const scopeRef = useRef(scope);
+  scopeRef.current = scope;
+  // A conversation opened as new reads the memory again, whether this pane
+  // mounts for it or a request lands on the pane that is already here.
+  const [newAt, setNewAt] = useState(() => openedNewCount(rt.id));
+  useEffect(() => watchOpenedNew((id) => { if (id === rt.id) setNewAt((n) => n + 1); }), [rt.id]);
   const workspace = useWorkspaceInfo(port, status?.workspaceRoot || status?.cwd || rt.root, ready);
   const [tab, showView] = useShowView(rt.id, onManualBrowser);
   const paneSide = usePaneSide(port, rt.id, rt.root, rt.sessionPath || "", status?.sessionPath, tab);
@@ -240,6 +254,13 @@ function PaneView({ port, hub, rt, title, active, visible, sideHost, side, onFoc
           // Settling one is the other half of the same move, and the receipt
           // rides as a field rather than a kind of its own.
           else if ("decisionReceipt" in ev && ev.decisionReceipt) refreshStatus();
+          // A turn that begins is the moment the model it ran on becomes the
+          // one this browser remembers: a pick nobody used says nothing about
+          // what the next window should open on.
+          if (ev.kind === "turn_started") {
+            const model = ev.modelRef || statusRef.current?.modelRef || "";
+            if (model) rememberModel(scopeRef.current, model);
+          }
           // The session total is the kernel's, read in the currency it now
           // values in; summing what arrived before the change would mix two.
           if (ev.kind === "notice" && ev.code === "display_currency") revalue();
@@ -599,6 +620,7 @@ function PaneView({ port, hub, rt, title, active, visible, sideHost, side, onFoc
         onPlan={onPlan}
         onAnswer={onAnswer}
         onForget={onForget}
+        onOpenSide={paneSide.show}
         onExtInvoke={onExtInvoke}
         onExtSubmit={onExtSubmit}
         checkpoints={paired}
@@ -709,7 +731,7 @@ function PaneView({ port, hub, rt, title, active, visible, sideHost, side, onFoc
         <RootMissingBanner items={s.items} onPick={onOpenProject} />
         {pill && <ChangedFilesPill changes={tree?.changes ?? []} onOpen={openChanges} />}
         <TurnDeliveries items={s.items} />
-        <Composer queueStrip={<Queue queue={queue} running={running} shown={steerShown} onSendNow={onQueueSendNow} onToSteer={onQueueToSteer} onCancel={onQueueCancel} onRetry={onQueueRetry} onPause={onQueuePause} />} queued={waiting(queue).length > 0} worktreeTarget={worktreeTarget} onWorktreePhase={setWorktreePhase} port={port} workspace={workspace} fresh={ready && !historyPaging.hasMore && !historyPaging.busy && !historyPaging.failed && !rt.host && s.items.length === 0} status={status} running={running} quote={quote} restore={restored} inject={inserted} focus={askFocus} onSubmit={submit} onChanged={refreshStatus} onError={notify} onSettings={onSettings} changeCount={changeCount} countElsewhere={pill} git={git} onTreeChanged={refreshTree} pulse={pulse} draftKey={draftKey(rt.host ?? "", rt.root, rt.sessionPath || status?.sessionPath || "")} />
+        <Composer queueStrip={<Queue queue={queue} running={running} shown={steerShown} onSendNow={onQueueSendNow} onToSteer={onQueueToSteer} onCancel={onQueueCancel} onRetry={onQueueRetry} onPause={onQueuePause} />} queued={waiting(queue).length > 0} scope={scope} newAt={newAt} worktreeTarget={worktreeTarget} onWorktreePhase={setWorktreePhase} port={port} workspace={workspace} fresh={ready && !historyPaging.hasMore && !historyPaging.busy && !historyPaging.failed && !rt.host && s.items.length === 0} status={status} running={running} quote={quote} restore={restored} inject={inserted} focus={askFocus} onSubmit={submit} onChanged={refreshStatus} onError={notify} onSettings={onSettings} changeCount={changeCount} countElsewhere={pill} git={git} onTreeChanged={refreshTree} pulse={pulse} draftKey={draftKey(rt.host ?? "", rt.root, rt.sessionPath || status?.sessionPath || "")} />
         <MeterRail
           tps={tps} trail={trail} running={running} speed={speed} metrics={s.metrics} ctx={ctx} mcp={mcp} compact={compact} cost={cost} turnCost={s.metrics.coverage === "none" ? NO_COST : s.metrics.turn}
           wallet={wallet} hideAmounts={hideAmounts} jobs={jobs} onSettings={onSettings}

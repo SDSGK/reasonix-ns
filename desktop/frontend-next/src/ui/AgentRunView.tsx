@@ -28,6 +28,9 @@ export function AgentRunView({ port, run, shown, onShowCall }: { port: AgentPort
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [sendFailed, setSendFailed] = useState("");
+  // A message the session could not deliver yet waits in the queue: the panel
+  // says so, because the answer comes later and not from this call.
+  const [queued, setQueued] = useState(false);
   const [taskOpen, setTaskOpen] = useState(false);
   const [taskLong, setTaskLong] = useState(false);
   const scroll = useRef<HTMLDivElement>(null);
@@ -88,15 +91,19 @@ export function AgentRunView({ port, run, shown, onShowCall }: { port: AgentPort
   }, [task]);
 
   // One more turn of the run. The sub-agent keeps its reference and its
-  // transcript, so what it answers is written where the first answer is.
+  // transcript, so what it answers is written where the first answer is. A
+  // session that is working on a turn queues the message instead of
+  // refusing it, and the answer arrives when that turn ends.
   const send = async () => {
     const text = draft.trim();
     if (!text || sending) return;
     setSending(true);
     setSendFailed("");
     try {
-      await port.subagentContinue(run.ref, text);
+      const turn = await port.subagentContinue(run.ref, text);
       setDraft("");
+      setQueued(!!turn.queued);
+      if (turn.queued) return;
       await read.current(reached.current);
     } catch (e) {
       setSendFailed(reason(e));
@@ -110,11 +117,19 @@ export function AgentRunView({ port, run, shown, onShowCall }: { port: AgentPort
   // Only a run that is still working can be talked to. A run that has ended is
   // closed: the kernel refuses the message, so the box is not offered either.
   const live = info?.state === "running";
+  // A run that still works says nothing about itself: the box below already
+  // says where a message goes. Only a run that has ended has news.
+  const note = live ? "" : t("subagent.tab.finished");
+  const canGoBack = !!(call && onShowCall);
   return (
     <div className="agentrun" data-state={info?.state}>
       <div className="agentrun-hd">
-        <AgentAvatar name={run.name} />
-        <span className="who">{run.name}</span>
+        {/* The mark and the name travel together: a name longer than the
+            panel stays on one line and keeps the whole of it in its title. */}
+        <span className="agentrun-id">
+          <AgentAvatar name={run.name} />
+          <span className="who" title={run.name}>{run.name}</span>
+        </span>
         {info?.model && <span className="model">{info.model}</span>}
         {status && <span className="rt">{status}</span>}
         {info?.state === "running" && call && port.stopToolCall ? (
@@ -150,9 +165,9 @@ export function AgentRunView({ port, run, shown, onShowCall }: { port: AgentPort
         <Transcript items={items} {...none} scroll={scroll} revision={messages.length} hidden={false} focus={null} onApprove={noop} onFullAccess={noop} onPlan={noop} onAnswer={noop} onForget={noop}
           onExtSubmit={noop} onPrepareRewind={noop} onCommitRewind={noop} onPrepareFileRevert={noop} onCommitFileRevert={noop} port={port} turnRunning={live} />
       )}
-      {info && (
+      {info && (note || canGoBack) && (
         <p className="agentrun-note">
-          {live ? t("subagent.tab.continue_note") : t("subagent.tab.finished")}
+          {note && <span className="agentrun-note-text">{note}</span>}
           {call && onShowCall && <button type="button" data-action="agent.show-call" onClick={() => onShowCall(call)}>{t("subagent.tab.back")}</button>}
         </p>
       )}
@@ -184,6 +199,11 @@ export function AgentRunView({ port, run, shown, onShowCall }: { port: AgentPort
             {t(sending ? "common.sending" : "common.send")}
           </button>
         </div>
+      )}
+      {queued && (
+        <p className="agentrun-note" data-action="agent.continue-queued" role="status">
+          <span className="agentrun-note-text">{t("kernel.the_sub_agent_message_is_queued")}</span>
+        </p>
       )}
       {sendFailed && <div className="workbench-error" role="alert">{sendFailed}</div>}
     </div>

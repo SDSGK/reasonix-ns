@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import "./testkit";
 import { Settings } from "./Settings";
 import { HttpError, type AgentPort, type SessionStatus } from "../port/port";
 import { MockPort } from "../port/mock";
 import { MockHub } from "../port/mock_hub";
+import { pickAnotherUsage, usageValue } from "./usagetestkit";
+import { t } from "../i18n";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
@@ -28,11 +29,10 @@ function draw(port: AgentPort, networkPort?: AgentPort) {
 
 // The row's value is the row the picker is about to overwrite, so the pick has
 // to be readable back: `other` is never the one already selected.
-async function pickAnother(select: HTMLSelectElement) {
-  const other = Array.from(select.options).find((o) => o.value && o.value !== select.value);
-  expect(other).toBeTruthy();
-  await userEvent.selectOptions(select, other!.value);
-  return other!.value;
+async function pickAnother(trigger: HTMLElement) {
+  const picked = await pickAnotherUsage(t("common.default_model"), usageValue(trigger));
+  expect(picked).toBeTruthy();
+  return picked;
 }
 
 it("the settings default-model row records the pick as the default, not just for this session", async () => {
@@ -40,8 +40,8 @@ it("the settings default-model row records the pick as the default, not just for
   const set = vi.spyOn(port, "setModel");
   const setDefault = vi.spyOn(port, "setDefaultModel");
   draw(port);
-  const select = (await screen.findByRole("combobox", { name: "默认模型" })) as HTMLSelectElement;
-  const picked = await pickAnother(select);
+  const trigger = await screen.findByRole("button", { name: /^默认模型 ·/ });
+  const picked = await pickAnother(trigger);
   expect(set).toHaveBeenCalledWith(picked);
   expect(setDefault).toHaveBeenCalledWith(picked);
 });
@@ -57,8 +57,8 @@ it("in a remote pane the pick switches that pane and is recorded on this machine
   const localDefault = vi.spyOn(local, "setDefaultModel");
   const localSwitched = vi.spyOn(local, "setModel");
   draw(remote, local);
-  const select = (await screen.findByRole("combobox", { name: "默认模型" })) as HTMLSelectElement;
-  const picked = await pickAnother(select);
+  const trigger = await screen.findByRole("button", { name: /^默认模型 ·/ });
+  const picked = await pickAnother(trigger);
   expect(switched).toHaveBeenCalledWith(picked);
   expect(localDefault).toHaveBeenCalledWith(picked);
   expect(remoteDefault).not.toHaveBeenCalled();
@@ -70,30 +70,30 @@ it("in a remote pane the row follows this machine's default, not the pane's lagg
   const local = new MockPort() as unknown as AgentPort;
   vi.spyOn(remote, "setDefaultModel").mockResolvedValue();
   draw(remote, local);
-  const select = (await screen.findByRole("combobox", { name: "默认模型" })) as HTMLSelectElement;
-  const picked = await pickAnother(select);
-  const after = (await screen.findByRole("combobox", { name: "默认模型" })) as HTMLSelectElement;
-  expect(after.value).toBe(picked);
+  const trigger = await screen.findByRole("button", { name: /^默认模型 ·/ });
+  const picked = await pickAnother(trigger);
+  const after = await screen.findByRole("button", { name: /^默认模型 ·/ });
+  expect(usageValue(after)).toBe(picked);
 });
 
 it("a refused default is shown and the row keeps the previous default", async () => {
   const port = new MockPort() as unknown as AgentPort;
   vi.spyOn(port, "setDefaultModel").mockRejectedValue(new HttpError(409, "x", { code: "settings.default_model_brokered", error: "x" }));
   draw(port);
-  const select = (await screen.findByRole("combobox", { name: "默认模型" })) as HTMLSelectElement;
-  const before = select.value;
-  await pickAnother(select);
+  const trigger = await screen.findByRole("button", { name: /^默认模型 ·/ });
+  const before = usageValue(trigger);
+  await pickAnother(trigger);
   expect(await screen.findByText(/由模型所在的那台机器决定/)).toBeTruthy();
-  expect(((await screen.findByRole("combobox", { name: "默认模型" })) as HTMLSelectElement).value).toBe(before);
+  expect(usageValue(await screen.findByRole("button", { name: /^默认模型 ·/ }))).toBe(before);
 });
 
 it("still shows the pick after the catalogue is re-read", async () => {
   const port = new MockPort() as unknown as AgentPort;
   draw(port);
-  const select = (await screen.findByRole("combobox", { name: "默认模型" })) as HTMLSelectElement;
-  const picked = await pickAnother(select);
+  const trigger = await screen.findByRole("button", { name: /^默认模型 ·/ });
+  const picked = await pickAnother(trigger);
   // Without the reload the row keeps reading the catalogue's previous default
-  // and the controlled select snaps back to it.
-  const after = (await screen.findByRole("combobox", { name: "默认模型" })) as HTMLSelectElement;
-  expect(after.value).toBe(picked);
+  // and the controlled pick snaps back to it.
+  const after = await screen.findByRole("button", { name: /^默认模型 ·/ });
+  expect(usageValue(after)).toBe(picked);
 });

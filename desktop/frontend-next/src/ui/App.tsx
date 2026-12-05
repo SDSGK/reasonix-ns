@@ -714,6 +714,7 @@ export function App({ hub }: { hub: HubPort }) {
       </div>
 
       {adder.pathOpen && <AddWorkspacePrompt busy={adder.busy} onSubmit={adder.addPath} onClose={adder.closePath} />}
+      {adder.dialog}
       {renaming && (
         <RenameSession session={renaming} hub={hub} onClose={() => setRenaming(null)}
           onSaved={() => { setRenaming(null); void reloadTree().catch(fail); }} />

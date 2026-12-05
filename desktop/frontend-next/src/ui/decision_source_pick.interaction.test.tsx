@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "./testkit";
+import userEvent from "@testing-library/user-event";
 import { Composer } from "./Composer";
 import { Settings } from "./Settings";
 import { MockPort } from "../port/mock";
 import { MockHub } from "../port/mock_hub";
 import type { AgentPort, ModelEntry, SessionStatus } from "../port/port";
 import { boot, STORAGE, t } from "../i18n";
+import { openUsage, usageValue } from "./usagetestkit";
 
 afterEach(() => {
   cleanup();
@@ -61,14 +63,15 @@ it("the settings table reads every source, then gives each job only what it can 
       account={null} accountUnread="" reloadAccount={() => {}}
     />,
   );
-  const main = (await screen.findByRole("combobox", { name: t("common.default_model") })) as HTMLSelectElement;
+  const main = await screen.findByRole("button", { name: new RegExp("^" + t("common.default_model") + " ·") });
   expect(models).toHaveBeenCalledWith("all");
   for (const name of ["默认模型", "计划", "子代理", "看图", "复核"]) {
-    const options = within(screen.getByRole("combobox", { name: t(name) })).queryAllByRole("option").map((o) => o.textContent);
-    expect(options.some((o) => o?.includes("typed-decisions")), name).toBe(false);
+    const offered = (await openUsage(name)).map((row) => row.textContent).join(" ");
+    expect(offered.includes("typed-decisions"), name).toBe(false);
+    await userEvent.keyboard("{Escape}");
   }
-  const decisionOptions = within(screen.getByRole("combobox", { name: t("models.decision") })).queryAllByRole("option").map((o) => o.textContent);
-  expect(decisionOptions.filter((o) => o?.includes("deepseek"))).toHaveLength(0);
-  expect(decisionOptions.some((o) => o?.includes("typed-decisions"))).toBe(true);
-  expect(main.value).toBe(chat[0].ref);
+  const decision = (await openUsage(t("models.decision"))).map((row) => row.textContent).join(" ");
+  expect(decision.includes("deepseek")).toBe(false);
+  expect(decision.includes("typed-decisions")).toBe(true);
+  expect(usageValue(main)).toBe(chat[0].ref);
 });

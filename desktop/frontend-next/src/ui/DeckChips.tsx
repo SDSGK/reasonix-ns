@@ -4,10 +4,9 @@ import type { ProcessEntry } from "../port/process";
 import { t } from "../i18n";
 import { reason } from "../i18n/kernel";
 import { StudioIcon } from "./StudioIcon";
-import { JobDeck } from "./JobDeck";
+import { JobDeck, railJobs } from "./JobDeck";
 import { ProcessDeck } from "./ProcessDeck";
 import { JobOutputView } from "./panels/JobOutputView";
-import { notableJobs } from "./panels/jobNotable";
 import { useDismiss } from "./dismiss";
 
 export type Deck = "" | "jobs" | "processes";
@@ -30,19 +29,20 @@ export function DeckChips({ jobs, open, onOpen, onCancelJob, onReadJob, onReadPr
     );
     return () => { current = false; };
   }, [open, onReadProcesses, jobs]);
-  const notable = useMemo(() => notableJobs(jobs), [jobs]);
-  const liveJobs = useMemo(() => notable.filter((j) => j.status === "running").length, [notable]);
+  // The chip counts what the popover lists, so both read the same list.
+  const listed = useMemo(() => railJobs(jobs), [jobs]);
+  const liveJobs = useMemo(() => listed.filter((j) => j.status === "running").length, [listed]);
   // A failure stays loud until the list has been opened on it.
   const [seenFailed, setSeenFailed] = useState<ReadonlySet<string>>(() => new Set());
-  const failedJobs = useMemo(() => notable.filter((j) => j.status === "failed" && !seenFailed.has(j.id)).length, [notable, seenFailed]);
+  const failedJobs = useMemo(() => listed.filter((j) => j.status === "failed" && !seenFailed.has(j.id)).length, [listed, seenFailed]);
   useEffect(() => {
     if (open !== "jobs") return;
-    const failed = jobs.filter((j) => j.status === "failed" && !seenFailed.has(j.id));
+    const failed = listed.filter((j) => j.status === "failed" && !seenFailed.has(j.id));
     if (failed.length) setSeenFailed((was) => new Set([...was, ...failed.map((j) => j.id)]));
-  }, [open, jobs, seenFailed]);
+  }, [open, listed, seenFailed]);
   useDismiss(open === "jobs", jobsBox, shut);
   useDismiss(open === "processes", processBox, shut);
-  if (notable.length === 0 && processes.length === 0) return null;
+  if (listed.length === 0 && processes.length === 0) return null;
 
   return (
     <>
@@ -67,7 +67,7 @@ export function DeckChips({ jobs, open, onOpen, onCancelJob, onReadJob, onReadPr
           </div>
         </div>
       )}
-      {notable.length > 0 && (
+      {listed.length > 0 && (
         <div ref={jobsBox} className="studio-deck-anchor" data-open={open === "jobs" ? "" : undefined}>
           <button
             type="button"
@@ -83,7 +83,7 @@ export function DeckChips({ jobs, open, onOpen, onCancelJob, onReadJob, onReadPr
           >
             {liveJobs > 0 && <i className="agent-live" aria-hidden="true" />}
             <StudioIcon name="play" />
-            <b>{liveJobs || failedJobs || notable.length}</b>
+            <b>{liveJobs || failedJobs || listed.length}</b>
             <span>{liveJobs ? t("subagent.background_jobs_running") : failedJobs ? t("subagent.background_jobs_failed") : t("subagent.background_jobs_done")}</span>
           </button>
           <div className="studio-deck-pop" role="dialog" aria-label={t("common.background_jobs")}>

@@ -1,14 +1,18 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { t } from "../i18n";
+import { count } from "../i18n/format";
 import { Markdown } from "./Markdown";
 import type { SideSession } from "./sidesession";
 import { StudioIcon } from "./StudioIcon";
 import { listenAction } from "./listen";
+import { takeSideFocus } from "./sideOpen";
 import { RunClock } from "./RunClock";
+import { useRevealed } from "./reveal";
+import { useFitHeight } from "./fitHeight";
 
 // The smallest the panel may be, and the largest it may grow. The largest is
-// also bounded by the conversation area it floats over, so it never reaches
-// past what it covers.
+// bounded by the conversation area it floats over, so it never reaches past
+// what it covers.
 const MIN_W = 320;
 const MIN_H = 240;
 const MAX_W = 720;
@@ -27,12 +31,47 @@ function readSize(scope: string): Size {
     if (!raw) return { w: 420, h: 460 };
     const at = JSON.parse(raw) as Partial<Size>;
     return {
-      w: Math.min(MAX_W, Math.max(MIN_W, Number(at.w) || 420)),
+      w: Math.max(MIN_W, Number(at.w) || 420),
       h: Math.min(MAX_H, Math.max(MIN_H, Number(at.h) || 460)),
     };
   } catch {
     return { w: 420, h: 460 };
   }
+}
+
+// The thought a side answer was written after, drawn the way the main
+// conversation draws one: open while the model is still thinking, folded into
+// how much there was once it is over.
+function SideThought({ reasoning, live = false }: { reasoning: string; live?: boolean }) {
+  const [open, setOpen] = useState(live);
+  // Graphemes, not code units: an emoji in the reasoning is one character to
+  // the reader and two to the string.
+  const graphemes = useMemo(() => [...reasoning].length, [reasoning]);
+  const shown = useRevealed(reasoning, live && open);
+  return (
+    <details
+      className="think"
+      open={open}
+      data-live={live ? "" : undefined}
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+    >
+      <summary>
+        <span className="fold">
+          <span className={live ? "think-label think-sweep" : "think-label"}>
+            {live
+              ? t("chat.thinking")
+              : t("chat.thought_chars", { chars: t("chat.n_chars", { n: count(graphemes) }) })}
+          </span>
+        </span>
+      </summary>
+      <div className="tk">
+        <div className="tk-in">
+          {shown}
+          {live && <span className="caret" />}
+        </div>
+      </div>
+    </details>
+  );
 }
 
 /** A side question beside the session: read-only, and never part of the main
@@ -59,6 +98,20 @@ export function SidePanel({
   const [size, setSize] = useState<Size>(() => readSize(scope));
   const contentId = useId();
   const panel = useRef<HTMLElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+
+  // The question box grows with what is written in it: a question that needs
+  // three lines should not be typed into a slot one line high. The height is
+  // written back from the content, so the box is exactly as tall as the
+  // question — no more.
+  useFitHeight(box, draft);
+
+  // A panel opened from inside the conversation — the ask card's own button —
+  // was opened to ask something, so its question box takes the focus.
+  useEffect(() => {
+    if (!takeSideFocus()) return;
+    box.current?.focus();
+  }, []);
 
   // The size is remembered per conversation, so a panel opened again opens at
   // the size it was left at.
@@ -119,7 +172,7 @@ export function SidePanel({
     const startY = e.clientY;
     const from = size;
     const room = panel.current?.parentElement?.getBoundingClientRect();
-    const widest = room ? Math.min(MAX_W, room.width - 24) : MAX_W;
+    const widest = room ? room.width - 24 : MAX_W;
     const tallest = room ? Math.min(MAX_H, room.height - 24) : MAX_H;
     const move = (ev: PointerEvent) => {
       setSize({
@@ -162,17 +215,16 @@ export function SidePanel({
       <header>
         <StudioIcon name="chat" />
         <b>{t("composer.side_question")}</b>
-        {(
-          [
-            "composer.side_badge_read_only",
-            "composer.side_badge_not_main",
-            "composer.side_badge_idle",
-          ] as const
-        ).map((key) => (
-          <span className="sidebadge" key={key}>
-            {t(key)}
-          </span>
-        ))}
+        <span className="sidebadge">{t("composer.side_badge_read_only")}</span>
+        <button
+          type="button"
+          className="sidenew"
+          data-action="side.new"
+          disabled={busy}
+          onClick={() => session.newChat()}
+        >
+          {t("composer.side_new_chat")}
+        </button>
         <div className="sideactions">
           <button
             type="button"
@@ -222,7 +274,10 @@ export function SidePanel({
                 <blockquote key={q}>{q}</blockquote>
               ))}
               {turn.role === "side" ? (
-                <Markdown text={turn.text} images={false} />
+                <>
+                  {turn.reasoning?.trim() && <SideThought reasoning={turn.reasoning} />}
+                  <Markdown text={turn.text} images={false} />
+                </>
               ) : (
                 <p>{turn.text}</p>
               )}
@@ -254,9 +309,12 @@ export function SidePanel({
                 ))}
                 <p>{pending.question}</p>
               </div>
-              {pending.text && (
+              {(pending.reasoning.trim() || pending.text) && (
                 <div className="sideturn" data-role="side">
-                  <Markdown text={pending.text} images={false} />
+                  {pending.reasoning.trim() && (
+                    <SideThought reasoning={pending.reasoning} live={pending.phase === "thinking"} />
+                  )}
+                  {pending.text && <Markdown text={pending.text} images={false} />}
                   {pending.phase === "failed" && (
                     <small className="sidehint">
                       {t("common.interrupted")}
@@ -270,24 +328,6 @@ export function SidePanel({
             <p className="sideerr" role="alert">
               {error}
             </p>
-          )}
-          {quotes.length > 0 && !busy && (
-            <ul className="sidequotes">
-              {quotes.map((q, i) => (
-                <li key={q}>
-                  <em>{t("composer.side_quote_label")}</em>
-                  <span>{q}</span>
-                  <button
-                    type="button"
-                    data-action="side.unquote"
-                    aria-label={t("composer.remove_quote_n", { n: i + 1 })}
-                    onClick={() => session.unquote(i)}
-                  >
-                    <StudioIcon name="close" />
-                  </button>
-                </li>
-              ))}
-            </ul>
           )}
         </div>
         {busy && pending && (
@@ -310,55 +350,86 @@ export function SidePanel({
           ) : quotes.length === 0 ? (
             <p className="sidenote">{t("composer.side_select_first")}</p>
           ) : null}
-          <div className="sidefootrow">
-            <button
-              type="button"
-              className="sidequote"
-              data-action="side.quote"
-              disabled={busy}
-              onClick={quoteSelection}
-            >
-              {t("common.quote_selected_text")}
-            </button>
-            <button
-              type="button"
-              className="sidenew"
-              data-action="side.new"
-              disabled={busy}
-              onClick={() => session.newChat()}
-            >
-              {t("composer.side_new_chat")}
-            </button>
-          </div>
-          <textarea
-            aria-label={t("composer.ask_the_side_question")}
-            value={draft}
-            rows={1}
-            readOnly={busy || released}
-            data-action-change="side.draft"
-            data-action-keydown="side.send"
-            placeholder={t("composer.ask")}
-            onChange={(e) => session.setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (
-                e.key === "Enter" &&
-                !e.shiftKey &&
-                !e.nativeEvent.isComposing
-              ) {
-                e.preventDefault();
-                session.send();
-              }
-            }}
-          />
+          {quotes.length > 0 && !busy && (
+            <ul className="sidequotes">
+              {quotes.map((q, i) => (
+                <li key={q}>
+                  <em>{t("composer.side_quote_label")}</em>
+                  <span title={q}>{q}</span>
+                  <button
+                    type="button"
+                    data-action="side.unquote"
+                    aria-label={t("composer.remove_quote_n", { n: i + 1 })}
+                    onClick={() => session.unquote(i)}
+                  >
+                    <StudioIcon name="close" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           <button
             type="button"
-            className="sidesend"
-            data-action="side.send"
-            disabled={busy || released || !draft.trim()}
-            onClick={() => session.send()}
+            className="sidequote"
+            data-action="side.quote"
+            disabled={busy}
+            onClick={quoteSelection}
           >
-            {t("common.send")}
+            {t("common.quote_selected_text")}
           </button>
+          <div className="sideinput">
+            <textarea
+              ref={box}
+              aria-label={t("composer.ask_the_side_question")}
+              value={draft}
+              rows={1}
+              readOnly={busy || released}
+              data-action-change="side.draft"
+              data-action-keydown="side.send"
+              placeholder={t("composer.ask")}
+              onChange={(e) => session.setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (
+                  e.key === "Enter" &&
+                  !e.shiftKey &&
+                  !e.nativeEvent.isComposing
+                ) {
+                  e.preventDefault();
+                  session.send();
+                }
+              }}
+            />
+            {/* The send button stays where it was while an answer is being
+                written — it is the one that says what happens next, and
+                replacing it would take the reader's place in the row. It
+                simply cannot be pressed. */}
+            <button
+              type="button"
+              className="sidesend"
+              data-action="side.send"
+              aria-label={t("common.send")}
+              title={t("common.send")}
+              disabled={busy || released || !draft.trim()}
+              onClick={() => session.send()}
+            >
+              <StudioIcon name="arrow" />
+            </button>
+            {/* An answer that is still being written can be stopped: the
+                kernel stops writing when the request goes away, and what was
+                said before the stop is kept. */}
+            {busy && (
+              <button
+                type="button"
+                className="sidesend sidestop"
+                data-action="side.stop"
+                aria-label={t("common.stop")}
+                title={t("common.stop")}
+                onClick={() => session.stop()}
+              >
+                <StudioIcon name="stop" />
+              </button>
+            )}
+          </div>
         </footer>
       </div>
       {!collapsed && (

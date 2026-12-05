@@ -17,7 +17,7 @@ const routed = [
   { ref: "mag/group/glm-5", provider: "mag", vendor: "m.example", model: "group/glm-5", modelShort: "glm-5", modelAlias: "My GLM", kind: "openai" },
 ] as ModelEntry[];
 
-it("draws the model menu and the usage list without the shared prefix, a typed alias still first, and keeps the ref exact", () => {
+it("draws the model menu and the usage list without the shared prefix, a typed alias still first, and keeps the ref exact", async () => {
   const items = modelMenu(routed);
   const rows = items.filter((it) => !it.header && !it.plain);
   expect(rows.map((r) => r.label)).toEqual(["deepseek-v4.1-flash", "My GLM"]);
@@ -25,7 +25,11 @@ it("draws the model menu and the usage list without the shared prefix, a typed a
   expect(rows[0].desc).toBeUndefined();
   expect(rows[1].desc).toBe("group/glm-5");
   render(<ModelUsage models={routed} roles={null} main="mag/group/deepseek-v4.1-flash" busy="" protocol={{}} onMain={vi.fn()} onRole={vi.fn()} />);
-  const options = [...(screen.getByRole("combobox", { name: "默认模型" }) as HTMLSelectElement).options].map((o) => o.textContent);
+  const trigger = screen.getByRole("button", { name: /^默认模型 ·/ });
+  expect(trigger.querySelector(".usage-picker-name")?.textContent).toBe("deepseek-v4.1-flash");
+  expect(trigger.querySelector(".usage-picker-ref")?.textContent).toBe("mag/group/deepseek-v4.1-flash");
+  await userEvent.click(trigger);
+  const options = [...document.querySelectorAll<HTMLElement>(".usage-menu:not([hidden]) button.mi .lb")].map((o) => o.textContent);
   expect(options).toEqual(["deepseek-v4.1-flash", "My GLM"]);
 });
 

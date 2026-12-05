@@ -278,6 +278,28 @@ function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active
     setConfirm(path);
   };
 
+  // The row the keyboard was last on inside the tree; a fold that hides it
+  // takes the focus with it unless the row that folded takes it back.
+  const focused = useRef<HTMLElement | null>(null);
+
+  // A branch that closes while the focus stands in it leaves the keyboard
+  // nowhere: the rows are still in the page but they are folded away.
+  const shutBefore = useRef(new Set<string>());
+  useLayoutEffect(() => {
+    const panels = [...(treeKeys.ref.current?.querySelectorAll<HTMLElement>("[data-kids]") ?? [])];
+    const shut = new Set(panels.filter((el) => !el.hasAttribute("data-open")).map((el) => el.dataset.kids ?? ""));
+    const closed = [...shut].filter((key) => key !== "" && !shutBefore.current.has(key));
+    shutBefore.current = shut;
+    const active = document.activeElement;
+    const held = active && active !== document.body ? active : focused.current;
+    if (!closed.length || !held) return;
+    for (const key of closed) {
+      if (!panels.find((el) => el.dataset.kids === key)?.contains(held)) continue;
+      treeKeys.ref.current?.querySelector<HTMLElement>(`[data-target="${CSS.escape(key)}"]`)?.focus();
+      break;
+    }
+  }, [folded, spread, needle, tree, treeKeys.ref]);
+
   const mutate = (session: TreeSession, kind: SessionMutation) => {
     if (sessionMenu) dismissMenu();
     const row = [...(treeKeys.ref.current?.querySelectorAll<HTMLElement>('[role="treeitem"]') ?? [])].find((el) => el.dataset.target === session.path) ?? null;
@@ -390,7 +412,8 @@ function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active
         onClose={onClose} onArchive={onArchive} liveIds={liveIds} reload={reload} onError={onError} />
       <ProjectsHeader adder={adder} onRecent={onRecent} onToggleAll={onToggleAll} allFolded={needle ? false : allFolded} canFold={canFold} searching={!!needle} />
       <div className="scroll">
-        <div role="tree" aria-label={t("session.projects_and_conversations")} aria-multiselectable={selection !== null} inert={busy === "batch"} data-action-keydown="tree.navigate" ref={treeKeys.ref} onKeyDown={treeKeys.onKeyDown}>
+        <div role="tree" aria-label={t("session.projects_and_conversations")} aria-multiselectable={selection !== null} inert={busy === "batch"} data-action-keydown="tree.navigate" ref={treeKeys.ref} onKeyDown={treeKeys.onKeyDown}
+          onFocus={(ev) => { focused.current = ev.target as HTMLElement; }}>
           {shownTree.map((ws) => {
             // A fold is a resting-state preference; while a query is on it would hide
             // the very rows the query just found.
@@ -524,13 +547,14 @@ function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active
 
                 {/* 子项自己成一块，才能拿到那条层级引导线。缩进单独说不清楚层级：
                     两级差 18px，扫一眼只读得出“有点错位”。 */}
-                {!shut && hasChildren && (
+                {hasChildren && (
+                  <div className="ws-children" data-open={shut ? undefined : ""} data-kids={ws.root} inert={shut}>
                   <div className="kids">
                 {visible.map((session) => {
                     const on = opening ? session.path === opening : session.runtimeId === active;
                     const run = session.runtimeId ? runs[session.runtimeId]?.run : undefined;
                     const dot = outcome.dot(session, run);
-                    if (confirm === session.path) {
+                    if (confirm === session.path && !shut) {
                       return (
                         <Confirm
                           key={session.path}
@@ -558,7 +582,7 @@ function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active
                         data-action-keydown={selection ? ["session.selection"] : ["session.open", "session.delete", "session.menu", "session.move"]}
                         data-target={session.path}
                         className="sessrow sessrow-context ds-row"
-                        role="treeitem"
+                        role={shut ? "none" : "treeitem"}
                         aria-level={2}
                         aria-label={rowLabel(session)}
                         aria-selected={selection ? selection.has(session.path) : on}
@@ -678,9 +702,11 @@ function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active
                           />
                         )}
                       </div>
-                      {open &&
-                        kept.map(({ s: copy, version }) =>
-                          confirm === copy.path ? (
+                      {kept.length > 0 && (
+                        <div className="ws-children" data-open={open ? "" : undefined} data-kids={session.path} inert={!open}>
+                        <div className="ws-kept">
+                        {kept.map(({ s: copy, version }) =>
+                          confirm === copy.path && open ? (
                             <Confirm
                               key={copy.path}
                               what={version ? t("session.delete_this_earlier_version") : t("session.delete_this_recovery_copy")}
@@ -697,7 +723,7 @@ function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active
                               data-target={copy.path}
                               key={copy.path}
                               className="sessrow sesscopy ds-row"
-                              role="treeitem"
+                              role={open ? "treeitem" : "none"}
                               aria-level={3}
                               aria-selected={opening === copy.path}
                               data-on={opening === copy.path ? "" : undefined}
@@ -735,6 +761,9 @@ function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active
                             </div>
                           ),
                         )}
+                        </div>
+                        </div>
+                      )}
                       </Fragment>
                     );
                   })}
@@ -761,6 +790,7 @@ function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active
                     </button>
                   )
                 )}
+                  </div>
                   </div>
                 )}
               </div>

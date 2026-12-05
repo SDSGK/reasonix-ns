@@ -1,0 +1,229 @@
+import { t } from "../i18n";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
+import type { HostCapabilities, HubPort, TreeWorkspace } from "../port/hub";
+import { AddWorkspaceDialog } from "./AddWorkspaceDialog";
+import { setProjectIcon, type ProjectColorId } from "./projectIcon";
+import type { StudioIconName } from "./StudioIcon";
+
+export interface Adder {
+  add: () => void;
+  busy: boolean;
+  /** True while the headless fallback is asking for a server-side path. */
+  pathOpen: boolean;
+  addPath: (path: string) => void;
+  closePath: () => void;
+  /** The form a project is created through, when it is open. */
+  dialog: ReactNode;
+  /** The folders the form holds, the first one being the workspace itself. */
+  sources: string[];
+  /** The mark the new project wears. */
+  icon: StudioIconName;
+  color: ProjectColorId;
+  /** Adds a folder to the form: the native picker, or a path the person typed. */
+  pickFolder: () => void;
+  addSource: (path: string) => void;
+  removeSource: (path: string) => void;
+  setIcon: (icon: StudioIconName) => void;
+  setColor: (color: ProjectColorId) => void;
+  /** Creates the project the form describes. */
+  create: () => void;
+}
+
+const LEGACY_CAPABILITIES: HostCapabilities = { pickFolder: true, addWorkspace: true };
+
+/** useAddWorkspace is the one implementation of "open a project", so the
+ *  sidebar's entry and the first-run banner cannot drift into two behaviours.
+ *  onAdded is what the owner does with the folder once the tree has re-read it. */
+export function useAddWorkspace(
+  hub: HubPort,
+  reload: () => Promise<void>,
+  onError: (e: unknown) => void,
+  onAdded?: (workspace: TreeWorkspace) => Promise<void>,
+): Adder {
+  const [busy, setBusy] = useState(false);
+  const [pathOpen, setPathOpen] = useState(false);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [sources, setSources] = useState<string[]>([]);
+  const [icon, setIcon] = useState<StudioIconName>("folder");
+  const [color, setColor] = useState<ProjectColorId>("default");
+
+  const add = useCallback(
+    () => {
+      if (busy) return;
+      setBusy(true);
+      void hub
+        .hostCapabilities()
+        .catch(() => LEGACY_CAPABILITIES)
+        .then(async (capabilities) => {
+          if (!capabilities.addWorkspace) {
+            throw new Error(t("app.this_kernel_does_not_support"));
+          }
+          if (!capabilities.pickFolder) {
+            // A kernel with no picker of its own asks for a path: the form is
+            // the only way in.
+            setPathOpen(true);
+            return;
+          }
+          // The way in is a form, not a file dialog: a project spans folders,
+          // carries a name, and wears a mark.
+          setSources([]);
+          setIcon("folder");
+          setColor("default");
+          setDialogOpen(true);
+        })
+        .catch(onError)
+        .finally(() => setBusy(false));
+    },
+    [busy, hub, onError],
+  );
+
+  // Choosing a folder fills the list; it does not create anything yet.
+  const pickFolder = useCallback(
+    () => {
+      void hub
+        .pickFolder()
+        .catch(() => null)
+        .then((dir) => {
+          if (!dir) return;
+          setSources((was) => (was.includes(dir) ? was : [...was, dir]));
+        });
+    },
+    [hub],
+  );
+
+  const addSource = useCallback((path: string) => {
+    const dir = path.trim();
+    if (!dir) return;
+    setSources((was) => (was.includes(dir) ? was : [...was, dir]));
+  }, []);
+
+  const removeSource = useCallback((path: string) => {
+    setSources((was) => was.filter((dir) => dir !== path));
+  }, []);
+
+  // The workspace comes first; the rest are extra sources the same project
+  // may also write in. A source that cannot be granted does not undo the
+  // workspace: it is reported and the project is still there.
+  const create = useCallback(
+    () => {
+      const primary = sources[0];
+      if (busy || !primary) return;
+      setBusy(true);
+      void hub
+        .addWorkspace(primary)
+        .then(async (workspace) => {
+          await reload();
+          setProjectIcon(workspace.root, icon, color);
+          await onAdded?.(workspace);
+          await grantExtraSources(hub, workspace.root, sources.slice(1));
+        })
+        .then(() => {
+          setDialogOpen(false);
+          setSources([]);
+        })
+        .catch((e) => {
+          // The error bar sits above the app; an overlay would hide the reason.
+          setDialogOpen(false);
+          onError(e);
+        })
+        .finally(() => setBusy(false));
+    },
+    [busy, hub, reload, onError, onAdded, sources, icon, color],
+  );
+
+  const closeDialog = useCallback(() => {
+    if (!busy) setDialogOpen(false);
+  }, [busy]);
+
+  const addPath = useCallback(
+    (raw: string) => {
+      const path = raw.trim();
+      if (busy || !path) return;
+      setBusy(true);
+      void hub
+        .addWorkspace(path)
+        .then(async (workspace) => {
+          await reload();
+          await onAdded?.(workspace);
+        })
+        .then(() => setPathOpen(false))
+        .catch((e) => {
+          // The error bar sits above the app; an overlay would hide the reason.
+          setPathOpen(false);
+          onError(e);
+        })
+        .finally(() => setBusy(false));
+    },
+    [busy, hub, reload, onError, onAdded],
+  );
+
+  const closePath = useCallback(() => {
+    if (!busy) setPathOpen(false);
+  }, [busy]);
+
+  const dialog = dialogOpen ? (
+    <AddWorkspaceDialog
+      busy={busy}
+      sources={sources}
+      icon={icon}
+      color={color}
+      name={workspaceName(sources[0] ?? "")}
+      onPickFolder={pickFolder}
+      onAddSource={addSource}
+      onRemoveSource={removeSource}
+      onIcon={setIcon}
+      onColor={setColor}
+      onSubmit={create}
+      onClose={closeDialog}
+    />
+  ) : null;
+
+  return useMemo(
+    () => ({
+      add,
+      busy,
+      pathOpen,
+      addPath,
+      closePath,
+      dialog,
+      sources,
+      icon,
+      color,
+      pickFolder,
+      addSource,
+      removeSource,
+      setIcon,
+      setColor,
+      create,
+    }),
+    [add, busy, pathOpen, addPath, closePath, dialog, sources, icon, color, pickFolder, addSource, removeSource, create],
+  );
+}
+
+/** The name a workspace is born with: the folder's own. */
+function workspaceName(dir: string): string {
+  const parts = dir.replace(/[/\\]+$/, "").split(/[/\\]/);
+  return parts[parts.length - 1] ?? dir;
+}
+
+/** grantExtraSources gives a project its extra folders. The grant lives on the
+ *  project's own runtime, so a source that has no runtime yet is left for the
+ *  settings surface rather than dropped. */
+async function grantExtraSources(hub: HubPort, root: string, extras: string[]): Promise<void> {
+  if (!extras.length) return;
+  try {
+    const runtimes = await hub.runtimes();
+    const rt = runtimes.find((r) => r.root === root);
+    if (!rt) return;
+    const port = hub.portFor(rt);
+    for (const dir of extras) {
+      try {
+        await port.addWorkspaceRoot(dir);
+      } catch {
+        // A source the kernel refused is the user's to see; the project stands.
+      }
+    }
+  } catch {
+    // A kernel that cannot be asked has no runtime to grant on.
+  }
+}

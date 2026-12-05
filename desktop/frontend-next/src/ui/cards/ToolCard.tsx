@@ -254,11 +254,15 @@ export function ToolCard({
       {tag && <span className="tag" title={tagHint(tool)}>{tag}</span>}
       {arg && <span className={streaming ? "arg shim" : "arg"} title={streaming ? undefined : prettyArgs(tool.args)}>{arg}</span>}
       {command && <CommandCopy command={command} />}
-      {changes && (
-        <span className="tool-delta" aria-label={t("chat.added_lines_added_removed_removed", changes)}>
-          <b>+{changes.added}</b><i>−{changes.removed}</i>
+      {changes && (changes.counted ? (
+        <span className="tool-delta" aria-label={t("chat.added_lines_added_removed_removed", { added: changes.added, removed: changes.removed })}>
+          <span className="edit-delta-added">+{changes.added}</span><span className="edit-delta-removed">−{changes.removed}</span>
         </span>
-      )}
+      ) : (
+        <span className="tool-delta" aria-label={t("common.changes")} title={t("common.changes")}>
+          <span className="edit-delta-nocount">±</span>
+        </span>
+      ))}
       {bad && !sum && <span className="fail">{badLabel}</span>}
       {bgJob && <BackgroundReading id={bgJob} />}
       {sum ? <span className="step-sum">{sum}</span> : activity ? !changes && <StepTime tool={tool} running={running} /> : <Cost tools={[tool]} running={running} />}
@@ -332,6 +336,7 @@ export function ToolCard({
               onCommit={onCommitFileRevert}
             />
           )}
+          {tool.diff && !diffHasHunk(tool.diff) && <div className="bound">{tool.diff}</div>}
           {!tool.diff && tool.outputDiff && tool.output && (
             <>
               <DiffView diff={tool.output} />
@@ -460,12 +465,25 @@ function ToolShots({ images }: { images?: string[] }) {
   );
 }
 
-function changeCounts(tool: Tool): { added: number; removed: number } | null {
-  if (!toolChangedFile(tool)) return null;
+// A diff with no hunk header has no lines to lay out: the host's note (a
+// binary file, a change too large to render) is the whole thing there is.
+function diffHasHunk(diff: string): boolean {
+  return diff.split("\n").some((line) => line.startsWith("@@ "));
+}
+
+// The counts a card shows come from the host's own preview of the write. A
+// change with no line to count says so rather than claiming zero: the diff is
+// there, the numbers are not, and the reader must not read that as "nothing
+// happened".
+function changeCounts(tool: Tool): { added: number; removed: number; counted: boolean } | null {
   const lines = tool.diff?.split("\n") ?? [];
   const added = tool.added ?? lines.filter((line) => line.startsWith("+") && !line.startsWith("+++")).length;
   const removed = tool.removed ?? lines.filter((line) => line.startsWith("-") && !line.startsWith("---")).length;
-  return { added, removed };
+  const counted = added > 0 || removed > 0;
+  // A diff is the host saying "this call changed a file"; a count is the same
+  // statement. With neither, the card says nothing about lines.
+  if (!tool.diff && !counted) return null;
+  return { added, removed, counted };
 }
 
 const NESTED_PREVIEW = 400;

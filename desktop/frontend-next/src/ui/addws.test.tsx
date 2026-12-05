@@ -10,22 +10,125 @@ function hub(
   pickFolder: () => Promise<string | null>,
   capabilities: () => Promise<Capabilities> = async () => ({ pickFolder: true, addWorkspace: true }),
   addWorkspace: (path: string) => Promise<unknown> = vi.fn(async () => ({})),
+  extra: Partial<HubPort> = {},
 ) {
-  return { pickFolder, hostCapabilities: capabilities, addWorkspace } as unknown as HubPort;
+  return { pickFolder, hostCapabilities: capabilities, addWorkspace, ...extra } as unknown as HubPort;
 }
 
 describe("adding a workspace", () => {
-  it("adds the folder returned by the native picker", async () => {
+  it("opens a form rather than going straight to the folder", async () => {
+    const port = hub(async () => "D:\\work\\project");
+    const { result } = renderHook(() => useAddWorkspace(port, vi.fn(), vi.fn()));
+
+    expect(result.current.dialog).toBeNull();
+    act(() => result.current.add());
+    await waitFor(() => expect(result.current.dialog).not.toBeNull());
+    // Nothing is created until the person says so.
+    expect(port.addWorkspace).not.toHaveBeenCalled();
+  });
+
+  it("adds the folder the form was given", async () => {
     const port = hub(async () => "D:\\work\\project");
     const reload = vi.fn(async () => undefined);
     const fail = vi.fn();
     const { result } = renderHook(() => useAddWorkspace(port, reload, fail));
 
     act(() => result.current.add());
+    await waitFor(() => expect(result.current.dialog).not.toBeNull());
+    act(() => result.current.pickFolder());
+    await waitFor(() => expect(result.current.sources).toEqual(["D:\\work\\project"]));
+    act(() => result.current.create());
 
     await waitFor(() => expect(port.addWorkspace).toHaveBeenCalledWith("D:\\work\\project"));
     expect(reload).toHaveBeenCalledOnce();
     expect(fail).not.toHaveBeenCalled();
+  });
+
+  it("keeps the first folder as the workspace and the rest as extra sources", async () => {
+    const port = hub(async () => "/srv/main");
+    const { result } = renderHook(() => useAddWorkspace(port, vi.fn(), vi.fn()));
+
+    act(() => result.current.add());
+    await waitFor(() => expect(result.current.dialog).not.toBeNull());
+    act(() => result.current.addSource("/srv/main"));
+    act(() => result.current.addSource("/srv/extra"));
+    expect(result.current.sources).toEqual(["/srv/main", "/srv/extra"]);
+    act(() => result.current.removeSource("/srv/main"));
+    expect(result.current.sources).toEqual(["/srv/extra"]);
+  });
+
+  it("creates the workspace from the first folder only", async () => {
+    const port = hub(async () => "/srv/main");
+    const { result } = renderHook(() => useAddWorkspace(port, vi.fn(), vi.fn()));
+
+    act(() => result.current.add());
+    await waitFor(() => expect(result.current.dialog).not.toBeNull());
+    act(() => result.current.addSource("/srv/main"));
+    act(() => result.current.addSource("/srv/extra"));
+    act(() => result.current.create());
+
+    await waitFor(() => expect(port.addWorkspace).toHaveBeenCalledWith("/srv/main"));
+    expect(port.addWorkspace).toHaveBeenCalledOnce();
+  });
+
+  it("grants the extra sources on the project's own runtime", async () => {
+    const granted: string[] = [];
+    const port = hub(
+      async () => "/srv/main",
+      undefined,
+      vi.fn(async () => ({ root: "/srv/main", name: "main" })),
+      {
+        runtimes: vi.fn(async () => [{ id: "rt", base: "/srv/main", root: "/srv/main", name: "main" }]),
+        portFor: vi.fn(() => ({ addWorkspaceRoot: vi.fn(async (p: string) => { granted.push(p); return { primary: "/srv/main", extra: [] }; }) }) as unknown as ReturnType<HubPort["portFor"]>),
+      },
+    );
+    const { result } = renderHook(() => useAddWorkspace(port, vi.fn(), vi.fn()));
+
+    act(() => result.current.add());
+    await waitFor(() => expect(result.current.dialog).not.toBeNull());
+    act(() => result.current.addSource("/srv/main"));
+    act(() => result.current.addSource("/srv/extra"));
+    act(() => result.current.create());
+
+    await waitFor(() => expect(granted).toEqual(["/srv/extra"]));
+  });
+
+  it("keeps the project when an extra source is refused", async () => {
+    const port = hub(
+      async () => "/srv/main",
+      undefined,
+      vi.fn(async () => ({ root: "/srv/main", name: "main" })),
+      {
+        runtimes: vi.fn(async () => [{ id: "rt", base: "/srv/main", root: "/srv/main", name: "main" }]),
+        portFor: vi.fn(() => ({ addWorkspaceRoot: vi.fn(async () => { throw new Error("too_broad"); }) }) as unknown as ReturnType<HubPort["portFor"]>),
+      },
+    );
+    const fail = vi.fn();
+    const { result } = renderHook(() => useAddWorkspace(port, vi.fn(), fail));
+
+    act(() => result.current.add());
+    await waitFor(() => expect(result.current.dialog).not.toBeNull());
+    act(() => result.current.addSource("/srv/main"));
+    act(() => result.current.addSource("/srv/extra"));
+    act(() => result.current.create());
+
+    await waitFor(() => expect(port.addWorkspace).toHaveBeenCalled());
+    expect(fail).not.toHaveBeenCalled();
+  });
+
+  it("wears the mark the form chose", async () => {
+    const port = hub(async () => "/srv/main", undefined, vi.fn(async () => ({ root: "/srv/main", name: "main" })));
+    const { result } = renderHook(() => useAddWorkspace(port, vi.fn(), vi.fn()));
+
+    act(() => result.current.add());
+    await waitFor(() => expect(result.current.dialog).not.toBeNull());
+    act(() => result.current.setIcon("package"));
+    act(() => result.current.setColor("blue"));
+    expect(result.current.icon).toBe("package");
+    expect(result.current.color).toBe("blue");
+    act(() => result.current.addSource("/srv/main"));
+    act(() => result.current.create());
+    await waitFor(() => expect(port.addWorkspace).toHaveBeenCalled());
   });
 
   it("falls back to a path field when the server has no native picker", async () => {
@@ -83,6 +186,9 @@ describe("adding a workspace", () => {
       const { result } = renderHook(() => useAddWorkspace(picked, reload, vi.fn(), onAdded));
 
       act(() => result.current.add());
+      await waitFor(() => expect(result.current.dialog).not.toBeNull());
+      act(() => result.current.addSource("/srv/project"));
+      act(() => result.current.create());
       await waitFor(() => expect(onAdded).toHaveBeenCalledWith(added));
       expect(order).toEqual(["reloaded", "opened"]);
 
@@ -101,6 +207,9 @@ describe("adding a workspace", () => {
       const fail = vi.fn();
       const first = renderHook(() => useAddWorkspace(refused, vi.fn(), fail, onAdded));
       act(() => first.result.current.add());
+      await waitFor(() => expect(first.result.current.dialog).not.toBeNull());
+      act(() => first.result.current.addSource("/srv/x"));
+      act(() => first.result.current.create());
       await waitFor(() => expect(fail).toHaveBeenCalledOnce());
       expect(onAdded).not.toHaveBeenCalled();
 
@@ -109,6 +218,9 @@ describe("adding a workspace", () => {
       const failOpen = vi.fn();
       const second = renderHook(() => useAddWorkspace(port, vi.fn(async () => undefined), failOpen, async () => { throw broken; }));
       act(() => second.result.current.add());
+      await waitFor(() => expect(second.result.current.dialog).not.toBeNull());
+      act(() => second.result.current.addSource("/srv/project"));
+      act(() => second.result.current.create());
       await waitFor(() => expect(failOpen).toHaveBeenCalledWith(broken));
     });
   });

@@ -30,6 +30,24 @@ export function setSidePanelOpen(scope: string, isOpen: boolean): void {
   publish();
 }
 
+// A request for the panel's question box to take the focus when the panel
+// stands up. The panel is not there yet when the request is made, so the
+// request waits here and is taken by the panel that opens next.
+let focusWanted = false;
+
+/** requestSideFocus asks for the side panel's question box to take the focus
+ *  once the panel is standing. */
+export function requestSideFocus(): void {
+  focusWanted = true;
+}
+
+/** takeSideFocus takes the pending focus request, if there is one. */
+export function takeSideFocus(): boolean {
+  const wanted = focusWanted;
+  focusWanted = false;
+  return wanted;
+}
+
 /** toggleSidePanel opens a pane's side panel, or closes it if it is open. */
 export function toggleSidePanel(scope: string): void {
   setSidePanelOpen(scope, !open.has(scope));

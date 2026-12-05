@@ -62,7 +62,6 @@ function anchorScrolling() {
   const rect = Element.prototype.getBoundingClientRect;
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
     if (this.matches("[data-setting]")) return new DOMRect(0, 500 - (this.closest(".prefs-main")?.scrollTop ?? 0), 600, 100);
-    if (this.matches(".page-index")) return new DOMRect(0, 0, 600, 64);
     return rect.call(this);
   });
   return vi.spyOn(Element.prototype, "scrollTo").mockImplementation(function (this: Element, options: number | ScrollToOptions) {
@@ -70,10 +69,10 @@ function anchorScrolling() {
   });
 }
 
-// The blocks the page draws, and the room the landing has to leave for what
-// sits above them. The index of the page's blocks is a sticky bar of its own
-// above the column, in every window, so a landing always has to clear it.
-const LAND_TOP = 420;
+// The blocks the page draws, and the room the landing has to leave above
+// them. Nothing is pinned over the column any more, so only the small gap
+// at the top of the panel is left.
+const LAND_TOP = 484;
 
 it("keeps a search result's anchor after switching away from a scrolled category", async () => {
   const scroll = anchorScrolling();
@@ -99,12 +98,11 @@ it("lands on an initial anchor and scrolls it into view", async () => {
   expect(screen.getByRole("tabpanel").scrollTop).toBe(LAND_TOP);
 });
 
-it("clears the sticky index of the page when the window is narrow", async () => {
+it("lands on the anchor in a narrow window too", async () => {
   document.documentElement.dataset.fold = "phone";
   const scroll = anchorScrolling();
   draw("appearance:contrast");
   await screen.findByRole("tab", { name: /^外观/, selected: true });
-  expect(document.querySelector(".page-index")).not.toBeNull();
   expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ top: LAND_TOP }));
   expect(screen.getByRole("tabpanel").scrollTop).toBe(LAND_TOP);
 });

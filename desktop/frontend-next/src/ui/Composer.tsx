@@ -42,13 +42,28 @@ import type { Submitted } from "./usesubmit";
 import { touchKeyboard } from "./touchKeyboard";
 import { chipId, chipName, isPicture, quoteBlock, releaseChip, type Chip } from "./composerChips";
 import { ComposerShots } from "./composer_shots";
-import { rememberModel, readRememberedModel } from "./modelMemory";
+import { readRememberedModel, type ModelMemoryScope } from "./modelMemory";
 import { UNCONFIGURED_REF } from "./ConnectNote";
+
+// What the composer says about the model it took: the one it carried over
+// from the memory, or the one it could not carry because the catalogue no
+// longer offers it.
+type ModelNote =
+  | { kind: "carried"; model: string; from: ModelMemoryScope }
+  | { kind: "missing"; model: string };
 
 interface Props {
   worktreeTarget?: HTMLElement | null;
   onWorktreePhase?: (phase: string | null) => void;
   fresh?: boolean;
+  // The project this conversation belongs to. The model memory is kept per
+  // project, and a project with no reading of its own falls back to the one
+  // the machine keeps for every project.
+  scope?: string;
+  // How many times this conversation was opened as a new one. A new
+  // conversation may take the remembered model even when it already carries a
+  // transcript; an old one may not.
+  newAt?: number;
   port: AgentPort;
   status: SessionStatus | null;
   running: boolean;
@@ -86,15 +101,15 @@ interface Props {
   draftKey?: string;
 }
 
-export function Composer({ port, status, running, queued = false, quote, restore, inject, focus, onSubmit, onChanged, onError, onSettings = () => {}, queueStrip, changeCount = 0, countElsewhere = false, git = null, workspace = null, onTreeChanged, pulse = 0, draftKey = "", fresh = false, worktreeTarget, onWorktreePhase }: Props) {
+export function Composer({ port, status, running, queued = false, quote, restore, inject, focus, onSubmit, onChanged, onError, onSettings = () => {}, queueStrip, changeCount = 0, countElsewhere = false, git = null, workspace = null, onTreeChanged, pulse = 0, draftKey = "", fresh = false, scope = "", newAt = 0, worktreeTarget, onWorktreePhase }: Props) {
   const touch = touchKeyboard();
   const providerOrder = useProviderOrder();
   const modelGroups = useModelFilter();
   const [submitting, setSubmitting] = useState(false);
-  // The model the last conversation in this browser ended on. A new window
-  // that has no model of its own — or one still sitting on the machine's
-  // default — starts on it; a session that named a model keeps it.
-  const [carriedModel, setCarriedModel] = useState<string | null>(null);
+  // The model the last conversation in this browser ran on. A new window that
+  // has no model of its own — or one still sitting on the machine's default —
+  // starts on it; a session that named a model keeps it.
+  const [modelNote, setModelNote] = useState<ModelNote | null>(null);
   const worktree = useWorktreeSetup(port, fresh && !!git?.repo, status?.workspaceRoot ?? "", onChanged, onTreeChanged, status?.sessionPath ?? "");
   const [setupDraft, setSetupDraft] = useState<{ text: string; files: string[] }>({ text: "", files: [] });
   const setupPhase = worktree.stage?.phase ?? null;
@@ -255,7 +270,7 @@ export function Composer({ port, status, running, queued = false, quote, restore
     if (!v && shots.length === 0) return;
     // The note said where the model came from; a message on its way has
     // answered it.
-    setCarriedModel(null);
+    setModelNote(null);
     const refs = shots.flatMap((c) => (c.k === "attachment" && c.a ? [c.a.ref] : c.k === "session" ? ["@session:" + c.session] : []));
     const pastes = shots.flatMap((c) => (c.k === "paste" ? [c.saved ? c.saved.pointer.trim() : c.body] : []));
     // A quote is what the question is about, so it leads; a held-back paste is
@@ -419,29 +434,43 @@ export function Composer({ port, status, running, queued = false, quote, restore
   const forcedThinking = forcesThinkingFor(models, status?.modelRef);
   const modelLb = modelLabel(models, status);
   const carriedAt = useRef(false);
+  const lastNewAt = useRef(newAt);
   useEffect(() => {
+    // A conversation opened as new gets another reading of the memory: the
+    // one it was opened with is no longer the last word on what to use.
+    if (lastNewAt.current !== newAt) {
+      lastNewAt.current = newAt;
+      carriedAt.current = false;
+    }
     if (carriedAt.current || !status) return;
-    const remembered = readRememberedModel();
+    const remembered = readRememberedModel(scope);
     if (!remembered) return;
     const current = status.modelRef;
-    if (current === remembered) return;
+    if (current === remembered.ref) return;
     const named = !!current && current !== UNCONFIGURED_REF;
     if (named) {
       // A session that chose a model of its own keeps it. One still on the
       // machine's default has nothing of its own to lose, but it only gives
-      // it up while the conversation has not begun.
+      // it up while the conversation is a new one.
       if (!models.some((m) => m.ref === current && m.default)) return;
-      if (!fresh) return;
+      if (!fresh && !newAt) return;
     }
     // A model the catalogue no longer offers cannot be chosen; the memory
-    // stays for the day its provider comes back.
-    if (!models.some((m) => m.ref === remembered)) return;
+    // stays for the day its provider comes back, and the composer says so
+    // rather than leaving the reader to think it forgot. An empty catalogue
+    // is the catalogue not read yet, and says nothing either way.
+    if (!models.some((m) => m.ref === remembered.ref)) {
+      if (!models.length) return;
+      carriedAt.current = true;
+      setModelNote({ kind: "missing", model: remembered.ref });
+      return;
+    }
     carriedAt.current = true;
-    void port.setModel(remembered).then(() => {
-      setCarriedModel(remembered);
+    void port.setModel(remembered.ref).then(() => {
+      setModelNote({ kind: "carried", model: remembered.ref, from: remembered.scope });
       onChanged();
     }, onError);
-  }, [status, models, fresh, port, onChanged, onError]);
+  }, [status, models, fresh, newAt, scope, port, onChanged, onError]);
   // A model switch rebuilds the runtime kernel-side; other controls here may
   // land at once. Each click needs its own pending state: greying the whole
   // shelf says nothing can change while only one control waits on the kernel.
@@ -704,10 +733,12 @@ export function Composer({ port, status, running, queued = false, quote, restore
             files in. */}
         {refine.button}
         <div className="studio-model-group">
-          {carriedModel && (
-            <span className="studio-model-hint" role="status">
-              <StudioIcon name="history" />
-              <span>{t("composer.model_carried_over", { model: modelLabel(models, { modelRef: carriedModel }) })}</span>
+          {modelNote && (
+            <span className="studio-model-hint" role="status" data-note={modelNote.kind}>
+              <StudioIcon name={modelNote.kind === "carried" ? "history" : "warning"} />
+              <span>{modelNote.kind === "carried"
+                ? t(modelNote.from === "project" ? "composer.model_carried_over_in_project" : "composer.model_carried_over", { model: modelLabel(models, { modelRef: modelNote.model }) })
+                : t("composer.model_memory_missing", { model: modelLabel(models, { modelRef: modelNote.model }) })}</span>
             </span>
           )}
           <Picker
@@ -725,14 +756,15 @@ export function Composer({ port, status, running, queued = false, quote, restore
             searchAlways
             searchPlaceholder={t("composer.search_models_or_providers")}
             menuTitle={<><b>{t("composer.choose_model")}</b><small>{t("composer.for_future_tasks")}</small></>}
-            onOpen={() => { setCarriedModel(null); void modelHealth.check(loadModels()); }}
+            onOpen={() => { setModelNote(null); void modelHealth.check(loadModels()); }}
             pending={busy["model"] || busy["effort"] || busy["mode"]}
             asideClassName="studio-effort-menu"
             stayOpen={(ref) => ref !== "__manage-models"}
             onPick={(ref) => {
-              setCarriedModel(null);
+              setModelNote(null);
               if (ref === "__manage-models") { onSettings("providers"); return; }
-              rememberModel(ref);
+              // A pick is not what the next window should open on: only a turn
+              // that ran on it says so.
               change("model", () => port.setModel(ref));
             }}
             aside={status ? (close) => (

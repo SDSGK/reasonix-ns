@@ -9,6 +9,7 @@ import { HttpError } from "../port/http_error";
 import { pushNote, pushOffer, pushToast } from "../state/toasts";
 import { reason } from "../i18n/kernel";
 import type { SessionSwitch } from "./sessionswitch";
+import { markOpenedNew } from "./newsession";
 
 interface Placed {
   id: string;
@@ -54,6 +55,10 @@ export function useOpenPane({ hub, runtimes, panePorts, active, reportsRef, runs
             pushToast(reason(e));
           }
         }
+        // The pane is already on screen, so it is told again that this is a
+        // new conversation: a window that reuses a pane reads the memory once
+        // more rather than keeping the model it happened to have.
+        markOpenedNew(blank.id);
         return { id: blank.id, changed: false };
       }
       // Same folder: the pane just rebinds, so nothing is torn down and a draft
@@ -104,6 +109,9 @@ export function useOpenPane({ hub, runtimes, panePorts, active, reportsRef, runs
         forgetNewTaskPreset();
         rt = await hub.open({ ...req, agentComposition: undefined });
       }
+      // A pane opened without a session is a new conversation, and only the
+      // request that asked for it can say so.
+      if (!req.sessionPath) markOpenedNew(rt.id);
       // Another folder needs its own runtime, so the blank one is retired
       // rather than left behind.
       if (blank && blank.id !== rt.id) await hub.close(blank.id);

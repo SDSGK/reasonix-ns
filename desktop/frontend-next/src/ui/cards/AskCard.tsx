@@ -8,6 +8,7 @@ import { answerSource } from "../source";
 import { useViewer } from "../../state/viewer";
 import { useIme } from "../ime";
 import { LazyMarkdown } from "../LazyMarkdown";
+import { StudioIcon } from "../StudioIcon";
 import { clock, useAskCountdown } from "./useAskCountdown";
 import { AskFreeText } from "./AskFreeText";
 import type { AgentPort } from "../../port/port";
@@ -19,10 +20,16 @@ interface Props {
   item: Extract<Item, { t: "ask" }>;
   onAnswer: (itemId: string, id: string, answers: { questionId: string; selected: string[] }[]) => Promise<void>;
   onEngage?: (id: string) => Promise<void>;
+  /** Opens the side conversation, where this question can be looked into
+   *  without becoming the main conversation's work. */
+  onOpenSide?: () => void | Promise<void>;
+  /** Brings one option over to the side conversation, where it can be looked
+   *  into before it is answered here. */
+  onQuoteSide?: (text: string) => void;
   refine?: AgentPort["refinePrompt"];
 }
 
-export function AskCard({ item, onAnswer, onEngage, refine }: Props) {
+export function AskCard({ item, onAnswer, onEngage, onOpenSide, onQuoteSide, refine }: Props) {
   const qs = item.ask.questions;
   const answeredBy = answerSource(item.by, useViewer(), item.said);
   const saved = useRef(readAskDraft(item.ask.id, qs.length));
@@ -51,6 +58,7 @@ export function AskCard({ item, onAnswer, onEngage, refine }: Props) {
   }, [sealed, item.ask.id, tab, picks, other, otherOn, note]);
   const engagement = useRef<"idle" | "pending" | "engaged">("idle");
   const [engagementError, setEngagementError] = useState("");
+  const [sideError, setSideError] = useState("");
   const [kept, setKept] = useState(false);
   const skipIn = useAskCountdown(item.skipAt, !sealed && !kept);
   const engage = () => {
@@ -64,6 +72,17 @@ export function AskCard({ item, onAnswer, onEngage, refine }: Props) {
       engagement.current = "idle";
       setEngagementError(reason(err));
     });
+  };
+  // The side conversation stands open beside the conversation; opening it is
+  // what lets this question be looked into instead of answered blind.
+  const openSide = () => {
+    if (sealed || !onOpenSide) return;
+    setSideError("");
+    // The call itself is wrapped, not only its promise: a handler that throws
+    // on the spot must reach the same place a rejected one does.
+    void Promise.resolve()
+      .then(() => onOpenSide())
+      .catch((err: unknown) => setSideError(reason(err)));
   };
   const chosen = item.answered ?? picks;
 
@@ -223,25 +242,56 @@ export function AskCard({ item, onAnswer, onEngage, refine }: Props) {
               >
                 <div className="ask-q"><LazyMarkdown text={q.prompt} /></div>
                 <div className="ask-hint">{t(q.multi ? "chat.multiple_allowed" : "common.pick_one")}</div>
+                {!sealed && onOpenSide && (
+                  <div className="ask-side">
+                    <span className="ask-side-hint">{t("chat.dont_know")}</span>
+                    <button
+                      type="button"
+                      className="ask-side-btn"
+                      data-action="ask.open-side"
+                      aria-label={t("chat.open_side")}
+                      onClick={openSide}
+                    >
+                      {t("chat.open_side")}
+                    </button>
+                    {sideError && <span className="err" role="alert">{sideError}</span>}
+                  </div>
+                )}
                 <div className="opts" aria-label={q.prompt}>
                   {q.options.filter((o) => !isOtherOption(o.label)).map((o) => (
-                    <button
-                      key={o.label}
-                      className="opt"
-                      data-multi={q.multi ? "" : undefined}
-                      data-on={chosen[i]?.includes(o.label) ? "" : undefined}
-                      aria-pressed={chosen[i]?.includes(o.label) ?? false}
-                      disabled={sealed}
-                      onClick={() => toggle(i, o.label)}
-                    >
-                      <span className="mark" />
-                      <span className="txt">
-                        <span className="lb">
-                          {o.label}
+                    <div className="optrow" key={o.label}>
+                      <button
+                        className="opt"
+                        data-multi={q.multi ? "" : undefined}
+                        data-on={chosen[i]?.includes(o.label) ? "" : undefined}
+                        aria-pressed={chosen[i]?.includes(o.label) ?? false}
+                        disabled={sealed}
+                        onClick={() => toggle(i, o.label)}
+                      >
+                        <span className="mark" />
+                        <span className="txt">
+                          <span className="lb">
+                            {o.label}
+                          </span>
+                          {o.description && <span className="ds">{o.description}</span>}
                         </span>
-                        {o.description && <span className="ds">{o.description}</span>}
-                      </span>
-                    </button>
+                      </button>
+                      {/* One option can be looked into before it is answered:
+                          it goes over to the side conversation, which reads
+                          and searches without changing anything here. */}
+                      {onQuoteSide && (
+                        <button
+                          type="button"
+                          className="optask"
+                          data-action="ask.quote-option"
+                          aria-label={t("chat.ask_option_in_side", { option: o.label })}
+                          title={t("chat.ask_option_in_side", { option: o.label })}
+                          onClick={() => onQuoteSide([o.label, o.description].filter(Boolean).join("\n"))}
+                        >
+                          <StudioIcon name="question" />
+                        </button>
+                      )}
+                    </div>
                   ))}
                   <button
                     className="opt opt-other"

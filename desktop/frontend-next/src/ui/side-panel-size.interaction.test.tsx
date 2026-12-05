@@ -88,11 +88,22 @@ describe("the side panel's size", () => {
     expect(size()).toEqual({ w: 576, h: 376 });
   });
 
-  it("does not grow past the largest size it is worth having", () => {
+  it("grows as wide as the room it floats in, without a ceiling of its own", () => {
     room(2000, 1800);
     draw();
     drag(-1000, 1000);
-    expect(size()).toEqual({ w: 720, h: 720 });
+    // The width is the room's to give: the panel may cover the whole
+    // conversation. Its height still stops where it is worth having.
+    expect(size()).toEqual({ w: 1420, h: 720 });
+  });
+
+  it("keeps the width it was left at, past the old ceiling", () => {
+    room(2000, 1800);
+    draw();
+    drag(-1000, 0);
+    cleanup();
+    draw();
+    expect(size().w).toBe(1420);
   });
 
   it("has no handle to drag while it is collapsed", () => {

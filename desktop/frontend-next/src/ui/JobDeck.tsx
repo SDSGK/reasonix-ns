@@ -7,6 +7,20 @@ import { notableJobs } from "./panels/jobNotable";
 
 const ENDED: Record<string, string> = { done: "common.done_2", failed: "common.failed", killed: "plan.stopped", interrupted: "common.interrupted" };
 
+// An ending a person must still read, however briefly the task ran.
+const ATTENDED = new Set(["failed", "killed", "interrupted"]);
+
+// The row prints an ended task's clock as whole seconds: under one it reads
+// "0 秒", and nothing about a task that ended well in that time needs a line.
+const zeroSeconds = (j: JobEntry) => (j.endedAt ? j.endedAt - j.startedAt < 1000 : false);
+
+/** What the rail lists: what is running, and what ended in a way a person
+ *  must read or took a second to run. A task that ended well in zero seconds
+ *  stays in the record and under "clear", not in the list. */
+export function railJobs(jobs: JobEntry[]): JobEntry[] {
+  return notableJobs(jobs).filter((j) => j.status === "running" || ATTENDED.has(j.status) || !zeroSeconds(j));
+}
+
 /** The run rail's background jobs: the running ones first, then those that
  *  ended, each with how long it took, what it runs and the last line it wrote. */
 export function JobDeck({ jobs, onCancel, onView, onClear }: {
@@ -18,9 +32,10 @@ export function JobDeck({ jobs, onCancel, onView, onClear }: {
   const [, tick] = useState(0);
   const [armed, setArmed] = useState("");
   const [stopping, setStopping] = useState<ReadonlySet<string>>(new Set());
-  const live = jobs.filter((j) => j.status === "running");
+  const shown = railJobs(jobs);
+  const live = shown.filter((j) => j.status === "running");
+  const ended = shown.filter((j) => j.status !== "running");
   const allEnded = jobs.filter((j) => j.status !== "running");
-  const ended = notableJobs(jobs).filter((j) => j.status !== "running");
   useEffect(() => {
     if (!armed) return;
     const timer = setTimeout(() => setArmed(""), 3000);

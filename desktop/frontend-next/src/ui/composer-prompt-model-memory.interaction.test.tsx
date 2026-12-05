@@ -5,7 +5,7 @@ import "./testkit";
 import { Composer } from "./Composer";
 import { MockPort } from "../port/mock";
 import type { AgentPort, ApprovalMode, ModelEntry, Preset, SessionStatus, WorkspaceGit } from "../port/port";
-import { MODEL_MEMORY_KEY } from "./modelMemory";
+import { MODEL_MEMORY_KEY, modelMemoryKey } from "./modelMemory";
 
 afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); });
 
@@ -40,6 +40,8 @@ function draw(over: {
   st?: SessionStatus;
   git?: WorkspaceGit | null;
   fresh?: boolean;
+  scope?: string;
+  newAt?: number;
   onSubmit?: (text: string) => Promise<boolean>;
   onChanged?: () => void;
 } = {}) {
@@ -54,6 +56,8 @@ function draw(over: {
       running={false}
       focus={0}
       fresh={over.fresh}
+      scope={over.scope}
+      newAt={over.newAt}
       git={"git" in over ? over.git : repo()}
       onSubmit={onSubmit}
       onChanged={onChanged}
@@ -159,6 +163,48 @@ describe("the model a window remembers", () => {
     expect(container.querySelector(".studio-model-hint")).toBeNull();
   });
 
+  it("carries the model into a conversation opened as new, even one that already has a transcript", async () => {
+    localStorage.setItem(MODEL_MEMORY_KEY, "other/plain-v2");
+    const port = new MockPort();
+    vi.spyOn(port, "models").mockResolvedValue(models);
+    const setModel = vi.spyOn(port, "setModel").mockResolvedValue(undefined);
+    const { container } = draw({ port, st: status({ modelRef: "alpha/first" }), fresh: false, newAt: 1 });
+    await waitFor(() => expect(setModel).toHaveBeenCalledWith("other/plain-v2"));
+    expect(container.querySelector(".studio-model-hint")).toBeTruthy();
+  });
+
+  it("leaves a conversation with a transcript alone when it was not opened as new", async () => {
+    localStorage.setItem(MODEL_MEMORY_KEY, "other/plain-v2");
+    const port = new MockPort();
+    vi.spyOn(port, "models").mockResolvedValue(models);
+    const setModel = vi.spyOn(port, "setModel").mockResolvedValue(undefined);
+    const { container } = draw({ port, st: status({ modelRef: "alpha/first" }), fresh: false, newAt: 0 });
+    await waitFor(() => expect(port.models).toHaveBeenCalled());
+    expect(setModel).not.toHaveBeenCalled();
+    expect(container.querySelector(".studio-model-hint")).toBeNull();
+  });
+
+  it("reads the project's own reading before the machine-wide one", async () => {
+    localStorage.setItem(MODEL_MEMORY_KEY, "other/plain-v2");
+    localStorage.setItem(modelMemoryKey("/w"), "alpha/second");
+    const port = new MockPort();
+    vi.spyOn(port, "models").mockResolvedValue(models);
+    const setModel = vi.spyOn(port, "setModel").mockResolvedValue(undefined);
+    const { container } = draw({ port, st: status({ modelRef: "alpha/first" }), fresh: true, scope: "/w" });
+    await waitFor(() => expect(setModel).toHaveBeenCalledWith("alpha/second"));
+    expect(container.querySelector(".studio-model-hint")?.textContent).toContain("本项目");
+  });
+
+  it("falls back to the machine-wide reading for a project with none of its own", async () => {
+    localStorage.setItem(MODEL_MEMORY_KEY, "other/plain-v2");
+    const port = new MockPort();
+    vi.spyOn(port, "models").mockResolvedValue(models);
+    const setModel = vi.spyOn(port, "setModel").mockResolvedValue(undefined);
+    const { container } = draw({ port, st: status({ modelRef: "alpha/first" }), fresh: true, scope: "/other" });
+    await waitFor(() => expect(setModel).toHaveBeenCalledWith("other/plain-v2"));
+    expect(container.querySelector(".studio-model-hint")?.textContent).not.toContain("本项目");
+  });
+
   it("leaves a session that chose a model of its own alone", async () => {
     localStorage.setItem(MODEL_MEMORY_KEY, "other/plain-v2");
     const port = new MockPort();
@@ -175,8 +221,20 @@ describe("the model a window remembers", () => {
     const port = new MockPort();
     vi.spyOn(port, "models").mockResolvedValue(models);
     const setModel = vi.spyOn(port, "setModel").mockResolvedValue(undefined);
-    draw({ port, st: status({ modelRef: "alpha/first" }), fresh: true });
-    await waitFor(() => expect(port.models).toHaveBeenCalled());
+    const { container } = draw({ port, st: status({ modelRef: "alpha/first" }), fresh: true });
+    await waitFor(() => expect(container.querySelector(".studio-model-hint")).toBeTruthy());
+    expect(setModel).not.toHaveBeenCalled();
+  });
+
+  it("says so when the model it remembers is no longer offered", async () => {
+    localStorage.setItem(MODEL_MEMORY_KEY, "gone/away");
+    const port = new MockPort();
+    vi.spyOn(port, "models").mockResolvedValue(models);
+    const setModel = vi.spyOn(port, "setModel").mockResolvedValue(undefined);
+    const { container } = draw({ port, st: status({ modelRef: "alpha/first" }), fresh: true });
+    await waitFor(() => expect(container.querySelector(".studio-model-hint")).toBeTruthy());
+    expect(container.querySelector(".studio-model-hint")?.getAttribute("data-note")).toBe("missing");
+    expect(container.querySelector(".studio-model-hint")?.textContent).toContain("已不可用");
     expect(setModel).not.toHaveBeenCalled();
   });
 
@@ -201,7 +259,7 @@ describe("the model a window remembers", () => {
     await waitFor(() => expect(container.querySelector(".studio-model-hint")).toBeNull());
   });
 
-  it("the note goes when another model is picked, and the pick is what is remembered", async () => {
+  it("the note goes when another model is picked, and the pick is not remembered until a turn runs", async () => {
     localStorage.setItem(MODEL_MEMORY_KEY, "other/plain-v2");
     const port = new MockPort();
     vi.spyOn(port, "models").mockResolvedValue(models);
@@ -213,7 +271,7 @@ describe("the model a window remembers", () => {
     fireEvent.click(row as HTMLElement);
     await waitFor(() => expect(setModel).toHaveBeenCalledWith("alpha/second"));
     expect(container.querySelector(".studio-model-hint")).toBeNull();
-    expect(localStorage.getItem(MODEL_MEMORY_KEY)).toBe("alpha/second");
+    expect(localStorage.getItem(MODEL_MEMORY_KEY)).toBe("other/plain-v2");
   });
 
   it("the note goes when a message is sent", async () => {

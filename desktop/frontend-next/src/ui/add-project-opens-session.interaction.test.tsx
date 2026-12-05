@@ -24,7 +24,11 @@ describe("adding a project from the sidebar", () => {
     render(<App hub={hub} />);
 
     await user.click((await screen.findAllByRole("button", { name: "打开项目" }))[0]);
+    // The first form says where the project is; the second says what it is.
     await user.click(await screen.findByRole("button", { name: "选择本机文件夹" }));
+    await user.click(await screen.findByRole("button", { name: "选择文件夹" }));
+    const submit = document.querySelector(".pickact [data-action='workspace.add']") as HTMLButtonElement;
+    await user.click(submit);
 
     await waitFor(() => expect(open).toHaveBeenCalledWith({ root: "/work/fresh-project" }));
   });

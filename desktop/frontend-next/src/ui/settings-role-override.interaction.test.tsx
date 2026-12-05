@@ -7,6 +7,7 @@ import { Settings } from "./Settings";
 import { HttpError, type AgentPort, type SessionStatus } from "../port/port";
 import { MockPort } from "../port/mock";
 import { MockHub } from "../port/mock_hub";
+import { pickAnotherUsage, usageValue } from "./usagetestkit";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
@@ -39,7 +40,7 @@ it("says a subagent_models entry outranks the subagent row instead of leaving th
 
 it("shows nothing extra while no entry outranks the row", async () => {
   draw(new MockPort() as unknown as AgentPort);
-  await screen.findByRole("combobox", { name: "子代理" });
+  await screen.findByRole("button", { name: /^子代理 ·/ });
   expect(screen.queryByText(/已被配置固定为/)).toBeNull();
 });
 
@@ -71,9 +72,8 @@ it("a refused clear is reported by code and the note stays", async () => {
 it("choosing a subagent model leaves the override note in place: the kernel still reports the entry", async () => {
   const port = withOverride();
   draw(port);
-  const select = (await screen.findByRole("combobox", { name: "子代理" })) as HTMLSelectElement;
-  const other = Array.from(select.options).find((o) => o.value && o.value !== select.value)!.value;
-  await userEvent.selectOptions(select, other);
-  await waitFor(() => expect((screen.getByRole("combobox", { name: "子代理" }) as HTMLSelectElement).value).toBe(other));
+  const trigger = await screen.findByRole("button", { name: /^子代理 ·/ });
+  const other = await pickAnotherUsage("子代理", usageValue(trigger));
+  await waitFor(() => expect(usageValue(screen.getByRole("button", { name: /^子代理 ·/ }))).toBe(other));
   expect(screen.getByText(/已被配置固定为/)).toBeTruthy();
 });

@@ -155,6 +155,34 @@ export function AgentDeckLayer({ tasks, scope = "", onOpen, onOpenRun, onStop }:
   );
 }
 
+/** The cells a row is drawn from, one way for both kinds of row: the name that
+ *  gives way, what it weighed, and where it stands. Each is a column of its
+ *  own, so the weight and the reading never fold into each other; the whole
+ *  title is on the name, for the reader who needs more than the line holds. */
+function DeckCells({ title, origin, model, tok, reading, running }: {
+  title: string;
+  origin?: string;
+  model?: string;
+  tok?: number;
+  reading: string[];
+  running: boolean;
+}) {
+  return (
+    <>
+      <span className="agent-deck-who" title={title}>
+        <b>{title}</b>
+        {origin && <span>{origin}</span>}
+        {model && <span>{model}</span>}
+      </span>
+      <span className="agent-deck-tok">{tok != null && tok > 0 ? `${tokens(tok)} tok` : ""}</span>
+      <span className="agent-deck-state">
+        {running && <RMark className="plan-spin" />}
+        {reading.filter(Boolean).join(" · ")}
+      </span>
+    </>
+  );
+}
+
 function DeckRow({ task, status, onOpen }: { task: Task; status: DelegateStatus; onOpen: (taskId: string) => void }) {
   const watched = useWatched(status === "running");
   const names = namesOf(task);
@@ -164,23 +192,15 @@ function DeckRow({ task, status, onOpen }: { task: Task; status: DelegateStatus;
   const prompt = raw === "task" ? argOf(task.tool.args, "prompt", "task", "description") : "";
   const name = !raw || raw === "task" ? (prompt ? prompt.slice(0, 32) : raw) : raw;
   const took = task.tool.durationMs ? elapsed(task.tool.durationMs) : "";
-  const tok = task.tool.contextTokens;
   const reading = status === "running"
     ? [t("subagent.step", { n: Math.max(task.children.length, 1) }), watched ? elapsed(watched) : ""]
-    : [delegateStatusLabel(status), tok != null ? `${tokens(tok)} tok` : "", took];
+    : [delegateStatusLabel(status), took];
   return (
     <button type="button" className="ag agent-deck-row" data-status={status} data-action="agent.open" data-target={task.id}
       aria-label={t("subagent.deck.open_full", { name })} title={status === "failed" ? task.tool.err : undefined} onClick={() => onOpen(task.id)}>
       <AgentAvatar name={name} />
-      <span className="agent-deck-who">
-        <b>{name}</b>
-        {names.origin && <span>{names.origin}</span>}
-      </span>
-      <span className="agent-deck-state">
-        {status === "running" && <RMark className="plan-spin" />}
-        {tok != null && status !== "running" && <span className="agent-deck-tok">{tokens(tok)} tok</span>}
-        {reading.filter(Boolean).join(" · ")}
-      </span>
+      <DeckCells title={name} origin={names.origin} tok={status === "running" ? undefined : task.tool.contextTokens}
+        reading={reading} running={status === "running"} />
       <StudioIcon name="chevron" className="agent-deck-go" />
     </button>
   );
@@ -193,8 +213,7 @@ function RunRow({ run, onOpen }: { run: SubagentRun; onOpen?: (ref: string) => v
   const running = run.state === "running";
   const now = useNow(running);
   const took = running ? Math.max(0, now - run.startedAt) : Math.max(0, run.updatedAt - run.startedAt);
-  const tok = run.tokens;
-  const reading = [delegateStateLabel(run.state), took > 0 ? elapsed(took) : ""].filter(Boolean);
+  const reading = [delegateStateLabel(run.state), took > 0 ? elapsed(took) : ""];
   // A run of a skill is called by what it was asked to do, and the skill's own
   // name follows it: two runs of the same skill are told apart by the brief.
   const names = runNames(run);
@@ -203,16 +222,7 @@ function RunRow({ run, onOpen }: { run: SubagentRun; onOpen?: (ref: string) => v
       aria-label={t("subagent.deck.open_full", { name: names.title })} onClick={() => onOpen?.(run.ref)}
       style={{ paddingLeft: 22 }}>
       <AgentAvatar name={names.title} />
-      <span className="agent-deck-who">
-        <b>{names.title}</b>
-        {names.origin && <span>{names.origin}</span>}
-        {run.model && <span>{run.model}</span>}
-      </span>
-      <span className="agent-deck-state">
-        {running && <RMark className="plan-spin" />}
-        {tok != null && tok > 0 && <span className="agent-deck-tok">{tokens(tok)} tok</span>}
-        {reading.join(" · ")}
-      </span>
+      <DeckCells title={names.title} origin={names.origin} model={run.model} tok={run.tokens} reading={reading} running={running} />
       <StudioIcon name="chevron" className="agent-deck-go" />
     </button>
   );

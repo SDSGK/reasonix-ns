@@ -66,7 +66,10 @@ it("collapses and expands local and SSH projects together from one heading contr
   expect(screen.getByText("first")).toBeTruthy();
   expect(screen.getByText("Remote task")).toBeTruthy();
   await userEvent.click(screen.getByRole("button", { name: "收起所有项目" }));
-  expect(screen.queryByText("first")).toBeNull();
+  // The local branch folds to nothing rather than leaving the page: its rows
+  // stay in the markup, out of the tree's walk.
+  expect(document.querySelector(".ws-children")?.hasAttribute("data-open")).toBe(false);
+  expect(screen.queryByRole("treeitem", { name: "first" })).toBeNull();
   expect(screen.queryByText("Remote task")).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: "展开所有项目" }));
   expect(screen.getByText("first")).toBeTruthy();

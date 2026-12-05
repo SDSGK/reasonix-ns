@@ -290,6 +290,9 @@ export const ACTIONS: UIAction[] = [
   { id: "side.new", kind: "kernel-mutation", target: "none", proof: "interaction" },
   { id: "side.resize", kind: "view", target: "none", proof: "interaction" },
   { id: "side.send", kind: "kernel-mutation", target: "none", proof: "interaction" },
+  // Withdrawing the request that is being answered: the kernel stops writing
+  // when the request goes away, and what was said so far is kept.
+  { id: "side.stop", kind: "kernel-mutation", target: "none", proof: "interaction" },
   { id: "side.close", kind: "kernel-mutation", target: "none", proof: "interaction" },
   { id: "toast.report", kind: "view", target: "none", proof: "interaction" },
   { id: "errbar.report", kind: "view", target: "none", proof: "interaction" },
@@ -320,7 +323,13 @@ export const ACTIONS: UIAction[] = [
   { id: "surface.explore", kind: "view", target: "none", proof: "interaction" },
   { id: "surface.edit", kind: "view", target: "entity", proof: "interaction" },
   { id: "ask.answer", kind: "interaction", target: "none", proof: "authority-effect" },
+  // Taking one option over to the side conversation: the option is not
+  // answered here, it is looked into there.
+  { id: "ask.quote-option", kind: "view", target: "none", proof: "interaction" },
   { id: "ask.step", kind: "view", target: "none", proof: "interaction" },
+  // Opening the side conversation beside the question changes nothing but the
+  // screen: the question is still waiting, and the answer may still come.
+  { id: "ask.open-side", kind: "view", target: "none", proof: "interaction" },
   { id: "code.download", kind: "interaction", target: "none", proof: "interaction" },
   { id: "code.fold", kind: "view", target: "none", proof: "interaction" },
   { id: "remote-ask.answer", kind: "interaction", target: "none", proof: "interaction" },
@@ -449,6 +458,11 @@ export const ACTIONS: UIAction[] = [
   { id: "remote.enable", kind: "view", target: "entity", proof: "interaction" },
   { id: "remote.read", kind: "repeatable", target: "entity", proof: "authority-effect" },
   { id: "workspace.add", kind: "kernel-mutation", target: "none", proof: "authority-effect" },
+  { id: "workspace.add-source", kind: "view", target: "none", proof: "interaction" },
+  { id: "workspace.add-source-remove", kind: "view", target: "none", proof: "interaction" },
+  { id: "workspace.add-mark", kind: "view", target: "none", proof: "interaction" },
+  { id: "workspace.add-icon", kind: "view", target: "none", proof: "interaction" },
+  { id: "workspace.add-color", kind: "view", target: "none", proof: "interaction" },
   { id: "hero.suggest", kind: "view", target: "none", proof: "interaction" },
   { id: "settings.changed-toggle", kind: "view", target: "none", proof: "interaction" },
   { id: "workspace.fold-all", kind: "view", target: "none", proof: "interaction" },
@@ -640,7 +654,6 @@ export const ACTIONS: UIAction[] = [
   { id: "reasoning.effort", kind: "kernel-mutation", target: "none", proof: "authority-effect" },
   { id: "reasoning.effort-preview", kind: "view", target: "none", proof: "interaction" },
   { id: "settings.sections-scroll", kind: "view", target: "none", proof: "interaction" },
-  { id: "settings.page-index", kind: "navigation", target: "entity", proof: "interaction" },
   { id: "files.open", kind: "navigation", target: "none", proof: "interaction" },
   { id: "palette.pick", kind: "view", target: "entity", proof: "interaction" },
   { id: "palette.scope", kind: "view", target: "none", proof: "interaction" },
@@ -666,6 +679,9 @@ export const ACTIONS: UIAction[] = [
   // The one permission choice that takes the sandbox down with it, so it asks
   // before it does rather than after.
   { id: "safety.allow-all-confirm", kind: "kernel-mutation", target: "none", proof: "authority-effect" },
+  // Stopping the work and saving the tier again: the save rebuilds the
+  // runtime, and the rebuild is what reads the tier.
+  { id: "safety.allow-all-apply-now", kind: "kernel-mutation", target: "none", proof: "authority-effect" },
   // Folding a task's own text open is reading, not acting.
   { id: "agent.task-expand", kind: "view", target: "none", proof: "interaction" },
   // Opening and closing a group of settings is moving within the screen.

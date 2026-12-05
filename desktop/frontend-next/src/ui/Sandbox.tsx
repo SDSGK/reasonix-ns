@@ -1,7 +1,8 @@
 import { useEffect, useId, useState } from "react";
 import { t } from "../i18n";
-import { reason, say } from "../i18n/kernel";
+import { reason, say, savedNotApplied } from "../i18n/kernel";
 import type { AgentPort, SandboxSettings } from "../port/port";
+import { clearPending, markPending } from "./allowAll";
 import { Switch } from "./Switch";
 import { WorkspaceFolders } from "./WorkspaceFolders";
 
@@ -39,9 +40,14 @@ export function Sandbox({ port, onChanged }: { port: AgentPort; onChanged: () =>
       const saved = await port.saveSandbox(next);
       setBox(saved);
       setRoot(saved.workspaceRoot);
+      // The tier was taken up: nothing is waiting for a rebuild.
+      clearPending();
       onChanged();
     } catch (e) {
       setError(reason(e));
+      // The tier was written down but this conversation was not rebuilt: the
+      // permission menu says so where the reader is choosing what runs.
+      if (savedNotApplied(e)) markPending();
     } finally {
       setBusy("");
     }

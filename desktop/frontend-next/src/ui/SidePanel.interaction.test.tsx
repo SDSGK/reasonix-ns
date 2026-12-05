@@ -124,7 +124,7 @@ describe("the side conversation panel", () => {
     quoted.remove();
     await userEvent.type(screen.getByRole("textbox", { name: "向辅助会话提问" }), "解释一下");
     await userEvent.click(screen.getByRole("button", { name: "发送" }));
-    await waitFor(() => expect(ask).toHaveBeenCalledWith(expect.any(String), "解释一下", ["第 3 行的 panic 是怎么来的"], expect.any(Function)));
+    await waitFor(() => expect(ask).toHaveBeenCalledWith(expect.any(String), "解释一下", ["第 3 行的 panic 是怎么来的"], expect.any(Function), expect.anything()));
 
     await userEvent.type(screen.getByRole("textbox", { name: "向辅助会话提问" }), "再问一个");
     await userEvent.click(screen.getByRole("button", { name: "发送" }));
@@ -140,7 +140,7 @@ describe("the side conversation panel", () => {
     await userEvent.click(screen.getByRole("button", { name: /移除引用/ }));
     await userEvent.type(screen.getByRole("textbox", { name: "向辅助会话提问" }), "问题");
     await userEvent.click(screen.getByRole("button", { name: "发送" }));
-    await waitFor(() => expect(ask).toHaveBeenCalledWith(expect.any(String), "问题", [], expect.any(Function)));
+    await waitFor(() => expect(ask).toHaveBeenCalledWith(expect.any(String), "问题", [], expect.any(Function), expect.anything()));
   });
 
   it("keeps the record when the panel is closed, and does not take the conversation with it", async () => {
@@ -382,7 +382,7 @@ describe("collapsing a side question without discarding it", () => {
     expect((screen.getByRole("textbox", { name: "向辅助会话提问" }) as HTMLTextAreaElement).value).toBe("draft");
     expect(screen.getByText("keep this quote")).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "发送" }));
-    await waitFor(() => expect(ask).toHaveBeenCalledWith(expect.any(String), "draft", ["keep this quote"], expect.any(Function)));
+    await waitFor(() => expect(ask).toHaveBeenCalledWith(expect.any(String), "draft", ["keep this quote"], expect.any(Function), expect.anything()));
   });
 
   it.each([false, true])("finishes the pending answer while collapsed (failure=%s)", async (failure) => {

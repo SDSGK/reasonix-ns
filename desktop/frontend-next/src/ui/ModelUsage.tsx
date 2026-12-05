@@ -3,6 +3,9 @@ import { t } from "../i18n";
 import type { ModelEntry, RoleAssignments, RoleOverride } from "../port/port";
 import { activeKind, contextLabel, groupVendors, type Vendor } from "./Models";
 import { orderAccounts, useProviderOrder } from "../state/providerorder";
+import { Picker, type MenuItem } from "./Menu";
+import { providerMark } from "./modelmenu";
+import { StudioIcon } from "./StudioIcon";
 
 type RoleKey = keyof RoleAssignments["roles"];
 type Answers = "chat" | "decision" | "search" | "vision";
@@ -32,6 +35,24 @@ function traits(m?: ModelEntry): string {
   return [m.vision ? t("common.reads_images") : "", m.efforts && m.efforts.length > 1 ? t("usage.adjustable_reasoning") : "", ctx ? t("usage.size_context", { size: ctx }) : ""]
     .filter(Boolean)
     .join(" · ");
+}
+
+// What a row says about a model: the name a person calls it, and the
+// identifier the service is asked for. The first may be an alias and is
+// short; the second is exact and long, so it goes under the name.
+function UsageValue({ name, ref }: { name: string; ref: string }) {
+  return (
+    <span className="usage-picker-value">
+      <span className="usage-picker-name">{name}</span>
+      {ref && <span className="usage-picker-ref">{ref}</span>}
+    </span>
+  );
+}
+
+// A row that cannot be changed says so, in the same shape as the control it
+// replaces, rather than pretending to be one.
+function UsageField({ label, name, ref }: { label: string; name: string; ref: string }) {
+  return <span className="usage-field" aria-label={`${label} · ${name}`} aria-disabled="true" data-usage-field=""><UsageValue name={name} ref={ref} /></span>;
 }
 
 interface Props {
@@ -80,12 +101,12 @@ export function ModelUsage({ models, roles, main, busy, protocol, effort = "auto
         </div>
         <div className="usage-row" role="row">
           <span className="usage-job" role="rowheader"><b>{t("common.default_model")}</b><small>{t("usage.this_conversation_and_most_tasks")}</small></span>
-          <span role="cell">
+          <div role="cell" className="usage-cell">
             <Choices vendors={vendors} protocol={protocol} main={main} value={shown ?? ""} answers="chat"
               label={t("common.default_model")} disabled={busy !== ""} onPick={onMain} />
-          </span>
-          <span className="usage-effort" role="cell"><span className="usage-effort-label">{t("usage.effort")}</span><Efforts model={current} value={effort} label={t("usage.default_model_reasoning_effort")}
-            action="reasoning.effort" disabled={busy !== "" || !onEffort} onPick={(level) => onEffort?.(level)} /></span>
+          </div>
+          <div className="usage-effort usage-cell" role="cell"><span className="usage-effort-label">{t("usage.effort")}</span><Efforts model={current} value={effort} label={t("usage.default_model_reasoning_effort")}
+            action="reasoning.effort" disabled={busy !== "" || !onEffort} onPick={(level) => onEffort?.(level)} /></div>
           <span className="usage-conn" role="cell">{serviceOf(shown)}<small>{traits(shownModel)}</small></span>
         </div>
         {roles && ROLES.map(([key, name, tag, answers]) => {
@@ -97,7 +118,7 @@ export function ModelUsage({ models, roles, main, busy, protocol, effort = "auto
           return (
             <div className="usage-row" role="row" key={key}>
               <span className="usage-job" role="rowheader"><b>{t(name)}</b><small>{t(tag)}</small></span>
-              <span role="cell">
+              <div role="cell" className="usage-cell">
                 <Choices vendors={vendors} protocol={protocol} main={main} value={set} answers={key === "vision" ? "vision" : answers}
                   label={t(name)} role disabled={busy !== "" || none}
                   empty={t(key === "title" ? "usage.do_not_use" : answers === "chat" ? "usage.follow_the_main_model" : none ? "usage.no_source_yet" : "usage.do_not_use")}
@@ -114,10 +135,10 @@ export function ModelUsage({ models, roles, main, busy, protocol, effort = "auto
                     )}
                   </span>
                 ))}
-              </span>
-              <span className="usage-effort" role="cell"><span className="usage-effort-label">{t("usage.effort")}</span><Efforts model={roleModel} value={roleEffort} label={t("usage.name_reasoning_effort", { name: t(name) })}
+              </div>
+              <div className="usage-effort usage-cell" role="cell"><span className="usage-effort-label">{t("usage.effort")}</span><Efforts model={roleModel} value={roleEffort} label={t("usage.name_reasoning_effort", { name: t(name) })}
                 action="roles.effort" fixedOff={key === "title"} disabled={busy !== "" || answers === "decision"}
-                onPick={(level) => onRole(key, set || main || "", level)} /></span>
+                onPick={(level) => onRole(key, set || main || "", level)} /></div>
               <span className="usage-conn" role="cell" data-follow={!set && answers === "chat" && key !== "title" ? "" : undefined}>
                 {set ? serviceOf(set) : key === "title" ? t("usage.use_message_preview") : answers === "chat" ? t("usage.follows_the_default") : none ? t("usage.add_a_decision_source_under") : ""}
               </span>
@@ -162,11 +183,11 @@ function SearchUsage({ models, vendors, protocol, main, roles, busy, onRole }: {
   return (
     <div className="usage-row" role="row">
       <span className="usage-job" role="rowheader"><b>{t("common.web_search")}</b><small>{t("usage.model_for_independent_search_requests")}</small></span>
-      <span role="cell">
+      <div role="cell" className="usage-cell">
         <Choices vendors={vendors} protocol={protocol} main={main} value={ref} answers="search"
           label={t("common.web_search")} role disabled={busy !== ""} empty={t("common.pick_one_automatically")}
           onPick={(next) => onRole("web_search", next)} />
-      </span>
+      </div>
       <span className="usage-effort" role="cell">{t("usage.not_applicable")}</span>
       <span className="usage-conn" role="cell">
         {used}
@@ -184,18 +205,28 @@ function Efforts({ model, value, label, action, fixedOff = false, disabled, onPi
 }) {
   const levels = [...new Set(["auto", ...(model?.efforts ?? [])])];
   const supported = !!model?.efforts?.some((level) => level !== "auto");
-  if (fixedOff) {
-    return <select className="usage-pick" aria-label={label} data-action={action === "roles.effort" ? "roles.effort" : "reasoning.effort"} value="auto" disabled>
-      <option value="auto">{t("usage.not_applicable")}</option>
-    </select>;
-  }
-  return (
-    <select className="usage-pick" aria-label={label} data-action={action === "roles.effort" ? "roles.effort" : "reasoning.effort"} value={levels.includes(value) ? value : "auto"}
-      disabled={disabled || !supported} onChange={(e) => onPick(e.target.value)}>
-      {!supported ? <option value="auto">{t("usage.not_applicable")}</option>
-        : levels.map((level) => <option key={level} value={level}>{level === "auto" ? t("common.auto") : level}</option>)}
-    </select>
-  );
+  const current = levels.includes(value) ? value : "auto";
+  const name = current === "auto" ? t("common.auto") : current;
+  if (fixedOff || !supported) return <UsageField label={label} name={t("usage.not_applicable")} ref="" />;
+  if (disabled) return <UsageField label={label} name={name} ref="" />;
+  const items: MenuItem[] = [
+    { value: "auto", label: t("common.auto") },
+    ...levels.filter((level) => level !== "auto").map((level) => ({ value: level, label: level })),
+  ];
+  return <Picker
+    wrapClassName="usage-picker-wrap"
+    className="usage-picker"
+    data-action={action === "roles.effort" ? "roles.effort" : "reasoning.effort"}
+    triggerAction={action === "roles.effort" ? "roles.effort" : "reasoning.effort"}
+    place="top"
+    align="start"
+    current={current}
+    items={items}
+    title={name}
+    ariaLabel={`${label} · ${name}`}
+    menuClassName="usage-menu"
+    label={<><span className="usage-picker-name">{name}</span><StudioIcon name="down" className="usage-picker-caret" /></>}
+    onPick={onPick} />;
 }
 
 function Choices({
@@ -214,19 +245,48 @@ function Choices({
       return { v, rows: held ? [held, ...shown] : shown };
     })
     .filter((g) => g.rows.length > 0);
-  return (
-    <select className="usage-pick" aria-label={label} data-action={role ? "roles.model" : "model.select"} value={value} disabled={disabled}
-      onChange={(e) => onPick(e.target.value)}>
-      {empty !== undefined && <option value="">{empty}</option>}
-      {answers === "search" && value && !groups.some((g) => g.rows.some((m) => m.ref === value)) && <option value={value}>{t("usage.model_unavailable", { model: value })}</option>}
-      {answers === "vision" && value && !groups.some((g) => g.rows.some((m) => m.ref === value)) && <option value={value}>{t("usage.model_not_declared_to_read", { model: value })}</option>}
-      {groups.map(({ v, rows }) => (
-        <optgroup key={v.key} label={v.label}>
-          {rows.map((m) => (
-            <option key={m.ref} value={m.ref}>{m.vision ? `${shown(m)} · ${t("common.reads_images")}` : shown(m)}</option>
-          ))}
-        </optgroup>
-      ))}
-    </select>
-  );
+  const items: MenuItem[] = [];
+  if (empty !== undefined) items.push({ value: "", label: empty });
+  if (answers === "search" && value && !groups.some((g) => g.rows.some((m) => m.ref === value)))
+    items.push({ value, label: t("usage.model_unavailable", { model: value }) });
+  if (answers === "vision" && value && !groups.some((g) => g.rows.some((m) => m.ref === value)))
+    items.push({ value, label: t("usage.model_not_declared_to_read", { model: value }) });
+  groups.forEach(({ v, rows }, index) => {
+    items.push({
+      value: `__service:${v.key}`,
+      label: v.label,
+      right: v.host,
+      header: true,
+      divide: index > 0,
+      providerIcon: providerMark(v.key),
+    });
+    for (const m of rows) {
+      items.push({
+        value: m.ref,
+        label: shown(m),
+        desc: m.ref,
+        badge: m.vision ? t("common.reads_images") : undefined,
+        providerIcon: providerMark(v.key),
+      });
+    }
+  });
+  const chosen = groups.flatMap((g) => g.rows).find((m) => m.ref === value);
+  const name = items.find((it) => it.value === value)?.label ?? value;
+  const ref = chosen?.ref ?? value;
+  if (disabled) return <UsageField label={label} name={name} ref={ref} />;
+  return <Picker
+    wrapClassName="usage-picker-wrap"
+    className="usage-picker"
+    data-action={role ? "roles.model" : "model.select"}
+    triggerAction={role ? "roles.model" : "model.select"}
+    place="top"
+    align="start"
+    current={value}
+    items={items}
+    title={ref ? `${name} · ${ref}` : name}
+    ariaLabel={`${label} · ${name}`}
+    menuClassName="usage-menu"
+    searchAlways
+    label={<><UsageValue name={name} ref={ref} /><StudioIcon name="down" className="usage-picker-caret" /></>}
+    onPick={onPick} />;
 }

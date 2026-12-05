@@ -34,6 +34,7 @@ function draw(collapsed = false) {
     const adder = useAddWorkspace(hub, reload, (e) => setError(String(e)), (workspace) => open({ root: workspace.root }));
     return <>
       {error && <div role="alert">{error}</div>}
+      {adder.dialog}
       <Sidebar
         onFiles={vi.fn()}
         onView={vi.fn()}
@@ -159,10 +160,16 @@ it("shows a folder-drop hint only while hovering a visible, idle sidebar", async
   expect(screen.queryByText("松开以添加项目文件夹")).toBeNull();
 });
 
-it("opens a session in the folder the picker added, the same as a drop does", async () => {
+it("opens a session in the folder the form added, the same as a drop does", async () => {
   const { add, pick, open } = draw();
   pick.mockResolvedValueOnce("/work/picked");
   await userEvent.click(screen.getByRole("button", { name: "打开项目" }));
+  // The way in is a form: the folder is chosen there, and nothing is created
+  // until the person says so.
+  await userEvent.click(await screen.findByRole("button", { name: "选择文件夹" }));
+  await waitFor(() => expect(screen.getByText("/work/picked")).toBeTruthy());
+  const submit = document.querySelector(".pickact [data-action='workspace.add']") as HTMLButtonElement;
+  await userEvent.click(submit);
   await waitFor(() => expect(add).toHaveBeenCalledWith("/work/picked"));
   await waitFor(() => expect(open).toHaveBeenCalledExactlyOnceWith({ root: folder.root }));
 });

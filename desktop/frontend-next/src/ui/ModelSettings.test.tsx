@@ -20,7 +20,7 @@ it("expands services, uses and context controls in two full cards", async () => 
   expect(screen.getByRole("heading", { name: "用途与上下文" })).toBeTruthy();
   await waitFor(() => {
     expect(document.querySelector('#set-providers button')).toBeTruthy();
-    expect(document.querySelector('#set-model select')).toBeTruthy();
+    expect(document.querySelector('#set-model .usage-picker')).toBeTruthy();
     expect(document.querySelector('#set-context .cmp')).toBeTruthy();
   });
 });

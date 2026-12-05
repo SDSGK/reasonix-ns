@@ -6,6 +6,7 @@ import "./testkit";
 import { Settings } from "./Settings";
 import { MockPort } from "../port/mock";
 import { MockHub } from "../port/mock_hub";
+import { pickUsage, usageRefs } from "./usagetestkit";
 import type { AgentPort, ModelEntry, SessionStatus } from "../port/port";
 import { boot, STORAGE, t } from "../i18n";
 
@@ -42,7 +43,7 @@ async function fixture(enabled = true) {
     { ...packages[0], name: "echo-provider", enabled, runtime: { command: "bin/echo-provider.exe", capabilities: ["providers"] } },
   ]);
   render(draw(port));
-  await screen.findByRole("combobox", { name: t("common.default_model") });
+  await screen.findByRole("button", { name: new RegExp("^" + t("common.default_model") + " ·") });
   return { port, models, publish: (next: ModelEntry[]) => { catalog = [...base, ...next]; } };
 }
 
@@ -53,11 +54,11 @@ async function extensions() {
 
 async function choices() {
   await userEvent.click(document.querySelector<HTMLButtonElement>('[data-action="settings.section"][data-value="model"]')!);
-  await userEvent.click(await waitFor(() => document.querySelector<HTMLButtonElement>('[data-action="settings.page-index"][data-target="model"]')!));
-  return screen.findByRole<HTMLSelectElement>("combobox", { name: t("common.default_model") });
+  await userEvent.click(await waitFor(() => document.querySelector<HTMLButtonElement>('.prefs-leaf[data-target="model"]')!));
+  return screen.findByRole("button", { name: new RegExp("^" + t("common.default_model") + " ·") });
 }
 
-const refs = (select: HTMLSelectElement) => Array.from(select.options, (option) => option.value);
+const refs = async () => usageRefs(t("common.default_model"));
 
 it.each(["zh", "en"])("refreshes a newly installed provider into the still-open model picker (%s)", async (language) => {
   localStorage.setItem(STORAGE, language);
@@ -78,10 +79,10 @@ it.each(["zh", "en"])("refreshes a newly installed provider into the still-open 
   await userEvent.click(screen.getByRole("button", { name: t("ext.see_what_it_is") }));
   await userEvent.click(await screen.findByRole("button", { name: t("ext.install") }));
   await screen.findByRole("button", { name: t("common.done") });
-  const select = await choices();
-  await waitFor(() => expect(refs(select)).toContain(echo.ref));
-  expect(refs(screen.getByRole<HTMLSelectElement>("combobox", { name: t("common.subagents") }))).toContain(echo.ref);
-  await userEvent.selectOptions(select, echo.ref);
+  await choices();
+  await waitFor(async () => expect(await refs()).toContain(echo.ref));
+  expect(await usageRefs(t("common.subagents"))).toContain(echo.ref);
+  await pickUsage(t("common.default_model"), echo.ref);
   expect(set).toHaveBeenCalledWith(echo.ref);
   expect(setDefault).toHaveBeenCalledWith(echo.ref);
 });
@@ -115,10 +116,10 @@ it.each(["disable", "enable", "remove", "update"])("re-reads provider models aft
   } else {
     await userEvent.click(row.getByRole("switch", { name: t(operation === "disable" ? "common.close" : "ext.enable") + " echo-provider" }));
   }
-  const select = await choices();
-  await waitFor(() => {
-    expect(refs(select).includes(echo.ref)).toBe(operation === "enable");
-    if (operation === "update") expect(refs(select)).toContain(next[0].ref);
+  await choices();
+  await waitFor(async () => {
+    expect((await refs()).includes(echo.ref)).toBe(operation === "enable");
+    if (operation === "update") expect(await refs()).toContain(next[0].ref);
   });
 });
 
@@ -128,8 +129,8 @@ it("refreshes models after a manual runtime reload", async () => {
   await extensions();
   await userEvent.click(screen.getByRole("button", { name: t("app.reload_runtime") }));
   await screen.findByText(t("app.live_the_next_turn_runs"));
-  const select = await choices();
-  await waitFor(() => expect(refs(select)).toContain(echo.ref));
+  await choices();
+  await waitFor(async () => expect(await refs()).toContain(echo.ref));
 });
 
 it("keeps the old live catalog after a refused reload and refreshes only after retry succeeds", async () => {
@@ -140,12 +141,13 @@ it("keeps the old live catalog after a refused reload and refreshes only after r
   await userEvent.click(screen.getByRole("button", { name: t("app.reload_runtime") }));
   await screen.findByText("reload refused");
   expect(models).toHaveBeenCalledTimes(before);
-  expect(refs(await choices())).not.toContain(echo.ref);
+  await choices();
+  expect(await refs()).not.toContain(echo.ref);
   await extensions();
   await userEvent.click(screen.getByRole("button", { name: t("app.reload_runtime") }));
   await screen.findByText(t("app.live_the_next_turn_runs"));
-  const select = await choices();
-  await waitFor(() => expect(refs(select)).toContain(echo.ref));
+  await choices();
+  await waitFor(async () => expect(await refs()).toContain(echo.ref));
 });
 
 it("shows the existing unavailable state when the refreshed catalog fails", async () => {
@@ -156,9 +158,9 @@ it("shows the existing unavailable state when the refreshed catalog fails", asyn
   await userEvent.click(screen.getByRole("button", { name: t("app.reload_runtime") }));
   await screen.findByText(t("app.live_the_next_turn_runs"));
   await userEvent.click(document.querySelector<HTMLButtonElement>('[data-action="settings.section"][data-value="model"]')!);
-  await userEvent.click(await waitFor(() => document.querySelector<HTMLButtonElement>('[data-action="settings.page-index"][data-target="model"]')!));
+  await userEvent.click(await waitFor(() => document.querySelector<HTMLButtonElement>('.prefs-leaf[data-target="model"]')!));
   expect(await screen.findByText(t("usage.could_not_read_the_model"))).toBeTruthy();
-  expect(screen.queryByRole("combobox", { name: t("common.default_model") })).toBeNull();
+  expect(screen.queryByRole("button", { name: new RegExp("^" + t("common.default_model") + " ·") })).toBeNull();
 });
 
 it("does not refresh models when installation writes nothing", async () => {
@@ -173,7 +175,8 @@ it("does not refresh models when installation writes nothing", async () => {
   await userEvent.click(await screen.findByRole("button", { name: t("ext.install") }));
   await screen.findByText("install refused");
   expect(models).toHaveBeenCalledTimes(before);
-  expect(refs(await choices())).not.toContain(echo.ref);
+  await choices();
+  expect(await refs()).not.toContain(echo.ref);
 });
 
 it("leaves the live model catalog unchanged when a toggle fails", async () => {
@@ -182,7 +185,8 @@ it("leaves the live model catalog unchanged when a toggle fails", async () => {
   await extensions();
   await userEvent.click(screen.getByRole("switch", { name: t("common.close") + " echo-provider" }));
   await screen.findByText("toggle refused");
-  expect(refs(await choices())).toContain(echo.ref);
+  await choices();
+  expect(await refs()).toContain(echo.ref);
   expect(models).toHaveBeenCalled();
 });
 
@@ -197,10 +201,11 @@ it("reads the live catalog after a saved installation whose reload was refused, 
   await userEvent.click(screen.getByRole("button", { name: t("ext.see_what_it_is") }));
   await userEvent.click(await screen.findByRole("button", { name: t("ext.install") }));
   await screen.findByRole("button", { name: t("common.done") });
-  expect(refs(await choices())).not.toContain(echo.ref);
+  await choices();
+  expect(await refs()).not.toContain(echo.ref);
   await extensions();
   await userEvent.click(screen.getByRole("button", { name: t("app.reload_runtime") }));
   await screen.findByText(t("app.live_the_next_turn_runs"));
-  const select = await choices();
-  await waitFor(() => expect(refs(select)).toContain(echo.ref));
+  await choices();
+  await waitFor(async () => expect(await refs()).toContain(echo.ref));
 });
