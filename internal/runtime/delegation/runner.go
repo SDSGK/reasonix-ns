@@ -328,7 +328,10 @@ func (r *Runner) RunInBackground(run *StartedRun) {
 		return
 	}
 	defer release()
-	run.Run(ctx)
+	// Nobody is waiting on this one: the run records its own outcome and
+	// failure in the store, which is where a reader finds it. The error is
+	// therefore dropped on purpose, not overlooked.
+	_, _ = run.Run(ctx)
 }
 
 // writeClaimFor is what a dispatched run may write. A spawn task cannot

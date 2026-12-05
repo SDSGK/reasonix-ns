@@ -209,11 +209,9 @@ func (s *Spawner) specFor(index int, t spawnTask, title, shared string) RunSpec 
 // call, so the turn that started it can keep working and take a steer.
 func (s *Spawner) dispatch(runs []*StartedRun) {
 	for _, run := range runs {
-		s.dispatched.Add(1)
-		go func() {
-			defer s.dispatched.Done()
+		s.dispatched.Go(func() {
 			s.runner.RunInBackground(run)
-		}()
+		})
 	}
 }
 

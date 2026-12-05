@@ -112,7 +112,7 @@ func (c *Controller) queueSubagentContinue(ref, input string) (SubagentTurn, err
 		Extra:   map[string]string{subagentRefKey: ref},
 	})
 	if err != nil {
-		return SubagentTurn{}, fmt.Errorf("%w: the message could not be queued: %v", ErrTurnRunning, err)
+		return SubagentTurn{}, fmt.Errorf("%w: the message could not be queued: %w", ErrTurnRunning, err)
 	}
 	return SubagentTurn{Ref: ref, Queued: true, ItemID: rec.ItemID}, nil
 }

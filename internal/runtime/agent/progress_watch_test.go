@@ -190,7 +190,7 @@ func TestProgressWatchWordingSaysNewInput(t *testing.T) {
 	}
 	for _, key := range []string{"composer.paused_by_your_setting_input", "composer.about_n_the_context_window"} {
 		line := ""
-		for _, l := range strings.Split(string(src), "\n") {
+		for l := range strings.SplitSeq(string(src), "\n") {
 			if strings.Contains(l, `"`+key+`"`) {
 				line = l
 				break

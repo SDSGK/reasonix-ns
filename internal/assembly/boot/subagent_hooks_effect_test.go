@@ -76,14 +76,6 @@ func carriesToolResult(req provider.Request, callID string) bool {
 	return false
 }
 
-func (p *subagentHookProvider) childReadResult() (string, bool) {
-	results := p.childReadResults()
-	if len(results) == 0 {
-		return "", false
-	}
-	return results[0], true
-}
-
 func (p *subagentHookProvider) childReadResults() []string {
 	p.mu.Lock()
 	defer p.mu.Unlock()

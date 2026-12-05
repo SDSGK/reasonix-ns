@@ -38,7 +38,7 @@ func NewSubagentResultTool(store *SubagentStore, workspaceRoot string) *Subagent
 func (*SubagentResultTool) Name() string { return "read_subagent_result" }
 
 func (*SubagentResultTool) Description() string {
-	return "Read a completed sub-agent's full final answer by the Subagent reference returned from task, parallel_tasks, or fleet. Results are scoped to the current conversation lineage and paged by UTF-8 byte offset so large answers remain lossless without overflowing one tool result. A run that has not finished has no answer yet: it reports back on its own when it lands, so do not poll this for it — every not-ready call joins the conversation as a failed reading that you then carry through the rest of the turn. Work on something else and read the answer once the run reports completed."
+	return "Read a completed sub-agent's full final answer by the Subagent reference returned from task, parallel_tasks, or fleet. Results are scoped to the current conversation lineage and paged by UTF-8 byte offset so large answers remain lossless without overflowing one tool result."
 }
 
 func (*SubagentResultTool) Schema() json.RawMessage {
@@ -142,10 +142,11 @@ func (s *SubagentStore) read(ref, parentSession, workspaceRoot string, partialOK
 	if err := s.checkOwner(ref, meta, parentSession, workspaceRoot); err != nil {
 		return "", meta.Status, err
 	}
-	// A run that is still working has no answer, and it holds the lock a
-	// reader would otherwise wait on: answering here says so at once.
+	// A run still working has no answer, and it holds the lock a reader would
+	// otherwise wait on. The wording discourages a retry: this text joins the
+	// conversation as a tool result, and every later round carries it again.
 	if meta.Status == sessionstore.SubagentRunning {
-		return "", meta.Status, fmt.Errorf("subagent reference %q is still running; its answer is not ready — keep working and read it once the run reports completed", ref)
+		return "", meta.Status, fmt.Errorf("subagent reference %q is still running; its answer is not ready — it reports back on its own, so do not poll it; work on something else and read it once the run reports completed", ref)
 	}
 
 	release, err := s.lock(ref)
