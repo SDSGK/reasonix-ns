@@ -30,6 +30,10 @@ type delegationInputs struct {
 	session      sessionRuntime
 	bashEnforced func() bool
 	extraRoots   []string
+	// life is the session's own lifetime: a dispatched sub-agent runs on it, so
+	// the turn that started it ending does not stop it and closing the window
+	// does.
+	life context.Context
 	// childTools names what a child gets from its own model beyond the parent's.
 	childTools func(modelRef string) []tool.Tool
 }
@@ -48,6 +52,8 @@ func (w roleWiring) delegation(in delegationInputs) (*delegation.Runner, *skillS
 		Resolve:       in.sub.resolveProvider,
 		Identity:      in.sub.identity,
 		RunOptions:    w.skillRunOptions(in),
+		Life:          in.life,
+		Scheduler:     spawnScheduler(in.sub.scheduler),
 	})
 	if !in.opts.Ablation.Off(ablation.Subagent) {
 		addDelegationTools(w.reg, runner, in.store, in.root)

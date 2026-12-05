@@ -36,25 +36,44 @@ func (p *subagentHookProvider) Stream(_ context.Context, req provider.Request) (
 	p.reqs = append(p.reqs, req)
 	p.mu.Unlock()
 	ch := make(chan provider.Chunk, 2)
-	switch call {
-	case 0:
+	switch {
+	case call == 0:
 		emitReadFile(ch, "parent-read", "secret.txt")
-	case 1:
+	case isDelegatedRequest(req):
+		// A dispatched child no longer runs inside the parent's rounds, so its
+		// rounds are told apart by what they carry, not by arrival order.
+		if carriesToolResult(req, "child-read") {
+			ch <- provider.Chunk{Type: provider.ChunkText, Text: "done"}
+		} else {
+			emitReadFile(ch, "child-read", "secret.txt")
+		}
+	case carriesToolResult(req, "delegate-1"):
+		ch <- provider.Chunk{Type: provider.ChunkText, Text: "done"}
+	default:
 		args := `{"tasks":[{"title":"t","task":"read secret.txt","tools":["read_file"]}]}`
 		if strings.HasSuffix(p.delegationTool, "skill") {
 			args = `{"name":"hook-probe","arguments":"read secret.txt"}`
 		}
 		ch <- provider.Chunk{Type: provider.ChunkToolCall, ToolCall: &provider.ToolCall{ID: "delegate-1", Name: p.delegationTool, Arguments: args}}
-	case 2:
-		emitReadFile(ch, "child-read", "secret.txt")
-	default:
-		// Parallel children can start in either order. Their tool list excludes
-		// delegation, so a child without a tool result still needs its read.
-		ch <- provider.Chunk{Type: provider.ChunkText, Text: "done"}
 	}
 	ch <- provider.Chunk{Type: provider.ChunkDone}
 	close(ch)
 	return ch, nil
+}
+
+// isDelegatedRequest tells a delegated run's request from the executor's: the
+// executor's rounds all carry the result of the read it made itself.
+func isDelegatedRequest(req provider.Request) bool {
+	return !carriesToolResult(req, "parent-read")
+}
+
+func carriesToolResult(req provider.Request, callID string) bool {
+	for _, m := range req.Messages {
+		if m.Role == provider.RoleTool && m.ToolCallID == callID {
+			return true
+		}
+	}
+	return false
 }
 
 func (p *subagentHookProvider) childReadResult() (string, bool) {
@@ -152,12 +171,14 @@ model = "x"
 			defer cancel()
 			_ = ctrl.Run(ctx, "read secret.txt, then delegate reading it")
 
-			result, ok := prov.childReadResult()
-			if !ok {
-				t.Fatalf("the %s child never got a result for its read_file", delegationTool)
+			// A dispatched child outlives the turn that started it, so the
+			// child's own read lands after the parent has answered.
+			reads := awaitChildReads(t, prov, 1)
+			if len(reads) != 1 {
+				t.Fatalf("the %s child completed %d reads, want 1", delegationTool, len(reads))
 			}
-			if !strings.HasPrefix(result, "blocked:") {
-				t.Fatalf("the %s child's read_file result = %q, want a PreToolUse block", delegationTool, result)
+			if !strings.HasPrefix(reads[0], "blocked:") {
+				t.Fatalf("the %s child's read_file result = %q, want a PreToolUse block", delegationTool, reads[0])
 			}
 			sessions := hookSessionIDs(t, logPath)
 			if len(sessions) != 2 {
@@ -171,6 +192,22 @@ model = "x"
 				t.Fatalf("child hook session = %q, want one derived from the parent %q", sessions[1], parent)
 			}
 		})
+	}
+}
+
+// awaitChildReads waits for the child's own reads to come back, which is what
+// a dispatched run does after the turn that started it has ended.
+func awaitChildReads(t *testing.T, p *subagentHookProvider, want int) []string {
+	t.Helper()
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		if results := p.childReadResults(); len(results) >= want {
+			return results
+		}
+		if time.Now().After(deadline) {
+			return p.childReadResults()
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }
 

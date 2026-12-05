@@ -19,7 +19,8 @@ func toWireTool(t event.Tool) *Tool {
 		Partial: t.Partial, StartedAt: t.StartedAt, EndedAt: t.EndedAt,
 		ArgChars: t.ArgChars, Refreshed: t.Refreshed,
 		ParentID: t.ParentID, AttemptID: t.AttemptID, Issuer: string(t.Issuer),
-		Diff: t.Diff, Added: t.Added, Removed: t.Removed,
+		SessionID: t.SessionID,
+		Diff:      t.Diff, Added: t.Added, Removed: t.Removed,
 	}
 	if b := t.Bound; b.Kind != event.BoundWhole {
 		wt.Bound = &Bound{

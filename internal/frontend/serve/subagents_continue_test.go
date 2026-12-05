@@ -33,6 +33,19 @@ func TestSubagentContinueSendsTheTaskAndAnswersWithTheTurn(t *testing.T) {
 	}
 }
 
+func TestSubagentContinueSaysWhenTheMessageIsQueued(t *testing.T) {
+	src := &subagentSource{}
+	src.turn = control.SubagentTurn{Ref: "sa_1", Queued: true, ItemID: "inbox-1"}
+	rec := post(subagentMux(src), "/subagents/sa_1/submit", `{"input":"keep going"}`)
+	var got subagentContinueView
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != 200 {
+		t.Fatalf("status %d body %s err %v", rec.Code, rec.Body.String(), err)
+	}
+	if !got.Queued || got.ItemID != "inbox-1" {
+		t.Fatalf("turn = %+v, want the message that waits in the queue", got)
+	}
+}
+
 func TestSubagentContinueRefusesABusySessionAndAnUnknownRun(t *testing.T) {
 	for _, tc := range []struct {
 		err    error

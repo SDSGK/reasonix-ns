@@ -495,7 +495,10 @@ type Tool struct {
 	// Issuer is who initiated the call: model, host, user, provider. A reader
 	// folding tool work needs it — nothing else on the frame separates a call
 	// the model asked for from one the host minted for it.
-	Issuer    string          `json:"issuer,omitempty"`
+	Issuer string `json:"issuer,omitempty"`
+	// SessionID names the session that owns the call, so a window sharing a
+	// workspace with other sessions folds only the children it spawned.
+	SessionID string          `json:"sessionId,omitempty"`
 	AttemptID string          `json:"attemptId,omitempty"` // host-local stream_attempt id for speculative partials
 	Diff      string          `json:"diff,omitempty" externalizable:"true"`
 	Added     int             `json:"added,omitempty"`

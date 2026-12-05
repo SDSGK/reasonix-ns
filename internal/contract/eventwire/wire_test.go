@@ -594,3 +594,22 @@ func TestApprovalWireCarriesAPlansSteps(t *testing.T) {
 		t.Fatalf("unscoped call input = %+v, want none", call.Approval)
 	}
 }
+
+// The owning session rides a tool frame: a window that reads events from a
+// workspace shared with other sessions cannot tell whose child it is otherwise.
+func TestToWireToolCarriesTheOwningSession(t *testing.T) {
+	w := ToWire(event.Event{Kind: event.ToolProgress, Tool: event.Tool{
+		ID: "call_parent/0", ParentID: "call_parent", Name: event.SubagentProgressStatusName, SessionID: "sess-a",
+	}})
+	b, err := json.Marshal(w)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if !strings.Contains(string(b), `"sessionId":"sess-a"`) {
+		t.Fatalf("tool JSON = %s, want it to carry the owning session", b)
+	}
+	bare, _ := json.Marshal(ToWire(event.Event{Kind: event.ToolProgress, Tool: event.Tool{Name: "bash"}}))
+	if strings.Contains(string(bare), "sessionId") {
+		t.Fatalf("a call with no owning session must omit it: %s", bare)
+	}
+}

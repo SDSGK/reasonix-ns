@@ -28,11 +28,13 @@ const (
 )
 
 // SideProgress is private to one ask request, never part of the main event log.
-// Reasoning contents and tool arguments/results are deliberately absent.
+// The thought the model is having travels with it, so the panel can show the
+// answer being thought out; tool arguments and results stay out.
 type SideProgress struct {
-	Kind string `json:"kind"`
-	Text string `json:"text,omitempty"`
-	Tool string `json:"tool,omitempty"`
+	Kind      string `json:"kind"`
+	Text      string `json:"text,omitempty"`
+	Reasoning string `json:"reasoning,omitempty"`
+	Tool      string `json:"tool,omitempty"`
 }
 
 func (s *Server) registerSideRoutes(mux *http.ServeMux) {
@@ -191,7 +193,9 @@ func (s *sideStream) write(name string, value any, terminal bool) {
 		return
 	}
 	if progress, ok := value.(SideProgress); ok {
-		if progress.Kind != "text" && progress == s.progress {
+		// A frame that carries words is always news: two thinking frames differ
+		// by the thought they hold, and folding the second one away loses it.
+		if progress.Kind != "text" && progress.Reasoning == "" && progress == s.progress {
 			return
 		}
 		s.progress = SideProgress{Kind: progress.Kind, Tool: progress.Tool}
@@ -221,7 +225,9 @@ func (s *sideStream) emit(e event.Event) {
 	switch e.Kind {
 	case event.Text:
 		progress = SideProgress{Kind: "text", Text: e.Text}
-	case event.Reasoning, event.ToolResult:
+	case event.Reasoning:
+		progress = SideProgress{Kind: "thinking", Reasoning: e.Text}
+	case event.ToolResult:
 		progress = SideProgress{Kind: "thinking"}
 	case event.ToolDispatch:
 		progress = SideProgress{Kind: "tool", Tool: e.Tool.Name}

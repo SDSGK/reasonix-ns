@@ -353,7 +353,7 @@ func (c *Controller) EnqueueInbox(req InboxRequest) (sessioninbox.InboxReceipt, 
 		env.FrozenRefBlock, env.FrozenImages, env.ReferenceErrors = c.freezeInboxReferences(context.Background(), submit, req.FreezeRefs)
 	}
 	intent := req.Intent
-	if intent != sessioninbox.IntentSteer {
+	if intent != sessioninbox.IntentSteer && intent != sessioninbox.IntentSubagentContinue {
 		intent = sessioninbox.IntentFollowup
 	}
 	rollback, err := c.beginCompositionEnqueue()
@@ -602,6 +602,11 @@ func (c *Controller) submitInboxItem(id string, ignoringPause bool) (sessioninbo
 			Paused:      true,
 			Capacity:    snap.Capacity,
 		}, nil
+	}
+	// A message for a sub-agent run is not a turn of this conversation: it
+	// opens a round of the run it names, and the run keeps its own answer.
+	if meta.Intent == sessioninbox.IntentSubagentContinue {
+		return c.submitSubagentContinueItem(st, id, env, ignoringPause)
 	}
 	run, block, materializeErr := c.prepareInboxRun(env, meta.Origin)
 	if materializeErr != nil {

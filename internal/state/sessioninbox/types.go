@@ -24,6 +24,10 @@ type InboxIntent string
 const (
 	IntentFollowup InboxIntent = "followup"
 	IntentSteer    InboxIntent = "steer"
+	// IntentSubagentContinue is a message for a sub-agent run that the
+	// session could not deliver yet: it waits in the queue and reaches the
+	// run when the turn that holds the session ends.
+	IntentSubagentContinue InboxIntent = "subagent_continue"
 )
 
 // PromptOrigin says who authored an item. The zero value is the user, so an

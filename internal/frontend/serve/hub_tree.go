@@ -36,6 +36,7 @@ func (h *Hub) registerTreeRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /tree/workspaces/move", h.moveWorkspace)
 	mux.HandleFunc("GET /tree/workspaces/wiki", h.workspaceWiki)
 	mux.HandleFunc("POST /tree/workspaces/wiki", h.generateWorkspaceWiki)
+	mux.HandleFunc("PUT /tree/workspaces/wiki/summary", h.saveWorkspaceWikiSummary)
 	mux.HandleFunc("POST /tree/sessions/remove", h.removeSession)
 	mux.HandleFunc("POST /tree/sessions/remove-many", h.removeSessions)
 	mux.HandleFunc("POST /tree/sessions/archive", h.archiveSession)

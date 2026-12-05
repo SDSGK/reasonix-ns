@@ -311,7 +311,7 @@ func (s *Store) Enqueue(req EnqueueRequest) (InboxReceipt, error) {
 		return InboxReceipt{}, ErrEmpty
 	}
 	intent := req.Intent
-	if intent != IntentSteer {
+	if intent != IntentSteer && intent != IntentSubagentContinue {
 		intent = IntentFollowup
 	}
 	idem := strings.TrimSpace(firstNonEmpty(req.Idempotency, env.Idempotency))

@@ -308,6 +308,8 @@ func (s *Store) claimItem(id string, overPause bool) error {
 }
 
 // ConvertIntent changes followup ↔ steer while keeping the item queued.
+// A message for a sub-agent run is neither: it names a run, and a run that
+// became a follow-up would be read as a word of this conversation.
 func (s *Store) ConvertIntent(id string, intent InboxIntent) error {
 	if s == nil {
 		return ErrClosed
@@ -331,6 +333,9 @@ func (s *Store) ConvertIntent(id string, intent InboxIntent) error {
 		return ErrNotFound
 	}
 	if !isPendingState(next.Items[i].State) {
+		return ErrInvalidState
+	}
+	if next.Items[i].Intent == IntentSubagentContinue {
 		return ErrInvalidState
 	}
 	next.Items[i].Intent = intent
@@ -440,11 +445,12 @@ func (s *Store) NextQueued() (InboxItemMeta, bool, error) {
 		return InboxItemMeta{}, false, nil
 	}
 	for _, it := range s.man.Items {
-		if it.State == StateQueued && it.Intent == IntentFollowup {
+		if it.State == StateQueued && (it.Intent == IntentFollowup || it.Intent == IntentSubagentContinue) {
 			return it, true, nil
 		}
 		// Rejected steers that remain intent=steer but queued are still follow-ups
-		// for the dispatcher after ConvertIntent; only followup intent is admitted.
+		// for the dispatcher after ConvertIntent; only a follow-up intent is
+		// admitted ahead of them.
 	}
 	// Also admit steer-intent items that are still queued (user wants them as turns).
 	for _, it := range s.man.Items {

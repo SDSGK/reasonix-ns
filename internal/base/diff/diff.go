@@ -1,9 +1,8 @@
 // Package diff computes a line-level diff between two versions of a file and
 // renders it as a unified diff, with added/removed line counts. It is a pure
-// leaf package: the writer tools use it to preview a pending change (the new
-// content a write_file / edit_file / multi_edit would produce) without touching
-// disk, so a front-end can show an approval card or a changed-files panel before
-// the call runs.
+// leaf package: the writer tools preview a pending change (what a write_file /
+// edit_file / multi_edit would produce) without touching disk, so a front-end
+// can show an approval card or a changed-files panel before the call runs.
 package diff
 
 import (
@@ -29,7 +28,8 @@ const (
 // Change is a previewed (not-yet-applied) edit to one file: the before/after
 // text, the unified diff between them, and the line tallies a UI shows as
 // "+N / -M". Binary is set when either side looks non-textual, in which case
-// Diff is left empty (a byte-diff would be noise).
+// the tallies are left zero and Diff carries a note instead of a byte-diff
+// (a byte-diff would be noise).
 type Change struct {
 	Path    string `json:"path"`
 	Kind    Kind   `json:"kind"`
@@ -37,8 +37,12 @@ type Change struct {
 	NewText string `json:"new_text"`
 	Added   int    `json:"added"`   // lines present in new but not old
 	Removed int    `json:"removed"` // lines present in old but not new
-	Diff    string `json:"diff"`    // unified diff; "" when Binary
+	Diff    string `json:"diff"`    // unified diff; a note when there is nothing to render
 	Binary  bool   `json:"binary"`
+	// Changed says the write changes the file: its content differs, or the file
+	// appears or disappears. Zero lines on both sides is also what a change with
+	// nothing to count looks like, so Added and Removed cannot say this.
+	Changed bool   `json:"changed"`
 	Mode    string `json:"mode,omitempty"`  // optional render mode metadata
 	Hunks   int    `json:"hunks,omitempty"` // unified diff hunk count when rendered
 }
@@ -67,10 +71,18 @@ const defaultContext = 3
 // third-party renderer.
 const maxDiffEdits = 2000
 
+// A change with no line to count still says so. The tallies are zero in both
+// directions there, and a reader who sees zero must still be able to tell that
+// the file changed — so the diff carries the fact instead of an empty string.
+const (
+	noCountDiff   = "(changed — no line counts)"
+	binaryNoCount = "(binary file — no line counts)"
+)
+
 // Build computes the Change from old to new text for path. kind is supplied by
 // the caller (it knows whether the file existed); Build fills the diff and the
 // line tallies. When either side contains a NUL byte the file is treated as
-// binary: the tallies are left zero and Diff is empty.
+// binary: the tallies are left zero and the diff says so in a note.
 func Build(path, oldText, newText string, kind Kind) Change {
 	return BuildWithOptions(path, oldText, newText, kind, BuildOptions{ContextLines: -1})
 }
@@ -83,11 +95,22 @@ func BuildWithOptions(path, oldText, newText string, kind Kind, opts BuildOption
 	if opts.Mode != "" && opts.Mode != OutputModePatch {
 		c.Mode = string(opts.Mode)
 	}
+	// A write changes the file when the content differs, or when the file
+	// itself appears or disappears. The tallies cannot carry this: zero on
+	// both sides is also what a change with nothing to count looks like.
+	c.Changed = kind == Create || kind == Delete || oldText != newText
 	if isBinary(oldText) || isBinary(newText) {
 		c.Binary = true
+		if c.Changed {
+			c.Diff = binaryNoCount
+		}
 		return c
 	}
 	if oldText == newText {
+		if c.Changed {
+			// The file appeared or vanished without a line to count.
+			c.Diff = noCountDiff
+		}
 		return c // no-op change; empty diff, zero tallies
 	}
 
@@ -108,6 +131,9 @@ func BuildWithOptions(path, oldText, newText string, kind Kind, opts BuildOption
 		return c
 	}
 	c.Diff = diff
+	if c.Diff == "" {
+		c.Diff = noCountDiff
+	}
 	c.Hunks = countUnifiedHunks(diff)
 	return c
 }

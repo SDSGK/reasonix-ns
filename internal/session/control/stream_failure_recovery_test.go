@@ -32,7 +32,10 @@ func TestControllerPreservesStreamFailureRecovery(t *testing.T) {
 	}{
 		{"invalid", []string{invalid}, provider.ErrInvalidFunctionCall, provider.StreamFailureInvalidFunctionCall},
 		{"unfinished", []string{unfinished, "[DONE]"}, provider.ErrUnfinishedFunctionCall, provider.StreamFailureUnfinishedFunctionCall},
-		{"unknown", []string{`{"type":"response.failed","response":{"error":{"code":"unknown_failure","message":"failed-error-prose"}}}`}, nil, ""},
+		// A terminal the provider reports without naming a cause: the host
+		// cannot attribute it, so it is not an upstream failure to replay but a
+		// refusal whose record the next turn has to carry.
+		{"unknown", []string{`{"type":"response.failed","response":{}}`}, nil, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			bodies := make(chan []byte, 8)

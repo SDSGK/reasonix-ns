@@ -105,7 +105,7 @@ model = "x"
 			if entry == "parallel_tasks" {
 				wantReads = 2
 			}
-			results := probe.childReadResults()
+			results := awaitChildReads(t, probe, wantReads)
 			if len(results) != wantReads {
 				t.Fatalf("%s completed %d child reads, want %d", entry, len(results), wantReads)
 			}

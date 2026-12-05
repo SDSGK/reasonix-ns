@@ -1,11 +1,14 @@
 package control
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"reasonix/internal/base/i18n"
@@ -24,6 +27,12 @@ func explainError(err error) error {
 	var recoveryErr *provider.ContinuationRecoveryError
 	if errors.As(err, &recoveryErr) {
 		return &provider.ContinuationRecoveryError{Err: explainError(recoveryErr.Err)}
+	}
+	if msg := providerQuotaMessage(err); msg != "" {
+		if reason := quotaReason(err); reason != "" {
+			return fmt.Errorf("%s\n%s", msg, reason)
+		}
+		return errors.New(msg)
 	}
 	if provider.IsStreamInterrupted(err) {
 		return fmt.Errorf("model stream interrupted after recovery attempts: %s. The partial response was kept; retry or ask Reasonix to continue", err.Error())
@@ -79,6 +88,104 @@ func explainError(err error) error {
 	return err
 }
 
+// providerQuotaMessage recognizes a refusal that names an exhausted
+// allowance before the status mapping calls it a balance problem. The
+// provider's own words are the evidence: a spent plan allowance and a
+// concurrency guard can produce the same refusal, so the host offers both
+// ways forward instead of asserting the balance is empty.
+func providerQuotaMessage(err error) string {
+	var apiErr *provider.APIError
+	if errors.As(err, &apiErr) {
+		if apiErr.Status == http.StatusPaymentRequired || quotaRefusal(apiErr.Body) {
+			return i18n.M.ProviderErrQuotaExceeded
+		}
+	}
+	var payload *provider.StreamPayloadError
+	if errors.As(err, &payload) {
+		if namesExhaustedAllowance(payload.Message, payload.Code, payload.Type) {
+			return i18n.M.ProviderErrQuotaExceeded
+		}
+	}
+	return ""
+}
+
+// quotaReason keeps what the provider sent about the refusal: its raw body,
+// the request id support looks the call up by, and the trace the host kept.
+func quotaReason(err error) string {
+	var apiErr *provider.APIError
+	if errors.As(err, &apiErr) {
+		status := "HTTP status: " + strconv.Itoa(apiErr.Status)
+		return apiErrorDetail(apiErr, status+"\n"+strings.TrimSpace(clampRunes(apiErr.Body, 800)))
+	}
+	var payload *provider.StreamPayloadError
+	if errors.As(err, &payload) {
+		details := make([]string, 0, 2)
+		if message := strings.TrimSpace(clampRunes(payload.Message, 800)); message != "" {
+			details = append(details, message)
+		}
+		if code := strings.TrimSpace(cmp.Or(payload.Code, payload.Type)); code != "" {
+			details = append(details, "Provider code: "+clampRunes(code, 200))
+		}
+		return strings.Join(details, "\n")
+	}
+	return ""
+}
+
+// quotaMarkers are the words a provider uses when the refusal is about the
+// allowance rather than about the request. They are the provider's own
+// vocabulary, read from its error envelope — never from anything a person
+// typed.
+var quotaMarkers = []string{"insufficient_balance", "quota_exhausted", "insufficient_quota", "余额不足", "用量上限"}
+
+// quotaRefusal reports whether the provider's own account of a refusal names
+// an exhausted allowance: the identity fields of its envelope first, its raw
+// body second for a provider that writes only prose.
+func quotaRefusal(body string) bool {
+	codes := providerRefusalCodes(body)
+	if len(codes) > 0 && namesExhaustedAllowance(codes...) {
+		return true
+	}
+	return namesExhaustedAllowance(body)
+}
+
+// namesExhaustedAllowance reports whether the provider's own words name an
+// exhausted allowance.
+func namesExhaustedAllowance(fields ...string) bool {
+	for _, field := range fields {
+		lower := strings.ToLower(field)
+		for _, marker := range quotaMarkers {
+			if strings.Contains(lower, marker) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// providerRefusalCodes reads the identity fields a provider stamps on its
+// refusal: the code and type of the error, and the status it reports beside
+// them. A body that names an exhausted allowance says so in one of them.
+func providerRefusalCodes(body string) []string {
+	var envelope struct {
+		Code    string `json:"code"`
+		Type    string `json:"type"`
+		Message string `json:"message"`
+		Error   struct {
+			Code    string `json:"code"`
+			Type    string `json:"type"`
+			Message string `json:"message"`
+		} `json:"error"`
+		BaseResp struct {
+			StatusMsg string `json:"status_msg"`
+		} `json:"base_resp"`
+	}
+	if json.Unmarshal([]byte(body), &envelope) != nil {
+		return nil
+	}
+	codes := []string{envelope.Error.Type, envelope.Error.Code, envelope.Type, envelope.Code}
+	return append(codes, envelope.BaseResp.StatusMsg, envelope.Error.Message, envelope.Message)
+}
+
 // apiErrorReason returns the provider's verbatim reason for a failed request —
 // the localized line names the category, the body names the actual cause
 // (context-length exceeded, unpaired tool_calls, a relay's "no available
@@ -87,9 +194,19 @@ func explainError(err error) error {
 // channel, unsupported tools, exhausted quota — in a 402/429/5xx body, and
 // without it those errors are undiagnosable from the category line alone.
 func apiErrorReason(e *provider.APIError) string {
-	details := make([]string, 0, 3)
-	if reason := providerBodyReason(e.Body); reason != "" {
+	return apiErrorDetail(e, providerBodyReason(e.Body))
+}
+
+// apiErrorDetail assembles the lines under the host's category line: what
+// the provider said, the request id it stamped on the call, the trace id,
+// and what the host knows about the request.
+func apiErrorDetail(e *provider.APIError, reason string) string {
+	details := make([]string, 0, 4)
+	if reason != "" {
 		details = append(details, reason)
+	}
+	if id := providerRequestID(e.Body); id != "" {
+		details = append(details, "Request ID: "+clampRunes(id, 200))
 	}
 	if traceID := strings.TrimSpace(e.TraceID); traceID != "" {
 		details = append(details, "Trace ID: "+clampRunes(traceID, 200))
@@ -98,6 +215,32 @@ func apiErrorReason(e *provider.APIError) string {
 		details = append(details, e.ToolContext)
 	}
 	return strings.Join(details, "\n")
+}
+
+// providerRequestID reads the id a provider stamps on the call it refused;
+// support looks the call up by it.
+func providerRequestID(body string) string {
+	if body == "" {
+		return ""
+	}
+	var parsed struct {
+		RequestID string `json:"request_id"`
+		Error     struct {
+			RequestID string `json:"request_id"`
+		} `json:"error"`
+		BaseResp struct {
+			RequestID string `json:"request_id"`
+		} `json:"base_resp"`
+	}
+	if json.Unmarshal([]byte(body), &parsed) != nil {
+		return ""
+	}
+	for _, id := range []string{parsed.RequestID, parsed.Error.RequestID, parsed.BaseResp.RequestID} {
+		if id = strings.TrimSpace(id); id != "" {
+			return id
+		}
+	}
+	return ""
 }
 
 var (

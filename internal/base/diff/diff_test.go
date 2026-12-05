@@ -125,8 +125,16 @@ func TestBuild_Binary(t *testing.T) {
 	if !c.Binary {
 		t.Fatal("expected Binary=true")
 	}
-	if c.Diff != "" || c.Added != 0 || c.Removed != 0 {
-		t.Fatalf("binary change should carry no textual diff, got %+v", c)
+	if c.Added != 0 || c.Removed != 0 {
+		t.Fatalf("binary change should carry no line counts, got %+v", c)
+	}
+	// A binary file has no lines to count, but it did change: the diff says so
+	// rather than leaving the reader to read zero as "nothing happened".
+	if !c.Changed {
+		t.Fatal("binary change should still say it changed the file")
+	}
+	if c.Diff == "" {
+		t.Fatal("binary change should say so in the diff, not leave it blank")
 	}
 }
 

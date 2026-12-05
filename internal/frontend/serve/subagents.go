@@ -55,12 +55,17 @@ type subagentTranscriptView struct {
 }
 
 // subagentContinueView is one continued turn: the answer the sub-agent gave
-// and the files it touched on the way there.
+// and the files it touched on the way there. A message the session could not
+// deliver yet carries no answer: it waits in the queue, and says so.
 type subagentContinueView struct {
 	Ref    string   `json:"ref"`
 	Answer string   `json:"answer"`
 	Read   []string `json:"read,omitempty"`
 	Wrote  []string `json:"wrote,omitempty"`
+	// Queued says the message waits in the session queue.
+	Queued bool `json:"queued,omitempty"`
+	// ItemID names the queue entry, so the waiting message can be taken back.
+	ItemID string `json:"itemId,omitempty"`
 }
 
 func subagentRunOf(r delegation.RunInfo) subagentRunView {
@@ -125,7 +130,7 @@ func (s *Server) subagentSubmit(w http.ResponseWriter, r *http.Request) {
 		refuseSubagent(w, err)
 		return
 	}
-	writeJSON(w, subagentContinueView{Ref: turn.Ref, Answer: turn.Answer, Read: turn.Read, Wrote: turn.Wrote})
+	writeJSON(w, subagentContinueView{Ref: turn.Ref, Answer: turn.Answer, Read: turn.Read, Wrote: turn.Wrote, Queued: turn.Queued, ItemID: turn.ItemID})
 }
 
 func refuseSubagent(w http.ResponseWriter, err error) {

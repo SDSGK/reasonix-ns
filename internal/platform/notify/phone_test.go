@@ -98,7 +98,7 @@ func TestThreeOccasionsAreReportedByTheirKindAndNothingElse(t *testing.T) {
 		}
 	}
 	// None of these is an occasion.
-	for _, e := range []event.Event{{Kind: event.TurnDone}, {Kind: event.Text, Text: "hello"}, {Kind: event.ToolResult}, {Kind: event.Notice, Text: "x"}, {Kind: event.TurnStarted}} {
+	for _, e := range []event.Event{{Kind: event.TurnDone}, {Kind: event.Text, Text: "hello"}, {Kind: event.ToolResult}, {Kind: event.Notice, Text: "x"}, {Kind: event.TurnStarted}, {Kind: event.TurnDone, Err: errors.New("canceled"), Cancelled: true}} {
 		p.Event(phoneCfg(allOn), e)
 	}
 	time.Sleep(50 * time.Millisecond)

@@ -268,7 +268,7 @@ func validSHA256(value string) bool {
 }
 
 func validInboxIntent(intent InboxIntent) bool {
-	return intent == IntentFollowup || intent == IntentSteer
+	return intent == IntentFollowup || intent == IntentSteer || intent == IntentSubagentContinue
 }
 
 func validInboxState(state InboxState) bool {

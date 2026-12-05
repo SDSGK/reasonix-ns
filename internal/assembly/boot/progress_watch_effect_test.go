@@ -25,7 +25,10 @@ type stallScriptProvider struct {
 	rounds int
 	script func(round int) *provider.ToolCall
 	prompt int
-	reqs   []provider.Request
+	// promptStep grows the reported prompt size every round: a context that
+	// keeps taking in new material.
+	promptStep int
+	reqs       []provider.Request
 }
 
 func (p *stallScriptProvider) Name() string { return "boot-progress-watch" }
@@ -44,7 +47,8 @@ func (p *stallScriptProvider) Stream(_ context.Context, req provider.Request) (<
 	call := p.script(p.rounds)
 	p.mu.Unlock()
 	if p.prompt > 0 {
-		ch <- provider.Chunk{Type: provider.ChunkUsage, Usage: &provider.Usage{PromptTokens: p.prompt, CompletionTokens: 10, TotalTokens: p.prompt + 10}}
+		size := p.prompt + p.promptStep*(p.rounds-1)
+		ch <- provider.Chunk{Type: provider.ChunkUsage, Usage: &provider.Usage{PromptTokens: size, CompletionTokens: 10, TotalTokens: size + 10}}
 	}
 	if call != nil {
 		ch <- provider.Chunk{Type: provider.ChunkToolCall, ToolCall: call}
@@ -156,10 +160,10 @@ type watchRun struct {
 // runWatch builds the real stack with userConfig in the user file and
 // projectExtra in reasonix.toml, lets arm touch the controller, and runs once.
 func runWatch(t *testing.T, script func(dir string) func(int) *provider.ToolCall, userConfig, projectExtra string, prompt int, arm func(*control.Controller)) watchRun {
-	return runWatchWindow(t, script, userConfig, projectExtra, "", prompt, arm)
+	return runWatchWindow(t, script, userConfig, projectExtra, "", prompt, 0, arm)
 }
 
-func runWatchWindow(t *testing.T, script func(dir string) func(int) *provider.ToolCall, userConfig, projectExtra, window string, prompt int, arm func(*control.Controller)) watchRun {
+func runWatchWindow(t *testing.T, script func(dir string) func(int) *provider.ToolCall, userConfig, projectExtra, window string, prompt, promptStep int, arm func(*control.Controller)) watchRun {
 	t.Helper()
 	isolateConfigHome(t)
 	dir := robustTempDir(t)
@@ -180,7 +184,7 @@ func runWatchWindow(t *testing.T, script func(dir string) func(int) *provider.To
 		}
 	}
 	kind := "boot-progress-" + strings.NewReplacer("/", "-", " ", "-").Replace(strings.ToLower(t.Name()))
-	rec := &stallScriptProvider{script: script(dir), prompt: prompt}
+	rec := &stallScriptProvider{script: script(dir), prompt: prompt, promptStep: promptStep}
 	provider.Register(kind, func(provider.Config) (provider.Provider, error) { return rec, nil })
 	writeFile(t, dir, "reasonix.toml", `
 default_model = "test-model"
@@ -370,15 +374,15 @@ func TestEffectProgressWatchProjectConfigCannotPause(t *testing.T) {
 	}
 }
 
-// The model-independent backstop counts input spent since the run last did
-// anything observable, so a loop that reads and changes nothing trips it on
-// spend alone, before the round limit.
+// The model-independent backstop counts the input added since the run last
+// did anything observable, so a loop that reads and changes nothing while the
+// context keeps growing trips it on input alone, before the round limit.
 func TestEffectProgressWatchTokenBackstop(t *testing.T) {
 	run := runWatchWindow(t, func(string) func(int) *provider.ToolCall { return echoLoop(6) }, `
 [progress_watch]
 rounds = 1000
 token_multiple = 1
-`, "", "context_window = 100000", 30000, nil)
+`, "", "context_window = 100000", 30000, 30000, nil)
 	if run.err != nil {
 		t.Fatalf("the backstop paused a run with pause off: %v", run.err)
 	}
@@ -399,7 +403,7 @@ func TestEffectProgressWatchLeavesALongProductiveRunAlone(t *testing.T) {
 pause = true
 rounds = 4
 token_multiple = 1
-`, "", "context_window = 100000", 30000, nil)
+`, "", "context_window = 100000", 30000, 30000, nil)
 	if run.err != nil {
 		t.Fatalf("a productive run was paused: %v", run.err)
 	}

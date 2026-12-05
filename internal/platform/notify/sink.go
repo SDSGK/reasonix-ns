@@ -90,6 +90,11 @@ func message(say i18n.Messages, cfg config.NotificationsConfig, e event.Event) (
 	switch e.Kind {
 	case event.TurnDone:
 		if cfg.TurnDone {
+			// A turn the person stopped is not a failed one: nothing went
+			// wrong, so it has nothing to say for itself.
+			if e.Cancelled {
+				return Message{}, false
+			}
 			if e.Err != nil {
 				return Message{Title: say.NotifyTitle, Body: say.NotifyTurnFailed}, true
 			}

@@ -578,6 +578,10 @@ func (c *Controller) close(fireSessionEnd bool, jobsMode closeJobsMode) {
 		if fireSessionEnd && started {
 			c.hooks.SessionEnd(context.Background(), "other")
 			c.extensionSessionEvent(extension.PointSessionEnd, dispatch.PhaseEnd, c.SessionPath())
+			// The session ends with the project's own account of itself: the
+			// scan says what the tree is, and a model says what it is for.
+			// It runs behind the teardown, so closing waits for nothing.
+			c.writeWikiNarrative()
 		}
 		if c.jobs != nil {
 			switch jobsMode {

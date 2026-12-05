@@ -9,7 +9,7 @@ func (m Messages) ProviderStatusMessage(status int) string {
 	case 401, 403:
 		return m.ProviderErrAuth
 	case 402:
-		return m.ProviderErrInsufficientBalance
+		return m.ProviderErrQuotaExceeded
 	case 422:
 		return m.ProviderErrUnprocessable
 	case 429:

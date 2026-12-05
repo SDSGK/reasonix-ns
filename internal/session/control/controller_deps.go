@@ -94,9 +94,12 @@ type controllerDeps struct {
 	// wiki owns the project's generated map of itself: the block the model is
 	// told about it, and the debt that keeps it to one delivery. See
 	// project_wiki.go.
-	wiki    *projectWikiManager // nil on a bare Controller: owes nothing
-	cleanup func()
-	display displayPrefs // what this session shows; see display_prefs.go
+	wiki *projectWikiManager // nil on a bare Controller: owes nothing
+	// wikiNarrator writes what the scan cannot read: what the project is for.
+	// It runs once per session, when the session ends.
+	wikiNarrator *projectWikiNarrator
+	cleanup      func()
+	display      displayPrefs // what this session shows; see display_prefs.go
 
 	shell               sandbox.Shell                    // interpreter for user-invoked "!" commands; zero = auto
 	onRemember          func(rule string) RememberResult // set via Options; invoked when user picks "always allow"
@@ -198,6 +201,7 @@ func newControllerDeps(opts Options, sink event.Sink, usageTee *goalUsageTee, ru
 		hooks:               opts.Hooks,
 		memory:              newMemoryManager(opts.Memory),
 		wiki:                newProjectWikiManager(opts.WorkspaceRoot, opts.InjectProjectWiki),
+		wikiNarrator:        &projectWikiNarrator{resolver: opts.ProviderResolver, modelRef: opts.ModelRef, sink: sink},
 		cleanup:             opts.Cleanup,
 		display:             displayPrefsFrom(opts),
 		shell:               opts.Shell,

@@ -675,18 +675,18 @@ type Messages struct {
 	WriteEnvErr               string // "write .env:" — prefix for env-write failure
 
 	// provider HTTP error explanations — actionable, reason + fix per status code
-	ProviderErrBadRequest          string // 400
-	ProviderErrAuth                string // 401 — no key configured / sent
-	ProviderErrAuthRejected        string // 401 — a key was sent but the server rejected it
-	ProviderErrDNSNotFound         string // model host name does not resolve
-	ProviderErrDNSTemporary        string // resolver unreachable or timed out
-	ProviderErrInsufficientBalance string // 402
-	ProviderErrUnprocessable       string // 422
-	ProviderErrInputSensitive      string // MiniMax 1026
-	ProviderErrOutputSensitive     string // MiniMax 1027
-	ProviderErrRateLimited         string // 429
-	ProviderErrServer              string // 500
-	ProviderErrServerBusy          string // 503
+	ProviderErrBadRequest      string // 400
+	ProviderErrAuth            string // 401 — no key configured / sent
+	ProviderErrAuthRejected    string // 401 — a key was sent but the server rejected it
+	ProviderErrDNSNotFound     string // model host name does not resolve
+	ProviderErrDNSTemporary    string // resolver unreachable or timed out
+	ProviderErrQuotaExceeded   string // 402 — an exhausted allowance, or a refusal that looks like one
+	ProviderErrUnprocessable   string // 422
+	ProviderErrInputSensitive  string // MiniMax 1026
+	ProviderErrOutputSensitive string // MiniMax 1027
+	ProviderErrRateLimited     string // 429
+	ProviderErrServer          string // 500
+	ProviderErrServerBusy      string // 503
 
 	// selection menus
 	SelectOneHint      string // "(↑/↓ · Enter · q to cancel)"

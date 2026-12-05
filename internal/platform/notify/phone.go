@@ -90,7 +90,8 @@ func NewPhone(send PhoneSender) *Phone {
 
 // phoneKindOf names the occasion an event is, if it is one a phone can be told
 // about: a tool approval waiting, a question waiting, or a turn that failed. A
-// cancelled turn is not a failure (its error is nil).
+// turn the person stopped carries an error but nothing went wrong, so it is
+// none of them.
 func phoneKindOf(e event.Event) (string, bool) {
 	switch e.Kind {
 	case event.ApprovalRequest:
@@ -98,6 +99,9 @@ func phoneKindOf(e event.Event) (string, bool) {
 	case event.AskRequest:
 		return PhoneInput, true
 	case event.TurnDone:
+		if e.Cancelled {
+			return "", false
+		}
 		if e.Err != nil {
 			return PhoneError, true
 		}

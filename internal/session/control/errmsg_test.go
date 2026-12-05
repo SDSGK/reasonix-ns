@@ -20,8 +20,8 @@ func TestExplainError(t *testing.T) {
 	}
 
 	bal := explainError(&provider.APIError{Provider: "deepseek", Status: 402, Body: "Insufficient Balance"})
-	if !strings.Contains(bal.Error(), i18n.M.ProviderErrInsufficientBalance) || !strings.Contains(bal.Error(), "Insufficient Balance") {
-		t.Errorf("402 = %q, want the insufficient-balance message plus the provider body", bal.Error())
+	if !strings.Contains(bal.Error(), i18n.M.ProviderErrQuotaExceeded) || !strings.Contains(bal.Error(), "Insufficient Balance") {
+		t.Errorf("402 = %q, want the quota message plus the provider body", bal.Error())
 	}
 
 	auth := explainError(&provider.AuthError{Provider: "deepseek", KeyEnv: "DEEPSEEK_API_KEY", Status: 401})

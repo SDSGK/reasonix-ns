@@ -1,6 +1,7 @@
 package notify
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -102,6 +103,19 @@ func TestTurnDoneWithErrorSendsFailureNotification(t *testing.T) {
 	}
 	if sender.messages[0].Body != i18n.English.NotifyTurnFailed {
 		t.Errorf("notification body = %q", sender.messages[0].Body)
+	}
+}
+
+// A turn the person stopped carries an error, because stopping ends it with
+// one, but nothing went wrong — so it is not announced as a failure.
+func TestCancelledTurnSendsNoNotification(t *testing.T) {
+	sender := &chimingSender{}
+	sink := NewSink(&recordSink{}, sender, i18n.English, NewSettings(config.NotificationsConfig{Enabled: true, Sound: true, TurnDone: true}))
+
+	sink.Emit(event.Event{Kind: event.TurnDone, Err: context.Canceled, Cancelled: true})
+
+	if len(sender.messages) != 0 || sender.chimes != 0 {
+		t.Fatalf("messages=%d chimes=%d, want none", len(sender.messages), sender.chimes)
 	}
 }
 

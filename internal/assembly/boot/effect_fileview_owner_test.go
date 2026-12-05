@@ -24,8 +24,12 @@ func (p *routedByTools) Stream(ctx context.Context, req provider.Request) (<-cha
 		close(ch)
 		return ch, nil
 	}
-	if len(req.Tools) > 3 {
-		return p.parent.Stream(ctx, req)
+	// The parent holds the delegation entry point; the child never does. The
+	// count of tools says nothing about who is calling.
+	for _, schema := range req.Tools {
+		if schema.Name == "spawn_agents" {
+			return p.parent.Stream(ctx, req)
+		}
 	}
 	return p.child.Stream(ctx, req)
 }

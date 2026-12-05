@@ -530,9 +530,10 @@ func runAgent(args []string, version string) int {
 	completion := classifyRunCompletion(runErr).withFolderRefusal(chain.refusedByFolderTrust(os.Stderr))
 	if cfg != nil {
 		notify.SendEvent(newNotificationSender(), i18n.M, cfg.Notifications, event.Event{
-			Kind:    event.TurnDone,
-			Err:     runErr,
-			Outcome: completion.outcome,
+			Kind:      event.TurnDone,
+			Err:       runErr,
+			Outcome:   completion.outcome,
+			Cancelled: errors.Is(runErr, context.Canceled),
 		})
 	}
 	if metrics != nil {

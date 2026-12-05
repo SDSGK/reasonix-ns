@@ -127,8 +127,9 @@ func CollectQuality(opts QualityOptions) (QualityReport, error) {
 			Recovered:         meta.Recovered,
 		},
 	}
-	report.Transcript = summarizeQualityTranscript(session.Snapshot())
-	report.Transcript.FoldedReasoningChars = foldedReasoningChars(path, session.Snapshot())
+	snapshot := session.Snapshot()
+	report.Transcript = summarizeQualityTranscript(snapshot)
+	report.Transcript.FoldedReasoningChars = foldedReasoningChars(path, snapshot)
 	if telemetry, ok := loadQualityTelemetry(path); ok {
 		report.Usage = summarizeQualityUsage(telemetry)
 		report.Signals = summarizeQualitySignals(telemetry.Usage.Sources, telemetry.Usage.RequestCount)

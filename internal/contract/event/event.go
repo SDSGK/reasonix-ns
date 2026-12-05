@@ -310,6 +310,10 @@ type Tool struct {
 	// sub-agent's calls carry the parent `task` call's ID so a frontend can nest
 	// them under it. Empty for top-level calls.
 	ParentID string
+	// SessionID is the session whose call owns this frame. A workspace fans one
+	// event stream to every window, so a sub-agent's progress names its owner
+	// instead of leaving each window to guess. Empty when none speaks for it.
+	SessionID string
 	// Issuer is who initiated this invocation. It must be the same on a call's
 	// dispatch and its result; a result-only call carries it alone.
 	Issuer ToolIssuer
@@ -558,6 +562,7 @@ const (
 	UsageSourcePromptRefine     = "prompt-refine"
 	UsageSourceCommitMessage    = "commit-message"
 	UsageSourceInjectionScreen  = "injection-screen"
+	UsageSourceWikiNarrative    = "wiki-narrative"
 	UsageSourceAdvisor          = "advisor"
 	UsageSourceBestOf           = "best-of"
 	UsageSourceBestOfJudge      = "best-of-judge"

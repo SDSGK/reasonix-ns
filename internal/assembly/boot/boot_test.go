@@ -1008,7 +1008,7 @@ model = "x"
 	}
 }
 
-func TestSpawnAgentsChildCarriesTheThreeBaseToolsAndOnlyReadsInPlanMode(t *testing.T) {
+func TestSpawnAgentsChildCarriesTheBaseToolsAndOnlyReadsInPlanMode(t *testing.T) {
 	registerBootTokenProfileTestProvider()
 	for _, plan := range []bool{false, true} {
 		isolateConfigHome(t)
@@ -1051,7 +1051,9 @@ model = "x"
 			t.Fatalf("plan=%v provider requests = %d, want the child's request among them", plan, len(reqs))
 		}
 		child := reqs[1]
-		for _, name := range []string{"read_file", "bash"} {
+		// The search tools ride along whatever the parent narrowed to: a child
+		// that has to shell out for every lookup spends a round on each one.
+		for _, name := range []string{"read_file", "bash", "grep", "glob", "ls"} {
 			if !requestHasTool(child, name) {
 				t.Errorf("plan=%v child lacks %s; tools=%v", plan, name, toolSchemaNames(child.Tools))
 			}
@@ -1059,7 +1061,7 @@ model = "x"
 		if got := requestHasTool(child, "write_file"); got == plan {
 			t.Errorf("plan=%v child write_file present = %v; tools=%v", plan, got, toolSchemaNames(child.Tools))
 		}
-		for _, name := range []string{"edit_file", "grep", "spawn_agents"} {
+		for _, name := range []string{"edit_file", "spawn_agents"} {
 			if requestHasTool(child, name) {
 				t.Errorf("plan=%v child carries %s beyond its base tools", plan, name)
 			}

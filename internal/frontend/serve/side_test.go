@@ -172,8 +172,8 @@ func TestSideStreamFlushesPrivateProgressBeforeCompletion(t *testing.T) {
 	release := make(chan struct{})
 	defer close(release)
 	conv := streamingSideFunc(func(ctx context.Context, _ string, sink event.Sink) (string, error) {
-		sink.Emit(event.Event{Kind: event.Reasoning, Text: "SECRET REASONING"})
-		sink.Emit(event.Event{Kind: event.Reasoning, Text: "MORE SECRET REASONING"})
+		sink.Emit(event.Event{Kind: event.Reasoning, Text: "a first thought"})
+		sink.Emit(event.Event{Kind: event.Reasoning, Text: "a second thought"})
 		sink.Emit(event.Event{Kind: event.ToolDispatch, Tool: event.Tool{Name: "read_file", Args: "SECRET ARGUMENT"}})
 		sink.Emit(event.Event{Kind: event.ToolResult, Tool: event.Tool{Output: "SECRET RESULT"}})
 		sink.Emit(event.Event{Kind: event.Text, Text: "first delta"})
@@ -190,13 +190,22 @@ func TestSideStreamFlushesPrivateProgressBeforeCompletion(t *testing.T) {
 	res := streamSide(t, srv, id, `{"question":"why?"}`)
 	reader := bufio.NewReader(res.Body)
 	for _, want := range []SideProgress{
-		{Kind: "waiting"}, {Kind: "thinking"}, {Kind: "tool", Tool: "read_file"},
-		{Kind: "thinking"}, {Kind: "text", Text: "first delta"},
+		{Kind: "waiting"},
+		{Kind: "thinking", Reasoning: "a first thought"},
+		{Kind: "thinking", Reasoning: "a second thought"},
+		{Kind: "tool", Tool: "read_file"},
+		{Kind: "thinking"},
+		{Kind: "text", Text: "first delta"},
 	} {
 		name, data := readSideFrame(t, reader)
 		var got SideProgress
-		if name != "progress" || json.Unmarshal(data, &got) != nil || got != want || strings.Contains(string(data), "SECRET") {
+		if name != "progress" || json.Unmarshal(data, &got) != nil || got != want {
 			t.Fatalf("progress = %q %s, want %+v", name, data, want)
+		}
+		// What a tool was called with, and what it returned, stay out of the
+		// progress the panel draws.
+		if strings.Contains(string(data), "SECRET") {
+			t.Fatalf("progress carried a tool payload: %s", data)
 		}
 	}
 	// No release yet: the real network already delivered the first text.
@@ -208,6 +217,39 @@ func TestSideStreamFlushesPrivateProgressBeforeCompletion(t *testing.T) {
 	}
 	if rest, err := io.ReadAll(reader); err != nil || len(rest) != 0 {
 		t.Fatalf("stream did not end exactly once: %q %v", rest, err)
+	}
+}
+
+// Two thoughts in a row are two thoughts: the panel shows what the model was
+// thinking, so a frame that carries one is never the frame before it.
+func TestSideStreamDeliversEveryThought(t *testing.T) {
+	conv := streamingSideFunc(func(_ context.Context, _ string, sink event.Sink) (string, error) {
+		sink.Emit(event.Event{Kind: event.Reasoning, Text: "the same thought"})
+		sink.Emit(event.Event{Kind: event.Reasoning, Text: "the same thought"})
+		sink.Emit(event.Event{Kind: event.ToolDispatch, Tool: event.Tool{Name: "read_file"}})
+		sink.Emit(event.Event{Kind: event.ToolDispatch, Tool: event.Tool{Name: "read_file"}})
+		sink.Emit(event.Event{Kind: event.Text, Text: "the answer"})
+		return "the answer", nil
+	})
+	srv := sideServer(t, func() (control.SideConversation, error) { return conv, nil })
+	res := streamSide(t, srv, openTestSide(t, srv), `{"question":"q"}`)
+	reader := bufio.NewReader(res.Body)
+	for _, want := range []SideProgress{
+		{Kind: "waiting"},
+		{Kind: "thinking", Reasoning: "the same thought"},
+		{Kind: "thinking", Reasoning: "the same thought"},
+		{Kind: "tool", Tool: "read_file"},
+		{Kind: "text", Text: "the answer"},
+	} {
+		name, data := readSideFrame(t, reader)
+		var got SideProgress
+		if name != "progress" || json.Unmarshal(data, &got) != nil || got != want {
+			t.Fatalf("progress = %q %s, want %+v", name, data, want)
+		}
+	}
+	name, data := readSideFrame(t, reader)
+	if name != "done" {
+		t.Fatalf("a repeated tool frame was not folded away: %q %s", name, data)
 	}
 }
 
