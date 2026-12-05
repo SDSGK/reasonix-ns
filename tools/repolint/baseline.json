@@ -5,18 +5,18 @@
     "claude-dialect": 1,
     "codeowners": 1,
     "commented-code": 0,
-    "complexity": 662,
+    "complexity": 516,
     "css-important": 127,
-    "css-size": 8897,
+    "css-size": 8966,
     "doc-language": 0,
     "doc-owner": 0,
     "doc-prose": 1427,
     "error-text": 9,
-    "essay": 2550,
-    "file-size": 18054,
+    "essay": 2479,
+    "file-size": 17542,
     "flat-view": 0,
     "frontend-parity": 13,
-    "function-size": 2373,
+    "function-size": 1726,
     "layer-order": 0,
     "layering": 0,
     "marker": 0,
@@ -76,11 +76,23 @@
     },
     "desktop/frontend-next/src/styles/app.css": {
       "css-important": 24,
-      "css-size": 5275
+      "css-size": 5290
     },
     "desktop/frontend-next/src/styles/studio.css": {
       "css-important": 103,
-      "css-size": 3622
+      "css-size": 3676
+    },
+    "desktop/frontend-next/src/ui/Composer.tsx": {
+      "file-size": 19
+    },
+    "desktop/frontend-next/src/ui/Pane.tsx": {
+      "file-size": 10
+    },
+    "desktop/frontend-next/src/ui/Transcript.tsx": {
+      "file-size": 3
+    },
+    "desktop/frontend-next/src/ui/Workspaces.tsx": {
+      "file-size": 30
     },
     "desktop/internal/winuninstall/registry_windows.go": {
       "essay": 1
@@ -249,8 +261,7 @@
       "process-input": 2
     },
     "internal/contract/config/config.go": {
-      "essay": 26,
-      "file-size": 790,
+      "file-size": 775,
       "process-input": 3
     },
     "internal/contract/config/credentials.go": {
@@ -324,12 +335,6 @@
     "internal/contract/config/provider_presets.go": {
       "claude-dialect": 1,
       "file-size": 28
-    },
-    "internal/contract/config/render.go": {
-      "complexity": 82,
-      "essay": 1,
-      "file-size": 251,
-      "function-size": 353
     },
     "internal/contract/config/tools_preset.go": {
       "essay": 1,
@@ -688,8 +693,8 @@
     "internal/frontend/cli/cli.go": {
       "complexity": 23,
       "essay": 32,
-      "file-size": 970,
-      "function-size": 124
+      "file-size": 971,
+      "function-size": 125
     },
     "internal/frontend/cli/cli_test.go": {
       "essay": 9
@@ -780,10 +785,10 @@
       "essay": 1
     },
     "internal/model/anthropic/anthropic.go": {
-      "complexity": 35,
+      "complexity": 33,
       "essay": 29,
-      "file-size": 31,
-      "function-size": 117,
+      "file-size": 10,
+      "function-size": 111,
       "struct-state": 5
     },
     "internal/model/anthropic/anthropic_test.go": {
@@ -793,10 +798,10 @@
       "essay": 1
     },
     "internal/model/openai/openai.go": {
-      "complexity": 54,
-      "essay": 28,
-      "file-size": 425,
-      "function-size": 209
+      "complexity": 10,
+      "essay": 21,
+      "file-size": 165,
+      "function-size": 18
     },
     "internal/model/openai/openai_test.go": {
       "essay": 5
@@ -971,9 +976,8 @@
     },
     "internal/runtime/agent/agent.go": {
       "complexity": 32,
-      "essay": 26,
-      "file-size": 1073,
-      "function-size": 95
+      "file-size": 1045,
+      "function-size": 92
     },
     "internal/runtime/agent/agent_options.go": {
       "essay": 7
@@ -999,15 +1003,8 @@
     "internal/runtime/agent/compact_test.go": {
       "essay": 1
     },
-    "internal/runtime/agent/context_manager.go": {
-      "essay": 1
-    },
     "internal/runtime/agent/dependent_writer_preview_test.go": {
       "essay": 1
-    },
-    "internal/runtime/agent/execute_batch.go": {
-      "complexity": 18,
-      "function-size": 95
     },
     "internal/runtime/agent/execute_one.go": {
       "essay": 10
@@ -1339,7 +1336,6 @@
       "process-input": 2
     },
     "internal/state/sessionstore/branch.go": {
-      "essay": 10,
       "orphan": 3
     },
     "internal/state/sessionstore/migrate.go": {
