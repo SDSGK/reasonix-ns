@@ -58,7 +58,7 @@
   position: fixed;
   z-index: 61;
   box-sizing: border-box;
-  width: min(360px, calc(100vw / var(--zoom, 1) - 32px));
+  width: min(420px, calc(100vw / var(--zoom, 1) - 32px));
   padding: 6px;
   border: 1px solid var(--border);
   border-radius: var(--r-md);
@@ -89,9 +89,47 @@
   .agentrail-float .agent-deck { max-height: min(52vh, calc(100dvh / var(--zoom, 1) - 120px)); }
 }
 
-.agentrail-tok,
-.agent-deck-tok {
+.agent-deck-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  column-gap: 9px;
+}
+
+.agent-deck-who {
+  min-width: 0;
+  /* The title and the notes beside it share one line: stacked, they made the
+     row three lines tall and left the columns beside it floating in the
+     space above and below. */
+  display: flex;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.agent-deck-who > :is(b, span) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agentrail-tok {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   margin-right: 6px;
+}
+
+.agent-deck-tok {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The reading beside the weight: it keeps its own column and never folds
+   into the line above it. */
+.agent-deck-state {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }

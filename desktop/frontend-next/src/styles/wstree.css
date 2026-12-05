@@ -1,0 +1,53 @@
+.wsrow[data-drop] { position: relative; }
+.wsrow[data-drop="before"]::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  left: 2px;
+  right: 2px;
+  top: -1px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--accent) 45%, transparent);
+  pointer-events: none;
+}
+.wsrow[data-drop="after"]::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  left: 2px;
+  right: 2px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--accent) 45%, transparent);
+  pointer-events: none;
+}
+.wsrow[data-dragging] { opacity: .5; }
+
+.ws-children {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--t-card) var(--ease-out);
+}
+.ws-children[data-open] { grid-template-rows: 1fr; }
+.ws-children > * { overflow: hidden; min-height: 0; }
+.ws-children:not([data-open]) { transition-duration: var(--t-line); }
+.ws-children > .kids { margin-block: 0; }
+
+@property --ws-chev-turn { syntax: "<angle>"; inherits: true; initial-value: 0deg; }
+.ds-proj { --ws-chev-turn: 0deg; transition: --ws-chev-turn var(--t-card) var(--ease-out); }
+.ds-proj[aria-expanded="true"] { --ws-chev-turn: 90deg; }
+.ds-proj .ds-chev {
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: rotate(var(--ws-chev-turn));
+}
+.ds-proj .ds-chev[data-open] { transform: rotate(calc(var(--ws-chev-turn) - 90deg)); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ws-children { transition: none; }
+  .ds-proj { transition: none; }
+}

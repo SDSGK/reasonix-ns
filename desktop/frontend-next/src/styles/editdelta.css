@@ -1,0 +1,17 @@
+.tool-delta .edit-delta-added,
+.tool-delta .edit-delta-removed {
+  font-size: var(--fs-ui);
+  font-weight: var(--w-semi);
+  font-variant-numeric: tabular-nums;
+}
+.tool-delta .edit-delta-added {
+  color: var(--ok-ink, #2e9e5b);
+}
+.tool-delta .edit-delta-removed {
+  color: var(--err-ink);
+}
+.tool-delta .edit-delta-nocount {
+  color: var(--faint);
+  font-weight: var(--w-med);
+  font-size: var(--fs-meta);
+}

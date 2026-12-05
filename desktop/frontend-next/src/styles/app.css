@@ -171,11 +171,11 @@
             mask: url("../assets/logo-wordmark.svg") no-repeat center / contain;
   }
 
-  .crumb { display: flex; align-items: center; gap: 7px; font: var(--w-reg) var(--fs-ui) var(--ui); color: var(--muted); flex: 1; min-width: 0; }
+  .crumb { display: flex; flex-wrap: nowrap; align-items: center; gap: 7px; font: var(--w-reg) var(--fs-ui) var(--ui); color: var(--muted); flex: 1; min-width: 0; }
 
   .crumb .crumbsep { color: var(--ghost); }
   .crumb b { font-weight: var(--w-reg); color: var(--text); }
-  .crumb .crumb-agent { display: inline-flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--label-agent); }
+  .crumb .crumb-agent { display: inline-flex; align-items: center; gap: 5px; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--label-agent); }
   .crumb .crumb-agent-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .crumb .crumb-agent .agent-avatar { transform: scale(.8); margin: -2px; }
   .crumb .crumb-back { flex: none; padding: 1px 7px; border: 1px solid var(--hair); border-radius: var(--r-pill); background: var(--surface); color: var(--muted); font: var(--w-reg) var(--fs-micro) var(--ui); }
@@ -1286,8 +1286,23 @@
   .ask-pane[data-on] { display: block }
   .ask-q { font: var(--w-med) var(--fs-ui)/1.5 var(--ui); color: var(--text); margin-bottom: 3px }
   .ask-hint { font: var(--w-reg) var(--fs-meta) var(--ui); color: var(--faint); margin-bottom: 10px }
+  .ask-side { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; color: var(--faint); font: var(--w-reg) var(--fs-meta) var(--ui) }
+  .ask-side-btn { padding: 0; border: 0; background: none; color: var(--accent-ink); font: var(--w-semi) var(--fs-meta) var(--ui); cursor: pointer; text-decoration: underline; text-underline-offset: 2px }
+  .ask-side-btn:hover { color: var(--accent) }
+  .ask-side .err { color: var(--err-ink); font: var(--w-reg) var(--fs-meta) var(--ui) }
 
   .opts { display: flex; flex-direction: column }
+  /* An option and the button that takes it to the side conversation share a
+     row: the question mark belongs to the option it sits beside. */
+  .opts .optrow { display: flex; align-items: stretch; gap: 6px }
+  .opts .optrow > .opt { flex: 1 1 auto; width: auto; min-width: 0 }
+  .optask {
+    flex: none; align-self: center; display: inline-grid; place-items: center;
+    width: 26px; height: 26px; padding: 0; border: 1px solid var(--border); border-radius: var(--r-sm);
+    background: transparent; color: var(--muted); cursor: pointer;
+  }
+  .optask:hover { color: var(--text); background: var(--overlay) }
+  .optask .studio-icon { width: 14px; height: 14px }
 
   .opt, .prow {
     display: flex; gap: 10px; padding: 10px 12px; text-align: left; width: 100%;

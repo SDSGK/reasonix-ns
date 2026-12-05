@@ -2339,7 +2339,63 @@ button, input, textarea { font-size: var(--fs-ui); }
 .flow .ask-q { margin-bottom: 4px; color: var(--text); font-size: var(--fs-meta); font-weight: var(--w-semi); line-height: 1.5; }
 .flow .ask-q .md { font-weight: var(--w-reg); }
 .flow .ask-hint { margin-bottom: 10px; color: var(--faint); font: var(--w-reg) var(--fs-micro)/1.4 var(--ui); }
+.flow .ask-side { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; color: var(--faint); font: var(--w-reg) var(--fs-micro)/1.4 var(--ui); }
+.flow .ask-side-btn { padding: 0; border: 0; background: none; color: var(--accent-ink); font: var(--w-semi) var(--fs-micro)/1.4 var(--ui); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.flow .ask-side-btn:hover { color: var(--accent); }
+.flow .ask-side .err { color: var(--err-ink); font: var(--w-reg) var(--fs-micro)/1.4 var(--ui); }
+
+/* The question asked before the sandbox comes down floats beside the row that
+   asked it: an inline block pushed the option list around, and a list that
+   deforms reads as a broken menu. */
+.allowall-pop {
+  position: fixed; z-index: 90; top: 0; left: 0;
+  width: min(320px, calc(100vw / var(--zoom, 1) - 24px));
+  display: grid; gap: 8px; padding: 11px 13px;
+  border: 1px solid var(--border); border-radius: var(--r-md);
+  background: var(--float); box-shadow: var(--shadow-float);
+  color: var(--text); font: var(--w-reg) var(--fs-meta)/1.5 var(--ui);
+  animation: m-panel var(--m-card) both;
+}
+.allowall-pop:focus { outline: none }
+.allowall-pop-t { display: grid; gap: 3px }
+.allowall-pop-t .q { color: var(--text); font: var(--w-semi) var(--fs-ui)/1.4 var(--ui) }
+.allowall-pop-t .h { color: var(--muted); font: var(--w-reg) var(--fs-micro)/1.5 var(--ui) }
+.allowall-pop-a { display: flex; justify-content: flex-end; gap: 6px }
+.allowall-pop-a button {
+  min-height: 28px; padding: 0 11px; border: 1px solid var(--border); border-radius: var(--r-sm);
+  background: transparent; color: var(--muted); font: var(--w-med) var(--fs-meta) var(--ui); cursor: pointer;
+}
+.allowall-pop-a button:hover { color: var(--text); border-color: var(--faint) }
+.allowall-pop-a button[data-danger] { color: var(--err-ink); border-color: color-mix(in srgb, var(--err) 45%, var(--border)) }
+.allowall-pop-a button[data-danger]:hover { background: var(--err); border-color: var(--err); color: var(--err-fg) }
+:root[data-theme="light"] .allowall-pop { border-color: var(--border) }
+:root[data-theme="light"] .allowall-pop-t .h { color: var(--faint) }
+
+/* The state that stays put: the tier is written down but this conversation
+   still runs on the old boundary, and the reader can see that and act on it
+   without hunting for it. */
+.studio-policy-state {
+  display: grid; gap: 6px; margin: 6px 10px 8px; padding: 8px 10px;
+  border-left: 2px solid var(--warn); background: var(--overlay);
+  color: var(--muted); font: var(--w-reg) var(--fs-micro)/1.5 var(--ui);
+}
+.studio-policy-state-go {
+  justify-self: start; min-height: 26px; padding: 0 10px; border: 1px solid var(--border);
+  border-radius: var(--r-sm); background: transparent; color: var(--text);
+  font: var(--w-med) var(--fs-micro) var(--ui); cursor: pointer;
+}
+.studio-policy-state-go:hover { border-color: var(--faint) }
+.studio-policy-state-go:disabled { opacity: .5; cursor: default }
 .flow .opts { gap: 6px; }
+.flow .optrow { display: flex; align-items: stretch; gap: 6px; }
+.flow .optrow > .opt { flex: 1 1 auto; width: auto; min-width: 0; }
+.flow .optask {
+  flex: none; align-self: center; display: inline-grid; place-items: center;
+  width: 28px; height: 28px; padding: 0; border: 1px solid var(--border); border-radius: var(--r-sm);
+  background: var(--surface); color: var(--faint); cursor: pointer;
+}
+.flow .optask:hover { color: var(--text); border-color: var(--faint); background: var(--raised); }
+.flow .optask .studio-icon { width: 15px; height: 15px; }
 .flow .opt {
   min-height: 32px; align-items: flex-start; padding: 6px 10px;
   border: 1px solid var(--border) !important; border-radius: var(--r-sm); background: var(--surface);

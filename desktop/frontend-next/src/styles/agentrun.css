@@ -1,11 +1,14 @@
 .agentrun { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.agentrun-hd { flex: none; display: flex; align-items: center; gap: 9px; padding: 8px 14px; border-bottom: 1px solid var(--hair); }
-.agentrun-hd .who { font: var(--w-med) var(--fs-ui) var(--ui); color: var(--label-agent); }
-.agentrun-hd .model { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--w-reg) var(--fs-meta) var(--mono); color: var(--faint); }
+.agentrun-hd { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 9px; padding: 8px 14px; border-bottom: 1px solid var(--hair); }
+.agentrun-hd .agentrun-id { display: flex; align-items: center; gap: 9px; flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.agentrun-hd .who { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--w-med) var(--fs-ui) var(--ui); color: var(--label-agent); }
+.agentrun-hd .model { flex: none; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--w-reg) var(--fs-meta) var(--mono); color: var(--faint); }
 .agentrun-hd .rt { margin-left: auto; flex: none; font: var(--w-reg) var(--fs-meta) var(--mono); color: var(--faint); }
 .agentrun[data-state="running"] .agentrun-hd .rt { color: var(--net); }
+.agentrun-hd .agentrun-stop { flex: none; }
 .agentrun > .scroll { flex: 1; min-height: 0; overflow-y: auto; }
-.agentrun-note { flex: none; margin: 0; padding: 8px 14px; border-top: 1px solid var(--hair); color: var(--faint); font: var(--w-reg) var(--fs-meta)/1.5 var(--ui); }
+.agentrun-note { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin: 0; padding: 8px 14px; border-top: 1px solid var(--hair); color: var(--faint); font: var(--w-reg) var(--fs-meta)/1.5 var(--ui); }
+.agentrun-note-text { margin-right: auto; }
 .agentrun-note button { margin-left: 10px; }
 .agentrun-reply { flex: none; display: flex; align-items: flex-end; gap: 8px; padding: 10px 14px 12px; border-top: 1px solid var(--hair); background: var(--surface); }
 .agentrun-reply textarea { flex: 1; min-width: 0; min-height: 44px; max-height: 30vh; padding: 7px 9px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--page); color: var(--text); font: var(--w-reg) var(--fs-ui)/1.55 var(--ui); resize: vertical; }
