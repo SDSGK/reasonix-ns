@@ -24,7 +24,7 @@
     "orphan": 62,
     "process-input": 99,
     "refusal-path": 0,
-    "release-note": 661,
+    "release-note": 662,
     "stray-file": 0,
     "struct-state": 30,
     "temp-dir": 0,
@@ -1552,6 +1552,9 @@
     },
     "release-notes/studio/2.6.0.md": {
       "release-note": 31
+    },
+    "release-notes/studio/2.65.0.md": {
+      "release-note": 1
     },
     "release-notes/studio/2.7.0.md": {
       "release-note": 26

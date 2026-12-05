@@ -15,6 +15,23 @@ const usage = (promptTokens: number, cacheHit = 0, cacheMiss = promptTokens): Se
   requests: 10, promptTokens, completionTokens: 100, cacheHit, cacheMiss, workMs: 0, sources: [],
 });
 
+/** The same figures, split by source the way a live kernel sends them: the
+ *  conversation's own share, and everything else a sub-agent spent. */
+const split = (mine: { prompt: number; hit?: number; miss?: number }, others = 0): SessionUsage => {
+  const hit = mine.hit ?? 0;
+  const miss = mine.miss ?? mine.prompt;
+  const sources = [
+    { source: "executor", requests: 10, promptTokens: mine.prompt, completionTokens: 100, cacheHit: hit, cacheMiss: miss, cost: {} as never },
+  ];
+  if (others > 0) {
+    sources.push({ source: "subagent", requests: 40, promptTokens: others, completionTokens: 0, cacheHit: 0, cacheMiss: others, cost: {} as never });
+  }
+  return {
+    requests: 10, promptTokens: mine.prompt + others, completionTokens: 100,
+    cacheHit: hit, cacheMiss: miss + others, workMs: 0, sources,
+  };
+};
+
 const ctx = (window: number, used = 1000): ContextBreakdown => ({
   used, window, system: 100, tools: 100, user: 100, reply: 100, output: 100,
   compact_at: window * 0.8, boundary: "", capacity_at: window,
@@ -44,6 +61,26 @@ describe("what a session read against what it cost", () => {
     const cost = sessionCost(undefined, ctx(200_000));
     expect(cost.nominal).toBe(0);
     expect(cost.billed).toBe(0);
+  });
+
+  // A sub-agent's prompt is work done on the parent's behalf. Counting it
+  // against the parent's window says a small conversation had sent many
+  // windows of history, which is what one reported case did: 54k tokens of
+  // its own, six sub-agents, and a bar claiming five readings.
+  it("counts only the conversation's own readings, not its sub-agents'", () => {
+    const mine = split({ prompt: 54_000 }, 1_000_000);
+    expect(sessionReadings(mine, ctx(200_000))).toBeCloseTo(0.27, 2);
+    const cost = sessionCost(mine, ctx(200_000));
+    expect(cost.nominal).toBeCloseTo(0.27, 2);
+    // What the sub-agents spent is reported, not hidden — and not added in.
+    expect(cost.elsewhere).toBeCloseTo(5, 1);
+  });
+
+  it("falls back to the totals when the kernel sends no source split", () => {
+    // Older kernels: the totals are all there is, and they are the answer.
+    const cost = sessionCost(usage(800_000), ctx(200_000));
+    expect(cost.nominal).toBe(4);
+    expect(cost.elsewhere).toBe(0);
   });
 });
 

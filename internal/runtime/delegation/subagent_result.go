@@ -38,7 +38,7 @@ func NewSubagentResultTool(store *SubagentStore, workspaceRoot string) *Subagent
 func (*SubagentResultTool) Name() string { return "read_subagent_result" }
 
 func (*SubagentResultTool) Description() string {
-	return "Read a completed sub-agent's full final answer by the Subagent reference returned from task, parallel_tasks, or fleet. Results are scoped to the current conversation lineage and paged by UTF-8 byte offset so large answers remain lossless without overflowing one tool result."
+	return "Read a completed sub-agent's full final answer by the Subagent reference returned from task, parallel_tasks, or fleet. Results are scoped to the current conversation lineage and paged by UTF-8 byte offset so large answers remain lossless without overflowing one tool result. A run that has not finished has no answer yet: it reports back on its own when it lands, so do not poll this for it — every not-ready call joins the conversation as a failed reading that you then carry through the rest of the turn. Work on something else and read the answer once the run reports completed."
 }
 
 func (*SubagentResultTool) Schema() json.RawMessage {
