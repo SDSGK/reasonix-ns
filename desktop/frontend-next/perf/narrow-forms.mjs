@@ -23,8 +23,9 @@ for (const scheme of ["light", "dark"]) {
     await page.waitForTimeout(500);
     await page.evaluate(() => [...document.querySelectorAll("button")].find((x) => /备份原文件并修复/.test(x.textContent))?.click());
     await page.waitForTimeout(400);
-    await page.evaluate(() => document.querySelector('.prefs-nav .prefs-tab[data-value="model"]')?.click());
-    await page.evaluate(() => document.querySelector('[data-action="settings.page-index"][data-target="providers"]')?.click());
+    // A phone's list has no room for block names: the tree is not drawn, and
+    // the tab lands on the section's page itself.
+    await page.locator('.prefs-nav .prefs-tab[data-value="model"]').click();
     await page.waitForSelector(".pdetail", { state: "attached" });
     await page.evaluate(() => [...document.querySelectorAll("button,li,a")].find((x) => /myrelay-work/.test(x.textContent) && x.textContent.length < 80)?.click());
     await page.waitForSelector(".pdetail .mlhead", { state: "attached" });

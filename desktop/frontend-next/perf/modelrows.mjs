@@ -21,7 +21,9 @@ try {
     // The section tab carries the section's current value beside its name, so
     // the title is "模型 · <value>" now: match the name it starts with.
     await page.locator('[role="tab"][title^="模型"]').click();
-    await page.locator('[data-action="settings.page-index"][data-target="providers"]').click();
+    // The page's own index is gone: its blocks are the tree on the left, and
+    // a section opens its tree when it is the one being read.
+    await page.locator('.prefs-leaf[data-target="providers"]').click();
     await page.getByText("myrelay", { exact: true }).first().click();
     await page.getByText("从服务商读取可用模型").first().click();
     await page.waitForSelector(".mrows .mline");

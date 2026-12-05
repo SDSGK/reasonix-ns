@@ -22,8 +22,20 @@ for (const scheme of ["light", "dark"]) {
     await page.waitForSelector(".app");
     await page.evaluate(() => document.querySelector('[data-action="chrome.settings"]')?.click());
     await page.waitForSelector('[data-action="settings.section"][data-value="tools"]');
-    await page.evaluate(() => document.querySelector('[data-action="settings.section"][data-value="tools"]')?.click());
-    await page.locator('[data-action="settings.page-index"][data-target="web-access"]').click();
+    // The section's tree holds the block names, and a phone's list has no room
+    // for them: there the tab lands on the page itself. Where the tree is
+    // drawn it opens with an animation, so the leaf is in the DOM before it can
+    // be clicked — wait for it to be visible rather than assume.
+    const treeDrawn = await page.evaluate(() => {
+      const tree = document.querySelector(".prefs-nav .prefs-tree");
+      return !!tree && getComputedStyle(tree).display !== "none";
+    });
+    await page.locator('.prefs-nav .prefs-tab[data-value="tools"]').click();
+    if (treeDrawn) {
+      const leaf = page.locator('.prefs-leaf[data-target="web-access"]');
+      await leaf.waitFor({ state: "visible", timeout: 8000 });
+      await leaf.click();
+    }
     await page.waitForSelector("#set-web-access");
     const r = await page.evaluate(() => {
       const g = document.querySelector("#set-web-access");

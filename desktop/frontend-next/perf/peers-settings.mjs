@@ -36,16 +36,33 @@ for (const scheme of ["light", "dark"]) {
     if (shotDir && width === 1280) await page.locator(".compose").screenshot({ path: `${shotDir}/${scheme}-held.png` });
 
     await page.evaluate(() => document.querySelector('[data-action="chrome.settings"]')?.click());
-    const section = (value) => page.evaluate((v) => document.querySelector(`[data-action="settings.section"][data-value="${v}"]`)?.click(), value);
     await page.waitForSelector('[data-action="settings.section"][data-value="tools"]');
+    // A phone's list has no room for block names: the tree is not drawn there,
+    // and the section's name lands on its page itself. Where it is drawn it
+    // opens with an animation, so the leaf under the name is in the DOM before
+    // it can be clicked, and has to be waited for.
+    const treeDrawn = await page.evaluate(() => {
+      const tree = document.querySelector(".prefs-nav .prefs-tree");
+      return !!tree && getComputedStyle(tree).display !== "none";
+    });
+    const section = async (value) => {
+      await page.locator(`.prefs-nav .prefs-tab[data-value="${value}"]`).click();
+      await page.waitForTimeout(300);
+    };
+    const openLeaf = async (target) => {
+      if (!treeDrawn) return;
+      const leaf = page.locator(`.prefs-leaf[data-target="${target}"]`);
+      await leaf.waitFor({ state: "visible", timeout: 8000 });
+      await leaf.click();
+    };
     await section("session");
     await page.waitForTimeout(300);
-    check(`${tag}: session messages have a settings entry of their own`, (await page.locator('[data-action="settings.page-index"][data-target="peers"]').count()) === 1);
+    check(`${tag}: session messages have a settings entry of their own`, (await page.locator('.prefs-leaf[data-target="peers"]').count()) === 1);
     await section("tools");
     await page.waitForTimeout(300);
     check(`${tag}: and no longer sit at the foot of tools and permissions`, (await page.locator('[role="switch"][aria-label="启用会话间消息"]').count()) === 0);
     await section("session");
-    await page.locator('[data-action="settings.page-index"][data-target="peers"]').click();
+    await openLeaf("peers");
     await page.waitForSelector('[role="switch"][aria-label="启用会话间消息"]', { timeout: 8000 });
     const s = await page.evaluate(() => {
       const sw = (n) => document.querySelector(`[role="switch"][aria-label="${n}"]`);
