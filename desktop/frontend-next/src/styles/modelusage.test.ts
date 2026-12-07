@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import css from "./modelusage.css?raw";
 
+// A comment is not part of the selector that follows it, so it is taken out
+// before the rules are read.
+const plain = css.replace(/\/\*[\s\S]*?\*\//g, "");
+
 function rule(selector: string): string {
-  for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+  for (const m of plain.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     if (m[1]!.split(",").some((one) => one.trim() === selector)) return m[2]!;
   }
   return "";
@@ -29,6 +33,15 @@ describe("the usage pickers", () => {
   it("lets the cell shrink, so the name is cut rather than the row", () => {
     expect(rule(".usage-cell")).toMatch(/min-width:\s*0/);
     expect(rule(".usage-picker-wrap")).toMatch(/min-width:\s*0/);
+  });
+
+  it("lets the effort picker take the room that is left beside its label", () => {
+    // A picker is a button that keeps the width it was given. On a narrow
+    // screen it sits beside the label, and without this it pushes the row
+    // wider than the panel it is in.
+    const wrap = rule(".usage-effort .usage-picker-wrap");
+    expect(wrap).toMatch(/flex:\s*1 1 0/);
+    expect(wrap).toMatch(/min-width:\s*0/);
   });
 
   it("keeps the panel within the width the app's other menus use", () => {

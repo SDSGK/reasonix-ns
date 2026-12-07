@@ -1,5 +1,10 @@
 .usage-cell { min-width: 0 }
 .usage-picker-wrap { width: 100%; min-width: 0 }
+/* On a narrow screen the effort cell puts its label beside the picker, and a
+   picker is a button that keeps the width it was given. It has to be told to
+   take the room that is left, or the row grows wider than the panel it sits
+   in. The name inside it is cut with an ellipsis rather than pushing on. */
+.usage-effort .usage-picker-wrap { flex: 1 1 0; min-width: 0 }
 .usage-picker, .usage-field {
   box-sizing: border-box;
   display: flex; align-items: center; gap: 8px;
