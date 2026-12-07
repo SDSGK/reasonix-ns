@@ -3,11 +3,14 @@ package serve
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -17,28 +20,41 @@ import (
 	"reasonix/internal/contract/event"
 	"reasonix/internal/contract/eventwire"
 	"reasonix/internal/contract/provider"
+	"reasonix/internal/runtime/delegation"
 	"reasonix/internal/session/control"
 )
 
 // traceScript is one stubbed model: round i answers with script[i]. It stands
 // in for the provider only — everything downstream of it is the production
-// assembly, which is the point of driving the fixtures this way.
+// assembly, which is the point of driving the fixtures this way. A sub-agent
+// shares its parent's provider instance, so the prompt tells the two apart
+// and each answers from a script of its own.
 type traceScript struct {
 	mu     sync.Mutex
 	round  int
 	script [][]provider.Chunk
+	// childRound and childScript are the child's own turns.
+	childRound  int
+	childScript [][]provider.Chunk
 }
 
 func (p *traceScript) Name() string { return "trace-script" }
 
-func (p *traceScript) Stream(context.Context, provider.Request) (<-chan provider.Chunk, error) {
+func (p *traceScript) Stream(_ context.Context, req provider.Request) (<-chan provider.Chunk, error) {
 	p.mu.Lock()
 	i := p.round
-	p.round++
+	script := p.script
+	if isSubagentRequest(req) {
+		i = p.childRound
+		script = p.childScript
+		p.childRound++
+	} else {
+		p.round++
+	}
 	p.mu.Unlock()
 	var chunks []provider.Chunk
-	if i < len(p.script) {
-		chunks = p.script[i]
+	if i < len(script) {
+		chunks = script[i]
 	} else {
 		chunks = []provider.Chunk{{Type: provider.ChunkText, Text: "done"}}
 	}
@@ -49,6 +65,26 @@ func (p *traceScript) Stream(context.Context, provider.Request) (<-chan provider
 	ch <- provider.Chunk{Type: provider.ChunkDone}
 	close(ch)
 	return ch, nil
+}
+
+// childPromptMarker is the opening of the prompt a sub-agent runs under. The
+// child and its parent share one provider instance, so the stub tells the two
+// apart by that line: answering the child's round out of the parent's script
+// is what put a child's call at the top level.
+var childPromptMarker = strings.SplitN(delegation.DefaultReadOnlyTaskSystemPrompt, "\n", 2)[0]
+
+// isSubagentRequest reports whether a provider request came from a
+// sub-agent.
+func isSubagentRequest(req provider.Request) bool {
+	for _, m := range req.Messages {
+		if m.Role != provider.RoleSystem {
+			continue
+		}
+		if strings.Contains(m.Content, childPromptMarker) {
+			return true
+		}
+	}
+	return false
 }
 
 // traceReading is one turn read twice: what a connected client saw as it
@@ -65,11 +101,21 @@ type traceCase struct {
 	input    string
 	executor [][]provider.Chunk
 	planner  [][]provider.Chunk
+	// child is what a sub-agent answers. The child runs on the provider
+	// instance its parent is already using, so a script that served both
+	// would hand the child's round to whichever asked first.
+	child [][]provider.Chunk
 	// interactive wires the host's question surfaces, which is what makes an
 	// approval or an ask reachable at all: without them a tool call is either
 	// auto-allowed or told to decide for itself, and no barrier ever lands.
 	interactive bool
 }
+
+// traceKindSeq keeps every fixture's provider kind unique: the registry
+// refuses a duplicate, and a fixture that runs twice in one process — under
+// -count, or beside another with the same name — would take the name it
+// already took.
+var traceKindSeq atomic.Int64
 
 // runTrace drives one turn through control -> eventwire -> broadcaster ->
 // wirelog -> the real /trajectory handler, and returns both readings.
@@ -77,9 +123,12 @@ func runTrace(t *testing.T, tc traceCase) traceReading {
 	t.Helper()
 	dir := testenv.TempDir(t)
 	closeSharedCatalogsOnCleanup(t)
-	kind := "trace-script-" + t.Name()
+	// The kind carries a counter as well as the name: the registry refuses a
+	// duplicate, and a fixture that runs twice in one process would otherwise
+	// take the name it already took.
+	kind := fmt.Sprintf("trace-script-%s-%d", t.Name(), traceKindSeq.Add(1))
 	provider.Register(kind, func(provider.Config) (provider.Provider, error) {
-		return &traceScript{script: tc.executor}, nil
+		return &traceScript{script: tc.executor, childScript: tc.child}, nil
 	})
 	agentBlock := "[agent]\nsystem_prompt = \"BASE\"\n"
 	providers := "[[providers]]\nname = \"test-model\"\nkind = \"" + kind + "\"\nmodel = \"x\"\n"

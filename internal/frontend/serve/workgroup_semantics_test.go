@@ -205,17 +205,24 @@ func hostAdvanceCase() traceCase {
 }
 
 func subagentCase() traceCase {
-	return traceCase{input: "go", executor: [][]provider.Chunk{
-		{say("delegating"), provider.Chunk{Type: provider.ChunkToolCall, ToolCall: &provider.ToolCall{
-			ID: "call-task", Name: "spawn_agents",
-			Arguments: `{"tasks":[{"title":"probe","task":"read reasonix.toml and report"}]}`,
-		}}},
-		{provider.Chunk{Type: provider.ChunkToolCall, ToolCall: &provider.ToolCall{
-			ID: "child-read", Name: "read_file", Arguments: `{"path":"reasonix.toml"}`,
-		}}},
-		{say("child done")},
-		{say("parent done")},
-	}}
+	return traceCase{input: "go",
+		executor: [][]provider.Chunk{
+			{say("delegating"), provider.Chunk{Type: provider.ChunkToolCall, ToolCall: &provider.ToolCall{
+				ID: "call-task", Name: "spawn_agents",
+				Arguments: `{"tasks":[{"title":"probe","task":"read reasonix.toml and report"}]}`,
+			}}},
+			{say("parent done")},
+		},
+		// The child reads the file. The parent's script no longer answers it:
+		// a script that served both would hand the child's round to
+		// whichever asked first — what put a child's call at the top level.
+		child: [][]provider.Chunk{
+			{provider.Chunk{Type: provider.ChunkToolCall, ToolCall: &provider.ToolCall{
+				ID: "child-read", Name: "read_file", Arguments: `{"path":"reasonix.toml"}`,
+			}}},
+			{say("child done")},
+		},
+	}
 }
 
 // frame builds one wire frame for the two rules whose production shape this
