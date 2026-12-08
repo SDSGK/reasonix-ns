@@ -1,3 +1,10 @@
+---
+owner: @esengine
+backup: @SivanCola
+status: active
+reviewed: 2026-12-08
+---
+
 # Official Theme Asset Provenance
 
 All eight official Reasonix themes ship with **original** artwork generated procedurally

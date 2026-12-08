@@ -1,3 +1,10 @@
+---
+owner: @esengine
+backup: @SivanCola
+status: active
+reviewed: 2026-12-08
+---
+
 # progress_corpus
 
 Extracts execution-progress metrics from a Reasonix trajectory export.

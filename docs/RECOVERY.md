@@ -1,3 +1,10 @@
+---
+owner: @SivanCola
+backup: @esengine
+status: active
+reviewed: 2026-12-08
+---
+
 # Recovery and diagnostics (v1.20+)
 
 Reasonix no longer ships a product `reasonix-guard` recovery shell. Crash

@@ -1,3 +1,10 @@
+---
+owner: @esengine
+backup: @SivanCola
+status: active
+reviewed: 2026-12-08
+---
+
 # 子代理独立对话实施蓝图（SUBAGENT_CHAT_PLAN）
 
 > 目标：切到子代理视图后，Composer 也切换到该子代理的上下文，可以继续给它发

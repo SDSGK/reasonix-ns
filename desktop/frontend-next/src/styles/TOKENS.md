@@ -1,3 +1,10 @@
+---
+owner: @esengine
+backup: @SivanCola
+status: active
+reviewed: 2026-12-08
+---
+
 # Token law
 
 `tokens.css` declares the vocabulary the rest of the interface is written in.

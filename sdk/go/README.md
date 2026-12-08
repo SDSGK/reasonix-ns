@@ -1,3 +1,10 @@
+---
+owner: @SivanCola
+backup: @esengine
+status: active
+reviewed: 2026-12-08
+---
+
 # Reasonix Extension SDK for Go
 
 Write [Reasonix](https://github.com/esengine/DeepSeek-Reasonix) extensions in

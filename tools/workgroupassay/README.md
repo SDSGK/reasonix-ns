@@ -1,3 +1,10 @@
+---
+owner: @esengine
+backup: @SivanCola
+status: active
+reviewed: 2026-12-08
+---
+
 # workgroup assay
 
 Two assays, one question each. Keeping them apart is the point: mixing their

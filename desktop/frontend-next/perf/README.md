@@ -1,3 +1,10 @@
+---
+owner: @esengine
+backup: @SivanCola
+status: active
+reviewed: 2026-12-08
+---
+
 # 性能台
 
 在真实浏览器里量 Studio 的流式渲染成本，以及在真实浏览器里才能问的那些判据。

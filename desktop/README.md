@@ -1,3 +1,10 @@
+---
+owner: @esengine
+backup: @SivanCola
+status: active
+reviewed: 2026-12-08
+---
+
 # Reasonix Studio
 
 A desktop window around the Reasonix Go kernel. The window hosts a React SPA,

@@ -1,3 +1,10 @@
+---
+owner: @SivanCola
+backup: @esengine
+status: active
+reviewed: 2026-12-08
+---
+
 # Starter Extension
 
 This directory is a complete, installable Extension Protocol v2 plugin. Its

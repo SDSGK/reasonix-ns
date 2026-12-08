@@ -3,7 +3,7 @@
     "banner": 0,
     "build-artifact": 0,
     "claude-dialect": 1,
-    "codeowners": 1,
+    "codeowners": 0,
     "commented-code": 0,
     "complexity": 516,
     "css-important": 127,
@@ -32,9 +32,6 @@
     "wire-parity": 0
   },
   "files": {
-    ".github/CODEOWNERS": {
-      "codeowners": 1
-    },
     ".github/pull_request_template.md": {
       "doc-prose": 1
     },

@@ -1,3 +1,10 @@
+---
+owner: @esengine
+backup: @SivanCola
+status: active
+reviewed: 2026-12-08
+---
+
 # reasonix-accounts
 
 The account service for `reasonix.io`: email/password sign-up, email verification,

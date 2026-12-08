@@ -1,3 +1,10 @@
+---
+owner: @SivanCola
+backup: @esengine
+status: active
+reviewed: 2026-12-08
+---
+
 # Windows and Linux Desktop crash diagnostics runbook
 
 This is the release, privacy, performance, and root-cause checklist for the

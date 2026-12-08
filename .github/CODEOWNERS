@@ -1,0 +1,41 @@
+# Who answers for a path. GitHub asks the primary and the backup for review;
+# the last matching rule wins, so the specific paths come after the general
+# ones.
+#
+# The areas mirror docs/DOCS_STANDARD.md. A document's metadata header must
+# name the first two owners of the rule that matches it, or the doc-owner gate
+# fails: owner, backup, status, reviewed.
+
+# Kernel, Studio shell, tooling, standing instructions.
+*                                    @esengine @SivanCola
+release-notes/                       @esengine @SivanCola
+.signpath/                           @esengine @SivanCola
+.github/workflows/release-studio.yml @esengine @SivanCola
+
+# User guides and references. The README and SECURITY rules are anchored to
+# the repository root: an unanchored `README*` would also claim every
+# README under desktop/, examples/ and tools/, which the areas in
+# docs/DOCS_STANDARD.md do not name.
+/README*                         @SivanCola @esengine
+/SECURITY.md                     @SivanCola @esengine
+docs/                            @SivanCola @esengine
+sdk/                             @SivanCola @esengine
+
+# Studio contracts and processes.
+docs/STUDIO_*.md                     @esengine @SivanCola
+docs/DOCS_STANDARD.md                @esengine @SivanCola
+docs/*_CONTRACT.md                    @esengine @SivanCola
+docs/TOOL_APPROVAL_MODES.md          @esengine @SivanCola
+docs/CAPABILITY_DIAGNOSTICS.md       @esengine @SivanCola
+docs/CHECKPOINTS.md                  @esengine @SivanCola
+docs/EXTENSION_*.md                  @esengine @SivanCola
+docs/SUBAGENT_*.md                   @esengine @SivanCola
+docs/SESSION_MEMORY_RETRIEVAL.md     @esengine @SivanCola
+docs/THEME_*.md                      @esengine @SivanCola
+
+# Release lines and moving between them.
+docs/ROADMAP.md                      @esengine @SivanCola
+docs/MIGRATING.md                    @esengine @SivanCola
+
+# Kernel design proposals.
+docs/design/                         @esengine @SivanCola

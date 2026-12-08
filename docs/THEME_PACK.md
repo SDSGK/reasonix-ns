@@ -1,3 +1,10 @@
+---
+owner: @esengine
+backup: @SivanCola
+status: active
+reviewed: 2026-12-08
+---
+
 # Reasonix Theme Pack V2
 
 **Status:** this describes the retired Wails desktop and its `.reasonix-theme`

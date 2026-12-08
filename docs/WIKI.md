@@ -1,3 +1,10 @@
+---
+owner: @SivanCola
+backup: @esengine
+status: active
+reviewed: 2026-12-08
+---
+
 # 维护者 Wiki（Maintainer Wiki）
 
 > 本文档面向 **SDSGK/reasonix-ns** 的维护者：一张图看懂项目结构、模块依赖、
