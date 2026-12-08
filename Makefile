@@ -9,7 +9,7 @@ GOEXE := $(shell go env GOEXE)
 # One pin for the Makefile and the CI lint job; see .github/workflows/ci.yml.
 GOLANGCI_VERSION := $(shell cat .golangci-version)
 
-.PHONY: build vet fmt lint lint-go lint-install lint-cross lint-update coverage-gate coverage-gate-update pricecheck acp-conformance check test studio-test sdk-test sdk-test-race hooks cross clean studio
+.PHONY: build vet fmt lint lint-go lint-install lint-cross lint-update coverage-gate coverage-gate-update pricecheck acp-conformance check test studio-check studio-test sdk-test sdk-test-race hooks cross clean studio
 
 build:
 	CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o bin/reasonix$(GOEXE) ./cmd/reasonix
@@ -93,6 +93,22 @@ test: studio-test sdk-test
 acp-conformance: build
 	cd tools/acp-conformance && npm ci --ignore-scripts --no-audit --no-fund
 	cd tools/acp-conformance && REASONIX_BIN=$(CURDIR)/bin/reasonix$(GOEXE) npm test
+
+# The census scripts import the SPA's TypeScript sources, and the fixture
+# verifier runs them as child processes, so the flag has to travel in the
+# environment rather than on the command line: a child's argv is not its
+# parent's argv. Node 24, which CI pins, runs TypeScript by default and needs
+# none of this, so the variable is empty there and the run is the CI run. The
+# warnings are silenced because the verifier folds a child's stderr into the
+# report it compares, and Node 22's type-stripping notice would land in it.
+CENSUS_NODE_ENV := $(shell node -e 'const [a]=process.versions.node.split(".").map(Number); process.stdout.write(a<24?"NODE_OPTIONS=\"--experimental-strip-types --no-warnings\"":"")' 2>/dev/null)
+
+# The Studio SPA's own CI gates in one command. The frontend-next job in
+# studio.yml runs exactly these five steps; running them here turns a missing
+# translation, a token that does not exist or an undeclared mutation into a
+# local failure instead of a CI round trip.
+studio-check:
+	cd desktop/frontend-next && pnpm typecheck && pnpm test && $(CENSUS_NODE_ENV) pnpm census > /dev/null && $(CENSUS_NODE_ENV) pnpm census:verify && pnpm build
 
 # The shell is a nested module, so the root `test` target never reaches it.
 studio-test:

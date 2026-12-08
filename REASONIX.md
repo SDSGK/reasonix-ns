@@ -271,6 +271,18 @@ so an upgrade marks only the models it adds and only where the preset says they
 read images. And an explicitly empty list is a choice — nothing here reads
 images — which is not the same as the nil that means nobody has said.
 
+## Generated code contract
+
+Generated code is held to `docs/CODE_GENERATION_CONTRACT.md`.
+
+It names every gate this repo's CI runs — file and function ceilings, comment
+budgets, error identity, layer order, i18n, theme tokens, the census — with the
+finding each one produces.
+
+Read it before writing code, and treat a rule the change can trip as one the
+change satisfies first. A rule that cannot be satisfied carries its reason in
+the PR description, never in a widened baseline.
+
 ## Pre-push CI simulation
 
 Run these **before every commit** to catch the fastest CI failures locally:
@@ -280,6 +292,13 @@ gofmt -w .                          # catches gofmt (saves ~13s CI)
 go vet ./...                        # catches vet warnings (saves ~52s CI/lint)
 make lint                           # golangci-lint at CI's pin + repolint
 go test ./internal/tools/builtin/ ./internal/assembly/boot/  # catches tool/boot test breaks
+```
+
+A Studio SPA change has its own gates, and they are the ones most often left
+to CI:
+
+```bash
+make studio-check                   # typecheck, vitest, census, census:verify, build
 ```
 
 `make lint` runs both gates CI runs, at the version in `.golangci-version`;
