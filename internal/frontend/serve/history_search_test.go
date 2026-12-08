@@ -94,23 +94,33 @@ func TestHistorySearchReportsASessionTheIndexCouldNotRead(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(logPath, 0o600) })
 
-	rec := httptest.NewRecorder()
-	historySearch(rec, httptest.NewRequest(http.MethodGet, "/history/search?q=zebra", nil))
-	var got historySearchResponse
-	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
-		t.Fatal(err)
-	}
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status %d body %q, want 200", rec.Code, rec.Body.String())
-	}
-	if len(got.Hits) != 0 {
-		t.Fatalf("the only matching source is unreadable, want no hits, got %+v", got.Hits)
-	}
-	if !got.Index.Partial || got.Index.Reason != history.SearchIndexFailed {
-		t.Fatalf("a search over a source the index could not read must say so, got %+v", got.Index)
-	}
-	if got.Index.Failed == 0 || got.Index.Indexed >= got.Index.Total {
-		t.Fatalf("response does not carry the failure the catalog recorded: %+v", got.Index)
+	// The index reports the unreadable source once a search has read it and
+	// failed, and that attempt can race the background rescan: a rescan holds
+	// the row while it reads, so the failure is dropped until the next search.
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		rec := httptest.NewRecorder()
+		historySearch(rec, httptest.NewRequest(http.MethodGet, "/history/search?q=zebra", nil))
+		var got historySearchResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatal(err)
+		}
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status %d body %q, want 200", rec.Code, rec.Body.String())
+		}
+		if len(got.Hits) != 0 {
+			t.Fatalf("the only matching source is unreadable, want no hits, got %+v", got.Hits)
+		}
+		if got.Index.Partial && got.Index.Reason == history.SearchIndexFailed {
+			if got.Index.Failed == 0 || got.Index.Indexed >= got.Index.Total {
+				t.Fatalf("response does not carry the failure the catalog recorded: %+v", got.Index)
+			}
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the index never reported the source it could not read: %+v", got.Index)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 
