@@ -20,6 +20,11 @@ const SUMMARY_PROMPT = [
   "Answer with the narrative only: three to six sentences of plain prose, no headings, no bullet list, no code fences.",
 ].join(" ");
 
+/** How long the model may take to write the narrative before the run is
+ *  called a failure. Long enough for a reasoning model reading a whole
+ *  project, short enough that a panel is never left waiting forever. */
+const NARRATIVE_TIMEOUT_MS = 3 * 60_000;
+
 export type WikiSummaryPhase = "scanning" | "writing" | "saving" | "done" | "failed";
 
 export interface WikiSummaryRun {
@@ -30,6 +35,10 @@ export interface WikiSummaryRun {
   facts: WorkspaceWiki | null;
   /** What the model has written so far, so the window can show it being written. */
   text: string;
+  /** What the model is doing right now, while it has not written a word yet.
+   *  A model that thinks for a minute says nothing until its first token, and a
+   *  panel that shows nothing during that minute looks stuck. */
+  stage: string;
   error: string;
 }
 
@@ -79,7 +88,13 @@ export async function writeWikiSummary(hub: WikiSummaryHub, ws: TreeWorkspace): 
     if (owner !== mine || !run) return;
     publish({ ...run, ...next });
   };
-  publish({ root: ws.root, name: ws.name, phase: "scanning", facts: null, text: "", error: "" });
+  publish({ root: ws.root, name: ws.name, phase: "scanning", facts: null, text: "", stage: "", error: "" });
+  // A provider that never answers would leave the ask pending for as long as
+  // the side conversation is held, and the panel would sit on "writing" with no
+  // way out. The cap turns a hang into a failure the panel can show; the facts
+  // the scan produced are already saved and stay.
+  const ctrl = new AbortController();
+  const cap = setTimeout(() => ctrl.abort(), NARRATIVE_TIMEOUT_MS);
   try {
     const facts = await hub.generateWorkspaceWiki!(ws.root);
     advance({ phase: "writing", facts });
@@ -95,9 +110,23 @@ export async function writeWikiSummary(hub: WikiSummaryHub, ws: TreeWorkspace): 
     let answer: string;
     try {
       answer = await port.askSide(held.id, SUMMARY_PROMPT, [], (progress) => {
-        if (progress.kind !== "text" || !progress.text) return;
-        advance({ text: (run?.text ?? "") + progress.text });
-      });
+        // The kernel reports four kinds: text, thinking, tool and waiting.
+        // Only text is the narrative; the others say what the model is doing
+        // while it has not written a word yet, and a panel that showed nothing
+        // during a long think looked stuck.
+        if (progress.kind === "text") {
+          if (!progress.text) return;
+          advance({ text: (run?.text ?? "") + progress.text, stage: "" });
+          return;
+        }
+        if (progress.kind === "tool") {
+          advance({ stage: progress.tool ?? "" });
+          return;
+        }
+        if (progress.kind === "thinking" || progress.kind === "waiting") {
+          advance({ stage: "thinking" });
+        }
+      }, ctrl.signal);
     } finally {
       void port.closeSide(held.id).catch(() => {});
     }
@@ -110,7 +139,11 @@ export async function writeWikiSummary(hub: WikiSummaryHub, ws: TreeWorkspace): 
     const saved = await hub.saveWorkspaceWikiSummary!(ws.root, answer.trim());
     advance({ phase: "done", facts: saved, text: saved.summary ?? answer.trim() });
   } catch (e) {
-    advance({ phase: "failed", error: reason(e) });
+    // An aborted ask is this run's own cap firing, not a provider fault, and
+    // "The operation was aborted" is not a sentence a reader can act on.
+    advance({ phase: "failed", error: ctrl.signal.aborted ? t("session.wiki_summary_timed_out") : reason(e) });
+  } finally {
+    clearTimeout(cap);
   }
 }
 

@@ -14,6 +14,13 @@ const PERMISSION = new Set(["permission_saved", "permission_covered", "setting_c
 // These carry what the model wrote as their detail, so it reads the way the
 // model's own replies do.
 const AUTHORED = new Set(["await_user"]);
+
+// A notice whose sentence carries a stack is one line by design. When the
+// stack a provider reported is long enough to wrap, the line is clipped and
+// the full text waits for the pointer; a short one is left exactly as it is.
+const LONG_STACK = 40;
+const longNoticeLine = (vars: Record<string, string | number> | undefined): boolean =>
+  typeof vars?.stack === "string" && vars.stack.length > LONG_STACK;
 export function NoticeCard({ item, onSettings }: { item: Extract<Item, { t: "notice" }>; onSettings?: (at?: string) => void }) {
   const lvl = item.level === "error" ? "err" : item.level === "warn" ? "warn" : undefined;
   // The kernel writes in English for its own logs. Where this build has the
@@ -29,7 +36,11 @@ export function NoticeCard({ item, onSettings }: { item: Extract<Item, { t: "not
       <span className="sr-only">{t(lvl === "err" ? "chat.error" : lvl === "warn" ? "chat.warning" : "chat.notice")}：</span>
       <StudioIcon name={lvl === "err" ? "fail" : lvl === "warn" ? "warning" : "info"} className="nb-ic" aria-hidden="true" />
       <div className="nb-body">
-        <span className="t">
+        <span
+          className="t"
+          data-long={longNoticeLine(vars) ? "" : undefined}
+          title={longNoticeLine(vars) ? String(vars?.stack) : undefined}
+        >
           {wording ? t(wording.text, vars) : item.text}
           {/* Repeats are folded rather than stacked: three identical lines
               say the same thing as one and a count, and bury whatever came

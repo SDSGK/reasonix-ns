@@ -1,3 +1,5 @@
+import { t } from "./index";
+
 // The project's wiki was handed to the model: what it said about the project,
 // in the reader's language.
 //
@@ -22,6 +24,9 @@ export function projectWikiInjectionVars(detail: string | undefined): Record<str
     return undefined;
   }
   if (!p || typeof p.project !== "string" || !p.project) return undefined;
-  const stack = p.stack || p.summary || p.project;
+  // A stack the scan named none is better said as "not identified" than as the
+  // narrative's whole opening paragraph: the summary is a wall of prose, and
+  // this sentence renders in the main line.
+  const stack = p.stack || t("kernel.the_project_wiki_stack_was_not");
   return { project: p.project, stack };
 }

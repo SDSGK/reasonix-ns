@@ -46,6 +46,13 @@ export function ProjectWikiSummaryPanel({ onClose }: { onClose: () => void }) {
         </button>
       </div>
       <p style={{ margin: "8px 0 0", opacity: 0.8 }}>{t(PHASE_KEYS[run.phase])}</p>
+      {run.stage ? (
+        <p style={{ margin: "4px 0 0", opacity: 0.7, fontSize: 12 }} data-action="workspace.wiki.summary.stage">
+          {run.stage === "thinking"
+            ? t("session.wiki_summary_thinking")
+            : t("session.wiki_summary_using", { tool: run.stage })}
+        </p>
+      ) : null}
       {facts ? (
         <p style={{ margin: "4px 0 0", opacity: 0.7, fontSize: 12 }}>
           {t("session.wiki_summary_scanned", {

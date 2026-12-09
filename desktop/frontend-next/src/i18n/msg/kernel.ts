@@ -549,6 +549,7 @@ export const KERNEL: Messages = {
   "kernel.the_project_wiki_was_not": { zh: "项目维基未能生成：{detail}", en: "The project wiki was not generated: {detail}" },
   "kernel.the_project_wiki_setting_was": { zh: "项目基础信息注入的设置未能保存：{detail}", en: "The project-basics setting was not saved: {detail}" },
   "kernel.the_project_wiki_was_handed": { zh: "已把项目维基交给模型：{project}（{stack}）", en: "Project wiki handed to the model: {project} ({stack})" },
+  "kernel.the_project_wiki_stack_was_not": { zh: "未识别到技术栈", en: "no stack identified" },
   "kernel.the_provider_did_not_answer": { zh: "服务商没有及时应答，请稍后重试", en: "The provider did not answer in time — try again shortly" },
   "kernel.the_provider_errored_http_status": { zh: "服务商返回错误（HTTP {status}），与填写内容无关，请稍后重试", en: "The provider errored (HTTP {status}) — nothing you typed is wrong; try again shortly" },
   "kernel.the_provider_refused_this_key": { zh: "该供应商拒绝了当前密钥，无法读取余额", en: "The provider refused this key, so the balance cannot be read" },
