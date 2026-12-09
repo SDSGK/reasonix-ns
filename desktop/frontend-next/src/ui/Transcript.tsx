@@ -46,6 +46,7 @@ import { glide, landingBox, renderedBox, useFindLanding, useFindPaint } from "./
 import { ScrollJump } from "./ScrollJump";
 import { landing as landingOf, type Direction } from "./jumpreach";
 import { chunkText, heldBlocks, type Held } from "./chunk_text";
+import { useBlockLens } from "./blocklens";
 
 interface Props {
   historyPaging?: HistoryPaging;
@@ -225,46 +226,7 @@ export function Transcript({ items: every, port, historyPaging, entering, onEnte
     };
   }, [scroll, release]);
 
-  // One observer for every block, not one per block. Hundreds of separate
-  // observers did not reliably report a block leaving — blocks stayed mounted
-  // 400,000px above the viewport — and each one is per-frame work of its own.
-  // A single observer watching many targets is what the API is for.
-  const watchers = useRef(new Map<Element, (near: boolean) => void>());
-  const lens = useRef<IntersectionObserver | null>(null);
-
-  // Not while hidden: nothing intersects a display:none root, so the observer
-  // would report every block as far away and unmount the entire transcript.
-  // Coming back would then have to rebuild it from estimated heights under a
-  // scroll position that no longer means anything. A pane on another tab keeps
-  // what it had — that is the whole point of leaving it mounted.
-  useEffect(() => {
-    const root = scroll.current;
-    if (!root || hidden) return;
-    // Two screens of margin: a block is mounted well before it can be scrolled
-    // to, so reaching it never waits on a render.
-    const obs = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) watchers.current.get(e.target)?.(e.isIntersecting);
-      },
-      { root, rootMargin: "200% 0px" },
-    );
-    lens.current = obs;
-    for (const el of watchers.current.keys()) obs.observe(el);
-    return () => {
-      obs.disconnect();
-      lens.current = null;
-    };
-  }, [scroll, hidden]);
-
-  // Stable, so a block subscribes once for its lifetime.
-  const watch = useCallback((el: Element, cb: (near: boolean) => void) => {
-    watchers.current.set(el, cb);
-    lens.current?.observe(el);
-    return () => {
-      watchers.current.delete(el);
-      lens.current?.unobserve(el);
-    };
-  }, []);
+  const watch = useBlockLens(scroll, hidden);
 
   // Coming back to the bottom resumes it. Watching a marker at the end of the
   // flow answers that without measuring the scroller, which following a live
@@ -475,7 +437,10 @@ export function Transcript({ items: every, port, historyPaging, entering, onEnte
   const onBring = useMemo(() => (bring ? (id: string) => { bring(id); resume(); } : undefined), [bring, resume]);
   const rowProps = { onBring, owed, echoes, port, onApprove, onFullAccess, onPlan, onAnswer, onForget, onSettings, onExtInvoke, takeovers, onExtSubmit, onPrepareRewind, onCommitRewind, onPrepareFileRevert, onCommitFileRevert, reply, onResend, onWithdraw, onOpenSide };
 
-  const marks = railMarks(blocks, (id) => checkpoints.get(id)?.files ?? 0);
+  // The rail's marks come from the blocks, so they change only when a block
+  // does. Without this the whole list was rebuilt on every frame of a
+  // streamed reply, and the rail redrew each of its marks with it.
+  const marks = useMemo(() => railMarks(blocks, (id) => checkpoints.get(id)?.files ?? 0), [blocks, checkpoints]);
 
   return (
     <div
