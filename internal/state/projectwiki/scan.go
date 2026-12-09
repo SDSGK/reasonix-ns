@@ -87,7 +87,47 @@ func Scan(root string) (Facts, error) {
 // collectManifests reads every manifest it recognises. Each parser appends to
 // the same facts, so a project with a frontend and a service in one tree ends
 // up with both stacks rather than the last one read.
+//
+// A workspace often holds its projects one level down. Reading only the root
+// found nothing in a tree like that, and the wiki then said the project had no
+// stack at all - so when the root answers nothing, the directories under it
+// are read too. The root is not second-guessed: a project that has its own
+// manifest keeps its own reading.
 func collectManifests(root string, facts *Facts, evidence map[string]bool) {
+	before := len(evidence)
+	collectManifestsAt(root, facts, evidence)
+	if len(evidence) > before {
+		return
+	}
+	for _, dir := range scanDirs(root) {
+		collectManifestsAt(dir, facts, evidence)
+	}
+}
+
+// scanDirs are the directories under a root that may hold a project of their
+// own: the same ones the tree lists, minus the ones that never hold source.
+// The list is short because a scan must answer in milliseconds.
+func scanDirs(root string) []string {
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return nil
+	}
+	var dirs []string
+	for _, entry := range entries {
+		if !entry.IsDir() || ignoredDirs[entry.Name()] || strings.HasPrefix(entry.Name(), ".") {
+			continue
+		}
+		dirs = append(dirs, filepath.Join(root, entry.Name()))
+	}
+	sort.Strings(dirs)
+	if len(dirs) > 40 {
+		dirs = dirs[:40]
+	}
+	return dirs
+}
+
+// collectManifestsAt reads the manifests of one directory.
+func collectManifestsAt(root string, facts *Facts, evidence map[string]bool) {
 	if path := filepath.Join(root, "package.json"); fileExists(path) {
 		evidence["package.json"] = true
 		parsePackageJSON(path, facts)
@@ -430,36 +470,23 @@ func collectTree(root string, facts *Facts) {
 
 // collectLanguages counts the extensions in the project to say what it is
 // written in.
+// collectLanguages counts the extensions in the project to say what it is
+// written in.
+//
+// The budget belongs to a directory, not to the whole tree. One deep subtree
+// - a vendored tree, a data set - could spend what the others had left and
+// leave a workspace that holds several projects counting only the first one.
+// Each directory under the root is counted with a budget of its own.
+//
+// A file the depth limit excludes never spends a budget: it was never going to
+// be counted either way, and letting it spend one is what emptied the count
+// on a tree like this one.
 func collectLanguages(root string, facts *Facts) {
 	counts := map[string]int{}
-	files := 0
-	_ = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
-		if err != nil {
-			return nil
-		}
-		if d.IsDir() {
-			name := d.Name()
-			if path != root && (ignoredDirs[name] || strings.HasPrefix(name, ".")) {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		files++
-		if files > maxScanFiles {
-			return filepath.SkipAll
-		}
-		rel, err := filepath.Rel(root, path)
-		if err != nil {
-			return nil
-		}
-		if strings.Count(filepath.ToSlash(rel), "/") > maxTreeDepth {
-			return nil
-		}
-		if lang, ok := languageByExt[strings.ToLower(filepath.Ext(path))]; ok {
-			counts[lang]++
-		}
-		return nil
-	})
+	countRootFiles(root, counts)
+	for _, dir := range scanDirs(root) {
+		countDirFiles(root, dir, counts)
+	}
 	ranked := make([]string, 0, len(counts))
 	for lang := range counts {
 		ranked = append(ranked, lang)
@@ -474,6 +501,78 @@ func collectLanguages(root string, facts *Facts) {
 		ranked = ranked[:5]
 	}
 	facts.Languages = unique(append(facts.Languages, ranked...))
+}
+
+// countRootFiles counts the files that sit directly in the root.
+func countRootFiles(root string, counts map[string]int) {
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return
+	}
+	files := 0
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		files++
+		if files > maxScanFiles {
+			return
+		}
+		countLanguage(filepath.Join(root, entry.Name()), counts)
+	}
+}
+
+// countDirFiles counts the files of one directory and those under it that the
+// depth allows, up to the budget that directory has.
+func countDirFiles(root, dir string, counts map[string]int) {
+	files := 0
+	_ = filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() {
+			name := d.Name()
+			if path != dir && (ignoredDirs[name] || strings.HasPrefix(name, ".")) {
+				return filepath.SkipDir
+			}
+			// A directory whose files are all too deep to be counted is not
+			// walked into at all: the walk would cost and nothing would come
+			// of it.
+			if path != dir && relDepth(root, path) >= maxTreeDepth {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return nil
+		}
+		if strings.Count(filepath.ToSlash(rel), "/") > maxTreeDepth {
+			return nil
+		}
+		files++
+		if files > maxScanFiles {
+			return filepath.SkipAll
+		}
+		countLanguage(path, counts)
+		return nil
+	})
+}
+
+// countLanguage counts one file under the language its extension names.
+func countLanguage(path string, counts map[string]int) {
+	if lang, ok := languageByExt[strings.ToLower(filepath.Ext(path))]; ok {
+		counts[lang]++
+	}
+}
+
+// relDepth is how deep a path sits under the root, counting the separators.
+func relDepth(root, path string) int {
+	rel, err := filepath.Rel(root, path)
+	if err != nil {
+		return 0
+	}
+	return strings.Count(filepath.ToSlash(rel), "/")
 }
 
 // collectEntrypoints finds the files a project starts from.
