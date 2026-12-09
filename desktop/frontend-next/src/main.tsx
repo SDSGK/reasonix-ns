@@ -147,10 +147,15 @@ function arrive(shown: Promise<unknown>) {
       // Arms the app's own entrance under the opening hole, then lets go of
       // it: a .app that remounts later must not replay the window opening.
       root.dataset.boot = "in";
-      setTimeout(() => delete root.dataset.boot, 2200);
       return intro.leave();
     })
-    .then(() => document.getElementById("boot")?.remove());
+    .then(() => {
+      // Both go together. The boot element is what keeps bootrise matched, so
+      // leaving data-boot behind for even one frame hands .app to the other
+      // entrance rule, which starts from opacity 0 - the flash.
+      document.getElementById("boot")?.remove();
+      delete root.dataset.boot;
+    });
 }
 
 const root = createRoot(document.getElementById("root")!);
