@@ -37,14 +37,14 @@ const (
 func (webFetch) Name() string { return "web_fetch" }
 
 func (webFetch) Description() string {
-	return "Read HTTP(S) text. Reduces HTML to text and image candidates for import_web_image; returns JSON/plain text verbatim."
+	return "Read an http(s) URL as text: HTML is reduced to readable text plus image candidates for import_web_image, and JSON or plain text comes back as it is. Give an absolute http(s) URL; a host resolving to a private or link-local address is refused. A non-2xx response still returns its body with the status line. Use it for a document or an API; use browser_open when the page needs a real browser to run."
 }
 
 func (webFetch) Schema() json.RawMessage {
 	return json.RawMessage(`{
 "type":"object",
 "properties":{
-  "url":{"type":"string"}
+  "url":{"type":"string","description":"Absolute http(s) address of the page to read."}
 },
 "required":["url"]
 }`)

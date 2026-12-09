@@ -87,7 +87,7 @@ reasoning_language = "auto"      # 可见思考过程语言：auto|zh|en
 # subagent_model = "deepseek-pro"     # runAs=subagent skill 的默认模型
 # subagent_models = { review = "deepseek-pro", security_review = "deepseek-pro" }
 # max_subagent_depth = 8              # 子代理嵌套委派深度；防止无限递归的有名字的上限，设 0 取消；设为 1 为单层边界（只认用户级配置）
-# max_subagent_concurrency = 0        # 会话级子代理总并发（task/fleet/skills）；0 = 不限制（只认用户级配置）
+# max_subagent_concurrency = 0        # 会话级子代理总并发（spawn_agents/skills）；0 = 不限制（只认用户级配置）
 # max_parallel_writers = 0            # 互不重叠 write_paths 时的并行写入上限；0 = 不限制，靠写入声明隔开写者（只认用户级配置）
 # max_side_sessions = 0              # 同时打开的辅助会话数；0 = 不限制（只认用户级配置）
 # max_provider_retries = 10          # 模型接口连接失败后的重试次数，用完这一轮就停；0 = 一直重试直到取消（只认用户级配置）

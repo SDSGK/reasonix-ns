@@ -16,8 +16,7 @@ import (
 // cannot recurse, so depth-capped sub-agents keep it and can still read
 // playbooks even when they can no longer delegate.
 var subagentRecursiveTools = []string{
-	"task",
-	"read_only_task",
+	"spawn_agents",
 	"run_skill",
 	"read_only_skill",
 	"explore",
@@ -28,14 +27,9 @@ var subagentRecursiveTools = []string{
 }
 
 var subagentAlwaysHiddenTools = []string{
-	"parallel_tasks",
-	"fleet",
 	"read_subagent_result",
-	"list_subagents",
 	"install_skill",
 	"install_source",
-	"apply_isolated",
-	"discard_isolated",
 }
 
 var subagentJobTools = []string{
@@ -111,8 +105,8 @@ type foregroundOnlyBash struct {
 
 // FilterRegistry builds a sub-registry from parent: the named whitelist (empty =
 // every parent tool), minus any excluded names. Used to scope what a spawned
-// sub-agent — a `task` sub-agent or a subagent skill — may call, e.g. excluding
-// `task` to bar recursive nesting, or restricting to a skill's allowed-tools.
+// sub-agent may call, e.g. excluding the recursive tools to bar nested
+// delegation, or restricting to a skill's allowed-tools.
 // Direct MCP tools may be copied here; callers that need a stable MCP surface
 // should strip them and attach use_capability via attachSubagentCapabilityProxy.
 func FilterRegistry(parent *tool.Registry, names []string, exclude ...string) *tool.Registry {
@@ -363,7 +357,7 @@ func ReadOnlySubagentToolRegistryForDepthWithRuntime(parent *tool.Registry, name
 	if childDepth >= NormalizeMaxSubagentDepth(maxDepth) {
 		exclude = append(exclude, subagentRecursiveTools...)
 	} else {
-		exclude = append(exclude, "task", "run_skill", "explore", "locate", "research", "review", "security_review")
+		exclude = append(exclude, "spawn_agents", "run_skill", "explore", "locate", "research", "review", "security_review")
 	}
 	exclude = append(exclude, subagentJobTools...)
 	exclude = append(exclude, plannerNonResearchTools...)

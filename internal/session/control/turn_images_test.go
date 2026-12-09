@@ -42,7 +42,7 @@ func TestConfiguredVisionModelIsNamedInTheNote(t *testing.T) {
 	}
 	c := New(Options{Sink: event.Discard, WorkspaceRoot: testenv.TempDir(t)})
 	got := c.imageRoutingNote(1)
-	if !strings.Contains(got, "read_only_task") {
+	if !strings.Contains(got, "spawn_agents") {
 		t.Fatalf("note = %q, want it to name the delegated read", got)
 	}
 	if !strings.Contains(got, "looker/eyes") {

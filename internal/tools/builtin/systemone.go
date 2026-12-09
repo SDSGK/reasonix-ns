@@ -60,7 +60,14 @@ const localBackend = "laya-local"
 func (systemOne) Name() string { return "system_one" }
 
 func (s systemOne) Description() string {
-	return "Evaluate state with the configured System One decision backend (" + strings.Join(s.backends(), ", ") + "). Ask typed Noul, Choice, or Score questions and receive complete probabilities, confidence, routing metadata, and usage."
+	backends := ""
+	if names := s.backends(); len(names) > 0 {
+		backends = " (" + strings.Join(names, ", ") + ")"
+	}
+	return "Evaluate state with the configured System One decision backend" + backends + ". " +
+		"Ask typed Noul, Choice, or Score questions and receive complete probabilities, confidence, routing metadata, and usage. " +
+		"Use it when a decision has to be judged by a configured backend rather than by the model itself: " +
+		"each question carries its own type, and the criteria that answer needs."
 }
 
 // The enum is what is actually configured, by the names settings shows: an
@@ -70,7 +77,7 @@ func (s systemOne) Schema() json.RawMessage {
 	if err != nil {
 		enum = []byte(`[]`)
 	}
-	return json.RawMessage(`{"type":"object","properties":{"backend":{"type":"string","enum":` + string(enum) + `,"description":"Configured decision backend; optional only when exactly one is available"},"state":{"description":"Text or structured JSON state to evaluate"},"questions":{"type":"object","description":"Named questions; answer keys match these ids","additionalProperties":{"type":"object","properties":{"type":{"type":"string","enum":["noul","choice","score"]},"instructions":{"description":"Question text or structured instructions"},"criteria":{"description":"Noul: optional true/false object; Choice: 2-255 option map; Score: ordered array of 2-10 levels"}},"required":["type","instructions"],"additionalProperties":false}}},"required":["state","questions"],"additionalProperties":false}`)
+	return json.RawMessage(`{"type":"object","properties":{"backend":{"type":"string","enum":` + string(enum) + `,"description":"Configured decision backend; optional only when exactly one is available"},"state":{"description":"Text or structured JSON state to evaluate"},"questions":{"type":"object","description":"Named questions; answer keys match these ids","additionalProperties":{"type":"object","properties":{"type":{"type":"string","enum":["noul","choice","score"],"description":"noul asks a yes/no question, choice offers options, score asks for a graded level."},"instructions":{"description":"Question text or structured instructions"},"criteria":{"description":"Noul: optional true/false object; Choice: 2-255 option map; Score: ordered array of 2-10 levels"}},"required":["type","instructions"],"additionalProperties":false}}},"required":["state","questions"],"additionalProperties":false}`)
 }
 
 func (systemOne) ReadOnly() bool     { return true }

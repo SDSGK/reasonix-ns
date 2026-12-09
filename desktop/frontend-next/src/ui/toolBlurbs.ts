@@ -15,8 +15,6 @@ export function toolBlurb(name: string): string | undefined {
       return t("chat.run_a_command_in_the");
     case "bash_output":
       return t("chat.read_the_new_output_of");
-    case "best_of_n":
-      return t("chat.run_one_well_specified_coding");
     case "browser_act":
       return t("chat.operate_a_browser_page_with");
     case "browser_open":
@@ -33,8 +31,6 @@ export function toolBlurb(name: string): string | undefined {
       return t("chat.operate_an_application_you_have");
     case "computer_read":
       return t("chat.look_at_an_application_you");
-    case "conclude_blocked":
-      return t("chat.declare_once_the_reason_is");
     case "context_budget":
       return t("chat.report_how_much_context_room");
     case "delete_range":
@@ -51,8 +47,6 @@ export function toolBlurb(name: string): string | undefined {
       return t("chat.replace_one_exact_piece_of");
     case "explore":
       return t("chat.investigate_the_codebase_read_only");
-    case "fleet":
-      return t("chat.dispatch_2_64_sub_agent");
     case "forget":
       return t("chat.delete_a_saved_memory_by");
     case "glob":
@@ -73,8 +67,8 @@ export function toolBlurb(name: string): string | undefined {
       return t("chat.list_the_other_reasonix_sessions");
     case "list_sessions":
       return t("chat.list_saved_conversations_newest_first");
-    case "list_subagents":
-      return t("chat.list_the_sub_agents_this");
+    case "locate":
+      return t("chat.find_where_something_lives");
     case "ls":
       return t("chat.list_a_directorys_entries_folders");
     case "lsp_definition":
@@ -93,8 +87,6 @@ export function toolBlurb(name: string): string | undefined {
       return t("chat.apply_several_edits_to_one");
     case "notebook_edit":
       return t("chat.edit_one_cell_of_a");
-    case "parallel_tasks":
-      return t("chat.run_several_read_only_sub");
     case "present_files":
       return t("chat.present_existing_final_files_to");
     case "read_file":
@@ -103,8 +95,6 @@ export function toolBlurb(name: string): string | undefined {
       return t("chat.read_one_resource_a_document");
     case "read_only_skill":
       return t("chat.invoke_a_skill_read_only");
-    case "read_only_task":
-      return t("chat.start_a_read_only_research");
     case "read_session":
       return t("chat.read_a_saved_conversation_by");
     case "read_skill":
@@ -117,6 +107,8 @@ export function toolBlurb(name: string): string | undefined {
       return t("chat.bring_folded_conversation_back_read");
     case "remember":
       return t("chat.save_a_durable_background_fact");
+    case "render_chart":
+      return t("chat.show_the_user_a_chart");
     case "research":
       return t("chat.research_in_an_isolated_sub");
     case "review":
@@ -133,8 +125,10 @@ export function toolBlurb(name: string): string | undefined {
       return t("chat.find_and_change_your_own");
     case "slash_command":
       return t("chat.invoke_a_project_slash_command");
-    case "task":
-      return t("chat.start_a_sub_agent_for");
+    case "spawn_agents":
+      return t("chat.spawn_independent_sub_agent_tasks");
+    case "system_one":
+      return t("chat.ask_the_configured_decision_backend");
     case "todo_write":
       return t("chat.record_and_update_the_task");
     case "update_goal":

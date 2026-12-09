@@ -69,7 +69,7 @@ func (browserOpen) Description() string {
 }
 
 func (browserOpen) Schema() json.RawMessage {
-	return json.RawMessage(`{"type":"object","properties":{"url":{"type":"string"},"tab":{"type":"string","description":"t1, t2...; default active"},"new_tab":{"type":"boolean"},"close":{"type":"boolean"}}}`)
+	return json.RawMessage(`{"type":"object","properties":{"url":{"type":"string","description":"Address to load: http(s), about:blank or a workspace file. Omit it to switch to a tab instead."},"tab":{"type":"string","description":"t1, t2...; default active"},"new_tab":{"type":"boolean","description":"Open in a new tab instead of the current one."},"close":{"type":"boolean","description":"Close this tab instead of loading anything."}}}`)
 }
 
 // PermissionArgs names the site being loaded, or the one a tab switch or close
@@ -156,7 +156,7 @@ func (browserRead) Description() string {
 }
 
 func (browserRead) Schema() json.RawMessage {
-	return json.RawMessage(`{"type":"object","properties":{"what":{"type":"string","enum":["snapshot","find","screenshot","logs","network","tabs"]},"tab":{"type":"string"},"ref":{"type":"string"},"text":{"type":"string"},"offset":{"type":"integer"},"limit":{"type":"integer"}}}`)
+	return json.RawMessage(`{"type":"object","properties":{"what":{"type":"string","enum":["snapshot","find","screenshot","logs","network","tabs"],"description":"snapshot reads the page's elements, find the lines carrying text, screenshot captures the tab, logs the errors since you last read them, network the requests it made, tabs the open tabs."},"tab":{"type":"string","description":"t1, t2...; default active"},"ref":{"type":"string","description":"The element to read instead of the whole page, as [eN] from a snapshot."},"text":{"type":"string","description":"The text to look for, for find; the URL to narrow by, for network."},"offset":{"type":"integer","description":"Which line to start at, for snapshot."},"limit":{"type":"integer","description":"How many lines to return, for snapshot, find and network."}}}`)
 }
 
 // PermissionArgs names the site the tab being read shows.
@@ -265,7 +265,7 @@ func (browserAct) Description() string {
 }
 
 func (browserAct) Schema() json.RawMessage {
-	return json.RawMessage(`{"type":"object","properties":{"tab":{"type":"string"},"steps":{"type":"array","items":{"type":"object","properties":{"action":{"type":"string","enum":["click","double_click","hover","fill","type","press","select","scroll","drag","upload","wait","wait_for","dialog","eval","resize","back","forward","reload"]},"ref":{"type":"string"},"text":{"type":"string"},"script":{"type":"string"},"key":{"type":"string"},"values":{"type":"array","items":{"type":"string"}},"x":{"type":"number"},"y":{"type":"number"},"delta_x":{"type":"number"},"delta_y":{"type":"number"},"to_ref":{"type":"string"},"to_x":{"type":"number"},"to_y":{"type":"number"},"files":{"type":"array","items":{"type":"string"}},"ms":{"type":"integer"},"width":{"type":"integer"},"height":{"type":"integer"},"accept":{"type":"boolean"}},"required":["action"]}}},"required":["steps"]}`)
+	return json.RawMessage(`{"type":"object","properties":{"tab":{"type":"string","description":"t1, t2...; default active"},"steps":{"type":"array","description":"What to do, in order; a failed step ends the run.","items":{"type":"object","properties":{"action":{"type":"string","enum":["click","double_click","hover","fill","type","press","select","scroll","drag","upload","wait","wait_for","dialog","eval","resize","back","forward","reload"],"description":"What this step does."},"ref":{"type":"string","description":"The element to act on, as [eN] from a snapshot."},"text":{"type":"string","description":"The text to fill or type, to wait for, or the prompt to answer."},"script":{"type":"string","description":"The page JavaScript to run, for eval."},"key":{"type":"string","description":"The key to press, for press; Enter and Control+a are both valid."},"values":{"type":"array","items":{"type":"string"},"description":"The option values to choose, for select."},"x":{"type":"number","description":"Where to click, in the pixels of the latest screenshot."},"y":{"type":"number","description":"Where to click, in the pixels of the latest screenshot."},"delta_x":{"type":"number","description":"How far to scroll sideways, for scroll."},"delta_y":{"type":"number","description":"How far to scroll, for scroll."},"to_ref":{"type":"string","description":"Where a drag ends, as [eN] from a snapshot."},"to_x":{"type":"number","description":"Where a drag ends, in the pixels of the latest screenshot."},"to_y":{"type":"number","description":"Where a drag ends, in the pixels of the latest screenshot."},"files":{"type":"array","items":{"type":"string"},"description":"The workspace files to give the file input, for upload."},"ms":{"type":"integer","description":"How long to wait, in milliseconds, for wait and wait_for."},"width":{"type":"integer","description":"The viewport width to set, in CSS pixels, for resize."},"height":{"type":"integer","description":"The viewport height to set, in CSS pixels, for resize."},"accept":{"type":"boolean","description":"Whether to accept the open dialog, for dialog."}},"required":["action"]}}},"required":["steps"]}`)
 }
 
 // PermissionArgs names the site the steps will operate, as a credential

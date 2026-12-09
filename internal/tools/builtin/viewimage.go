@@ -58,7 +58,7 @@ func (viewImage) Description() string {
 }
 
 func (viewImage) Schema() json.RawMessage {
-	return json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"}},"required":["path"],"additionalProperties":false}`)
+	return json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","description":"Path of the image file in the workspace."}},"required":["path"],"additionalProperties":false}`)
 }
 
 func (v viewImage) Execute(ctx context.Context, args json.RawMessage) (string, error) {

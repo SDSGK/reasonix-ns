@@ -158,7 +158,7 @@
     },
     {
       "name": "bash_output",
-      "description": "Read new output from a background job started with bash(run_in_background=true) or task(run_in_background=true). Returns the output produced since the last bash_output call for that job, plus its status (running/done/failed/killed). Does not block. Omit job_id to list the jobs still running, with their kind, label and elapsed time.",
+      "description": "Read new output from a background job started with bash(run_in_background=true). Returns the output produced since the last bash_output call for that job, plus its status (running/done/failed/killed). Does not block. Omit job_id to list the jobs still running, with their kind, label and elapsed time.",
       "parameters": {
         "properties": {
           "filter": {
@@ -231,7 +231,7 @@
     },
     {
       "name": "edit_file",
-      "description": "Replace an exact string in a file with another. old_string must occur exactly once; add surrounding context to disambiguate. Use for targeted edits instead of rewriting the whole file.",
+      "description": "Replace one exact string in a file. old_string must match exactly once: no match or several matches fail, so include the surrounding lines to disambiguate (a whitespace-only difference may still match, and the result says so). For several changes in one file use multi_edit; to rewrite a file wholesale use write_file.",
       "parameters": {
         "properties": {
           "new_string": {
@@ -257,7 +257,7 @@
     },
     {
       "name": "kill_shell",
-      "description": "Terminate a running background job (bash or task) started with run_in_background. A no-op if the job has already finished or the id is unknown.",
+      "description": "Terminate a running background job started with bash(run_in_background=true). A no-op if the job has already finished or the id is unknown. Read what it produced with bash_output first if you want it — killing stops the job but leaves the output so far readable, and a job you only want to wait for is what wait is for.",
       "parameters": {
         "properties": {
           "job_id": {
@@ -331,7 +331,7 @@
     },
     {
       "name": "read_subagent_result",
-      "description": "Read a completed sub-agent's full final answer by the Subagent reference returned from task, parallel_tasks, or fleet. Results are scoped to the current conversation lineage and paged by UTF-8 byte offset so large answers remain lossless without overflowing one tool result.",
+      "description": "Read a completed sub-agent's full final answer by the Subagent reference returned from spawn_agents. Results are scoped to the current conversation lineage and paged by UTF-8 byte offset so large answers remain lossless without overflowing one tool result.",
       "parameters": {
         "properties": {
           "limit_bytes": {
@@ -571,7 +571,7 @@
     },
     {
       "name": "use_capability",
-      "description": "Search and call deferred tools, skills, and MCP through stable IDs such as tool:grep, skill:review, task:subagent, and mcp-tool:server/tool. Before saying a tool, network, or integration is unavailable, search by natural-language goal; results include ranked IDs and available schemas. list enumerates the catalog, inspect loads one definition, call invokes it, and decline records why a preferred capability is skipped. Parallel delegation rides the direct spawn_agents tool; task:subagent reaches the same runner through this proxy. Calls retain all permission, sandbox, and execution checks. Deferred tools, called by id: tool:web_fetch (Read HTTP(S) text.); tool:browser_open (Load a page and return its snapshot, one element per line with [eN]…); tool:browser_read (Read a browser page: snapshot); tool:browser_act (Operate a page with real input.); tool:grep (Search for a regular expression in a file, or recursively under a…); tool:glob (Find files matching a glob pattern); tool:ls (List the entries of a directory.); tool:present_files (Present existing final files as clickable cards, including…); tool:setting (Find and change the user's own settings.); tool:compress (Compress a selected part of the current model-visible conversation…); tool:context_budget (Report how much context room is left before this conversation is…). Read JSON or static text with tool:web_fetch; open a browser only for pages that need rendering, clicks or a login.",
+      "description": "Search and call deferred tools, skills, and MCP through stable IDs such as tool:grep, skill:review, task:subagent, and mcp-tool:server/tool. Before saying a tool, network, or integration is unavailable, search by natural-language goal; results include ranked IDs and available schemas. list enumerates the catalog, inspect loads one definition, call invokes it, and decline records why a preferred capability is skipped. Parallel delegation rides the direct spawn_agents tool; task:subagent reaches the same runner through this proxy. Calls retain all permission, sandbox, and execution checks. Deferred tools, called by id: tool:web_fetch (Read an http(s) URL as text: HTML is reduced to readable text plus…); tool:browser_open (Load a page and return its snapshot, one element per line with [eN]…); tool:browser_read (Read a browser page: snapshot); tool:browser_act (Operate a page with real input.); tool:grep (Search for a regular expression in a file, or recursively under a…); tool:glob (Find files by name pattern); tool:ls (List a directory's entries; path defaults to the current directory.); tool:present_files (Present existing final files as clickable cards, including…); tool:setting (Find and change the user's own settings.); tool:compress (Compress a selected part of the current model-visible conversation…); tool:context_budget (Report how much context room is left before this conversation is…). Read JSON or static text with tool:web_fetch; open a browser only for pages that need rendering, clicks or a login.",
       "parameters": {
         "properties": {
           "action": {
@@ -609,7 +609,7 @@
     },
     {
       "name": "wait",
-      "description": "Block until background jobs finish, then return each job's status and final output/answer. Use to collect the result of a task(run_in_background) or bash(run_in_background) before continuing. Omit job_ids to wait for every running job.",
+      "description": "Block until background jobs finish, then return each job's status and final output/answer. Use to collect the result of a bash(run_in_background=true) before continuing. Omit job_ids to wait for every running job.",
       "parameters": {
         "properties": {
           "job_ids": {
@@ -636,13 +636,15 @@
     },
     {
       "name": "write_file",
-      "description": "Write full file content, overwriting and creating parent directories. Prefer edit_file/multi_edit for partial changes.",
+      "description": "Write a file's whole content, creating parent directories as needed. Keeps the file's existing encoding (GBK/UTF-16/BOM), and writing the content it already holds is a no-op. Refuses to overwrite a file you have not read whole — read it first, or use edit_file for a targeted change. Prefer edit_file for one change and multi_edit for several in one file.",
       "parameters": {
         "properties": {
           "content": {
+            "description": "The file's entire new content.",
             "type": "string"
           },
           "path": {
+            "description": "Path of the file to write; a relative path resolves against the workspace root.",
             "type": "string"
           }
         },

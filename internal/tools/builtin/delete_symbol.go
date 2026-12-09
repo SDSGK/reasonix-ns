@@ -44,7 +44,7 @@ type symbolMatch struct {
 func (deleteSymbol) Name() string { return "delete_symbol" }
 
 func (deleteSymbol) Description() string {
-	return "Delete a named symbol (function, method, type, interface, const, var) from a Go source file using AST parsing. For non-Go files, use delete_range with manual anchors."
+	return "Delete a named symbol (function, method, type, interface, const, var) from a Go source file by AST, not by text. Go only, and a file that does not parse is refused; for another language use delete_range with manual anchors. A name matching several symbols is refused until kind or parent narrows it, and a symbol declared together with siblings is refused rather than taking them along."
 }
 
 func (deleteSymbol) Schema() json.RawMessage {

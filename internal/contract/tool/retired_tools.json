@@ -1,0 +1,13 @@
+{
+  "_comment": "Tool names that existed and were removed. A description that still names one sends the model to a call the host cannot answer, and a frontend that still lists one shows the user a tool that does not exist. Add a name here when its tool is removed; the guards in internal/contract/tool and the frontend read this file.",
+  "retired": [
+    "best_of_n",
+    "complete_subtask",
+    "conclude_blocked",
+    "fleet",
+    "list_subagents",
+    "parallel_tasks",
+    "read_only_task",
+    "task"
+  ]
+}

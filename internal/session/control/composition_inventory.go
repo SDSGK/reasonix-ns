@@ -45,7 +45,7 @@ func (c *Controller) compositionInventory() (map[string][]agentpreset.Choice, er
 	for _, t := range tool.Builtins() {
 		add("tools", t.Name(), t.Description(), "builtin")
 	}
-	for _, name := range []string{"task", "run_skill", "read_only_skill", "use_capability"} {
+	for _, name := range []string{"spawn_agents", "run_skill", "read_only_skill", "use_capability"} {
 		add("tools", name, "", "builtin")
 	}
 	store := skill.New(skill.Options{ProjectRoot: s.Workspace, ReasonixHomeDir: s.Home, CustomPaths: cfg.SkillCustomPaths(), PluginPaths: cfg.PluginPackageSkillOwners(), PluginAgentPaths: cfg.PluginPackageAgentOwners(), ExcludedPaths: cfg.SkillExcludedPaths(), SuppressWarnings: true})

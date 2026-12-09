@@ -6,11 +6,11 @@ import (
 	"reasonix/internal/contract/event"
 )
 
-// nestedSink is the event view a fleet or parallel_tasks item runs under: tool
+// nestedSink is the event view a spawned sub-agent runs under: tool
 // events are re-parented, usage is attributed to the sub-agent, everything else
 // is dropped. It is a type rather than a func sink because optional sink
 // capabilities are forwarded by method, and a bare func sink swallowed every
-// delegation audit a fleet child produced.
+// delegation audit a sub-agent child produced.
 type nestedSink struct {
 	// Audits are accounting, not presentation: the embedded forwarder passes
 	// every optional capability straight through to the parent.
@@ -36,8 +36,8 @@ func (s nestedSink) Emit(e event.Event) {
 	}
 }
 
-// namespaceToolID puts id under parentID, once. parallel_tasks and fleet
-// pre-nest the sink they also hand to the call context, and RunProfileSpec
+// namespaceToolID puts id under parentID, once. spawn_agents pre-nests the
+// sink it also hands to the call context, and RunProfileSpec
 // nests again off that context, so this ran twice on the same id: the doubled
 // prefix stops it starting with its parent's, which is what a frontend's
 // dispatch-to-result matching and every trajectory reader key on.

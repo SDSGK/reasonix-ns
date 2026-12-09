@@ -2,7 +2,7 @@
 owner: @esengine
 backup: @SivanCola
 status: active
-reviewed: 2026-09-29
+reviewed: 2026-12-08
 ---
 
 # Tool Contract
@@ -39,7 +39,7 @@ Boot 效果测试覆盖关闭时缺席、启用时精确的 schema、读取拒�
 | Tool | Read-only | Description |
 | --- | --- | --- |
 | `bash` | false | Execute a command in the shell and return combined stdout/stderr. Use for builds, tests, git, package managers, etc. To read or modify a file use read_file / edit_file / write_file — never Get-Content, cat, sed, head/tail or a shell redirect. read_file returns up to 2000 lines per call, each prefixed with its line number, and those numbers are what edit_file targets; paging a file through the shell instead costs one round trip per chunk and yields no line anchors. To search, call tool:grep (contents) or tool:glob (names) through use_capability — not grep, rg or find in the shell; the built-ins honor .gitignore and cap their output. A pipeline over another command's output (git log \| grep) is the exception. |
-| `bash_output` | true | Read new output from a background job started with bash(run_in_background=true) or task(run_in_background=true). Returns the output produced since the last bash_output call for that job, plus its status (running/done/failed/killed). Does not block. Omit job_id to list the jobs still running, with their kind, label and elapsed time. |
+| `bash_output` | true | Read new output from a background job started with bash(run_in_background=true). Returns the output produced since the last bash_output call for that job, plus its status (running/done/failed/killed). Does not block. Omit job_id to list the jobs still running, with their kind, label and elapsed time. |
 | `browser_act` | false | Operate a page with real input. Ordered steps stop at the first failure; target by ref, or screenshot x/y. Returns results, page errors and changes. fill replaces, type inserts; press takes keys like Enter or Control+a; select sets a <select>; scroll takes delta_y or delta_x; drag ends at to_ref or to_x/to_y; upload gives a file input workspace files; dialog answers prompts; eval executes arbitrary page JavaScript from script and awaits promises; resize sets the viewport to width×height; back, forward and reload move this tab. |
 | `browser_open` | false | Load a page and return its snapshot, one element per line with [eN] refs. url: http(s), about:blank or a workspace file; no url switches to tab; close closes. The user sees tabs: web_fetch reads static text, close tabs when done. |
 | `browser_read` | true | Read a browser page: snapshot (default; page with offset/limit, or ref for one subtree), find (lines carrying text, with their refs), screenshot (browser_act x/y use its pixels, and the person is shown it too), logs (errors since you last read them), network (what it requested and what came back; text narrows by URL), tabs. |
@@ -50,25 +50,25 @@ Boot 效果测试覆盖关闭时缺席、启用时精确的 schema、读取拒�
 | `computer_read` | false | See an approved application listed by what=apps. Installed entries without a targetable window provide an exact launch identity for a separate computer_act launch step. Select window by id when it has multiple windows. snapshot returns session-bound element refs in brackets for computer_act. screenshot captures that exact window; computer_act x/y use pixels of this latest displayed image. Old tokens and captures expire on refresh or reconnect. |
 | `context_budget` | true | Report how much context room is left before this conversation is automatically compacted. Nothing reports it unprompted: check it at the start of a long task, before a large change, and before output you may not finish reading (a broad search, a large file, a long build log), so you can narrow the command. `tokens_remaining` counts down to the compaction trigger, not the physical window. |
 | `delete_range` | false | Delete a contiguous text range from a file using exact start/end text anchors. Each anchor must match exactly one line. Returns unified diff on success. Use for large deletions — smaller changes should use edit_file. |
-| `delete_symbol` | false | Delete a named symbol (function, method, type, interface, const, var) from a Go source file using AST parsing. For non-Go files, use delete_range with manual anchors. |
-| `edit_file` | false | Replace an exact string in a file with another. old_string must occur exactly once; add surrounding context to disambiguate. Use for targeted edits instead of rewriting the whole file. |
-| `glob` | true | Find files matching a glob pattern (e.g. "*.go", "internal/*/*.go", "**/*.test.ts"). Supports shell metacharacters * ? [] and the recursive ** pattern. |
+| `delete_symbol` | false | Delete a named symbol (function, method, type, interface, const, var) from a Go source file by AST, not by text. Go only, and a file that does not parse is refused; for another language use delete_range with manual anchors. A name matching several symbols is refused until kind or parent narrows it, and a symbol declared together with siblings is refused rather than taking them along. |
+| `edit_file` | false | Replace one exact string in a file. old_string must match exactly once: no match or several matches fail, so include the surrounding lines to disambiguate (a whitespace-only difference may still match, and the result says so). For several changes in one file use multi_edit; to rewrite a file wholesale use write_file. |
+| `glob` | true | Find files by name pattern ("*.go", "internal/*/*.go", "**/*.test.ts"); supports * ? [] and **. A plain filename with no directory is searched at every depth. Skips vendor and cache directories (.git, node_modules, vendor, .venv, __pycache__), but not .gitignore — use grep to search file contents. Returns at most 1000 paths, and a partial result if the walk times out. |
 | `grep` | true | Search for a regular expression in a file, or recursively under a directory (skips hidden files and files matched by .gitignore). Returns matching lines as path:line:text, capped at 200 matches. Ignored paths are searched only when nothing else matched; such matches say so, so an empty answer means absent rather than filtered. |
-| `import_web_image` | false | Import web_fetch image_url from source url into new path. Validates PNG/JPEG/GIF/WebP. Returns image {path,alt,source} for render_surface. Match extension. |
-| `kill_shell` | false | Terminate a running background job (bash or task) started with run_in_background. A no-op if the job has already finished or the id is unknown. |
-| `ls` | true | List the entries of a directory. Directories are shown with a trailing slash; files show their byte size. Set recursive=true to list all nested files depth-first (skips .git/node_modules). |
+| `import_web_image` | false | Save an image found on a web page into the workspace. url is the page, image_url the image on it — the page must actually carry that image, or the import is refused. path is where the file lands (its extension must match the real format), alt is the text shown in place of the picture. Accepts PNG, JPEG, GIF and WebP, and returns the image {path, alt, source}. |
+| `kill_shell` | false | Terminate a running background job started with bash(run_in_background=true). A no-op if the job has already finished or the id is unknown. Read what it produced with bash_output first if you want it — killing stops the job but leaves the output so far readable, and a job you only want to wait for is what wait is for. |
+| `ls` | true | List a directory's entries; path defaults to the current directory. A directory is shown with a trailing slash, a file with its size in bytes. recursive=true lists every nested file depth-first and skips .git and node_modules. Use it to see what is there, not to read the files — read_file for that. |
 | `move_file` | false | Move or rename a file from source_path to destination_path. Creates the destination parent directory as needed. Use instead of shell mv, Move-Item, or ren for file moves so workspace confinement and file-edit permissions apply. |
 | `multi_edit` | false | Apply a list of edits to a single file atomically: each edit runs against the result of the previous one, all in memory; the file is rewritten only if every edit succeeds. Cheaper and safer than chaining edit_file calls — a failure in step 3 leaves the file untouched instead of half-edited. |
 | `notebook_edit` | false | Edit one cell of a Jupyter notebook (.ipynb). Target a cell by 0-based cell_number (or cell_id). edit_mode: "replace" (default) swaps the cell's source; "insert" adds a new cell after cell_number (use -1 to prepend at the top), taking cell_type and new_source; "delete" removes the cell. cell_type is "code" or "markdown" (required for insert). Editing a code cell clears its outputs. Prefer this over edit_file for notebooks — it keeps the JSON valid. |
 | `read_file` | true | Read a text file with optional line offset/limit. Output prefixes each line with its 1-based number (e.g. `   42→...`) so subsequent edit_file calls can target exact lines. Use `offset` and `limit` to page through large files; the tool reports total length and pagination hints in a trailer. |
-| `read_video` | true | Look at a video: native if the model watches video, else ffmpeg frames. |
+| `read_video` | true | Look at a video: path for a local file, or url for a public https address (not both). mode=auto uses the model's own video support when it has one and falls back to ffmpeg frames, mode=frames always samples stills, mode=native requires a model that takes video. frames (default 8, max 12), start and end pick the seconds sampled. Audio and motion are not seen, and frames need ffmpeg and ffprobe on PATH. |
 | `recall` | true | Bring folded conversation back: read the #n positions listed under "Folded work index" in a compaction summary, or search the whole folded region by query when no index line names what you need. Prefer re-reading a file over recalling it — a current copy beats a folded one. One budget per compaction covers both, and a request past it is refused whole, not truncated. |
-| `render_chart` | true | Show the user a chart inline. Rows hold only numbers, strings and nulls; no URLs, markup or colours. Returns a chart_id and a text summary, not the rows. |
+| `render_chart` | true | Show the user a chart inline. spec_version is 1. A mark's type is bar, line or pie; stacked and donut are flags on it, and a pie mark ignores them. Columns are typed number, string or date, and rows hold only those values — no URLs, markup or colours. Returns a chart_id and a text summary, not the rows. |
 | `todo_write` | true | Record and update a structured task list for the current work. Send the COMPLETE list every call — it replaces the previous one. Use it to plan multi-step work and show progress: keep exactly one item in_progress at a time, and flip an item to completed the moment it's done (don't batch completions). Skip it for trivial single-step tasks. The list is two-level: a `level` 0 item is a PHASE (a milestone) and the `level` 1 items after it are its concrete sub-steps. COPY `step_id` VERBATIM for every item that already has one: it is how a completion stays attached to its step when you retitle it, insert a step above it, or reorder the list. Give a new item a fresh unique id (e.g. "plan_step_07"); never reuse or renumber an existing one. |
 | `update_goal` | true | Report this turn's disposition for the active goal. Call it at the end of every goal turn instead of using prose markers: `continue` (work is ongoing — give a concrete next_action), `complete` (the request is fully done, output format and constraints satisfied, and verification was attempted or reported unavailable), or `blocked` (only the user can unblock: missing user-only information, an irreversible/externally visible operation, or changed scope). The host validates your claim against Delivery acceptance criteria and decides whether to continue automatically. |
-| `wait` | true | Block until background jobs finish, then return each job's status and final output/answer. Use to collect the result of a task(run_in_background) or bash(run_in_background) before continuing. Omit job_ids to wait for every running job. |
-| `web_fetch` | true | Read HTTP(S) text. Reduces HTML to text and image candidates for import_web_image; returns JSON/plain text verbatim. |
-| `write_file` | false | Write full file content, overwriting and creating parent directories. Prefer edit_file/multi_edit for partial changes. |
+| `wait` | true | Block until background jobs finish, then return each job's status and final output/answer. Use to collect the result of a bash(run_in_background=true) before continuing. Omit job_ids to wait for every running job. |
+| `web_fetch` | true | Read an http(s) URL as text: HTML is reduced to readable text plus image candidates for import_web_image, and JSON or plain text comes back as it is. Give an absolute http(s) URL; a host resolving to a private or link-local address is refused. A non-2xx response still returns its body with the status line. Use it for a document or an API; use browser_open when the page needs a real browser to run. |
+| `write_file` | false | Write a file's whole content, creating parent directories as needed. Keeps the file's existing encoding (GBK/UTF-16/BOM), and writing the content it already holds is a no-op. Refuses to overwrite a file you have not read whole — read it first, or use edit_file for a targeted change. Prefer edit_file for one change and multi_edit for several in one file. |
 
 ## Schema Snapshot
 
@@ -96,7 +96,7 @@ Delivery also adds a stable execution contract enforced by the host:
 - Skill/MCP `require`/`prefer` routes are gated with host-proven evidence (including read-only answers — ordinary reads never skip a required capability).
 - Medium/high-risk mutations force structured `review` / `security_review` results via the review-only `review_report` tool, whose `reviewed_paths` must be backed by host-observed read/diff receipts.
 
-The two-model Planner and all task/fleet sub-agents also use `use_capability` (and never direct `mcp__*` schemas).
+The two-model Planner and all sub-agents also use `use_capability` (and never direct `mcp__*` schemas).
 
 Planner and ordinary writer-capable sub-agents may call installed or project-configured MCP without `readOnlyHint`; Planner leaves `destructiveHint` tools for the Executor, while ordinary sub-agents use the trusted MCP path (live authorization plus explicit deny only).
 
@@ -126,14 +126,15 @@ its direct `mcp__*` tools, so its overall provider prefix may still change when
 those direct tools are installed, connected, or refreshed.
 
 ```text
-ask, await_user, docs, explore, fleet, forget, history, install_skill, install_source, list_sessions, list_subagents, lsp_definition, lsp_diagnostics, lsp_hover, lsp_references, memory, parallel_tasks, read_only_skill, read_only_task, read_session, read_skill, remember, research, review, run_skill, security_review, slash_command, task.
+ask, await_user, docs, explore, forget, history, install_skill, install_source, list_sessions, locate, lsp_definition, lsp_diagnostics, lsp_hover, lsp_references, memory, read_only_skill, read_session, read_skill, remember, research, review, run_skill, security_review, slash_command, spawn_agents.
 ```
 
-`parallel_tasks` and `fleet` keep their combined result below the single-tool output limit by returning a fair preview and a stable `Subagent reference` for every persisted child.
+`spawn_agents` starts every task in the background and returns at once with a
+reference per task, so a batch of answers never has to fit in one result.
 
 `read_subagent_result` pages through one referenced final answer by UTF-8 byte offset, so long parallel research remains lossless without injecting every report into the parent context at once.
 
-`list_subagents` recovers the references themselves when the aggregate that carried them never arrived, which is what an interrupted background fleet leaves behind. References are restricted to the current conversation lineage and workspace.
+A `Subagent reference` names one persisted child and is restricted to the current conversation lineage and workspace.
 
 `use_capability` (`action` = `list` | `inspect` | `call` | `decline`) is on the provider-visible surface for every execution setting (`balanced` | `delivery`).
 

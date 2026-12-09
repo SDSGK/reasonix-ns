@@ -484,7 +484,7 @@ func (c *Controller) applyGoalCommand(input, display string) bool {
 }
 
 // applyPlanExec reads the current canonical todo list and starts a goal that
-// analyzes and dispatches independent steps concurrently via parallel_tasks.
+// analyzes and dispatches independent steps concurrently via spawn_agents.
 // Supports --strict flag: /plan-exec --strict enables strict goal mode.
 func (c *Controller) applyPlanExec(input, display string) {
 	todos := c.executor.CanonicalTodoState()
@@ -532,8 +532,8 @@ func (c *Controller) applyPlanExec(input, display string) {
 	}
 	b.WriteString("\n## Routing rules\n")
 	b.WriteString("1. Group steps by MODULE \u2014 same module = serial, different modules = parallel batches\n")
-	b.WriteString("2. Research/exploration across modules = use parallel_tasks\n")
-	b.WriteString("3. Dispatch each batch via parallel_tasks \u2014 each sub-agent gets one module\u2019s context\n")
+	b.WriteString("2. Research/exploration across modules = use spawn_agents\n")
+	b.WriteString("3. Dispatch each batch via spawn_agents \u2014 each sub-agent gets one module\u2019s context\n")
 	b.WriteString("4. Verify each batch before the next\n")
 	b.WriteString("5. Failures: fix before moving on\n")
 	b.WriteString("\nGoal: each sub-agent focuses on one module and does not carry irrelevant context.\n")

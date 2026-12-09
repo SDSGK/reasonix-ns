@@ -24,7 +24,7 @@ const (
 )
 
 // SubagentResultTool pages through the final answer of a completed persisted
-// sub-agent. Parallel/fleet aggregates use this stable reader instead of
+// sub-agent. Parallel aggregates use this stable reader instead of
 // forcing every child answer through one fixed-size tool result.
 type SubagentResultTool struct {
 	store         *SubagentStore
@@ -38,7 +38,7 @@ func NewSubagentResultTool(store *SubagentStore, workspaceRoot string) *Subagent
 func (*SubagentResultTool) Name() string { return "read_subagent_result" }
 
 func (*SubagentResultTool) Description() string {
-	return "Read a completed sub-agent's full final answer by the Subagent reference returned from task, parallel_tasks, or fleet. Results are scoped to the current conversation lineage and paged by UTF-8 byte offset so large answers remain lossless without overflowing one tool result."
+	return "Read a completed sub-agent's full final answer by the Subagent reference returned from spawn_agents. Results are scoped to the current conversation lineage and paged by UTF-8 byte offset so large answers remain lossless without overflowing one tool result."
 }
 
 func (*SubagentResultTool) Schema() json.RawMessage {

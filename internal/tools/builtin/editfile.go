@@ -31,7 +31,7 @@ type editFile struct {
 func (editFile) Name() string { return "edit_file" }
 
 func (editFile) Description() string {
-	return "Replace an exact string in a file with another. old_string must occur exactly once; add surrounding context to disambiguate. Use for targeted edits instead of rewriting the whole file."
+	return "Replace one exact string in a file. old_string must match exactly once: no match or several matches fail, so include the surrounding lines to disambiguate (a whitespace-only difference may still match, and the result says so). For several changes in one file use multi_edit; to rewrite a file wholesale use write_file."
 }
 
 func (editFile) Schema() json.RawMessage {

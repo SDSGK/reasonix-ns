@@ -46,7 +46,7 @@ func (presentFiles) Description() string {
 }
 
 func (presentFiles) Schema() json.RawMessage {
-	return json.RawMessage(`{"type":"object","properties":{"files":{"type":"array","minItems":1,"maxItems":4,"items":{"type":"object","properties":{"path":{"type":"string","maxLength":4096,"description":"Path relative to the workspace root, e.g. src/components/App.vue; a file in an authorized folder is named by its absolute path"},"description":{"type":"string","maxLength":256}},"required":["path"],"additionalProperties":false}}},"required":["files"],"additionalProperties":false}`)
+	return json.RawMessage(`{"type":"object","properties":{"files":{"type":"array","minItems":1,"maxItems":4,"description":"The files to show, one to four of them.","items":{"type":"object","properties":{"path":{"type":"string","maxLength":4096,"description":"Path relative to the workspace root, e.g. src/components/App.vue; a file in an authorized folder is named by its absolute path"},"description":{"type":"string","maxLength":256,"description":"What the file is, shown on the card."}},"required":["path"],"additionalProperties":false}}},"required":["files"],"additionalProperties":false}`)
 }
 func (presentFiles) ReadOnly() bool    { return true }
 func (presentFiles) FilePresentation() {}

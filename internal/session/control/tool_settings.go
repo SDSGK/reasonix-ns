@@ -63,7 +63,10 @@ func (c *Controller) ToolSettings() ToolSettings {
 		}
 	}
 	for _, name := range removed {
-		if !seen[name] {
+		// A name the user removed stays listed when the backend knows the tool:
+		// the session may not carry it now, and the page has to say the switch
+		// is off. A name nothing registered is a typo, not a tool to switch.
+		if !seen[name] && !tool.IsRetiredToolName(name) && tool.IsKnownToolName(name) {
 			out.Tools = append(out.Tools, ToolSetting{Name: name})
 		}
 	}

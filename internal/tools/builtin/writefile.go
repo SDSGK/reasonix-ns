@@ -44,11 +44,11 @@ type writeFile struct {
 func (writeFile) Name() string { return "write_file" }
 
 func (writeFile) Description() string {
-	return "Write full file content, overwriting and creating parent directories. Prefer edit_file/multi_edit for partial changes."
+	return "Write a file's whole content, creating parent directories as needed. Keeps the file's existing encoding (GBK/UTF-16/BOM), and writing the content it already holds is a no-op. Refuses to overwrite a file you have not read whole — read it first, or use edit_file for a targeted change. Prefer edit_file for one change and multi_edit for several in one file."
 }
 
 func (writeFile) Schema() json.RawMessage {
-	return json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"},"content":{"type":"string"}},"required":["path","content"]}`)
+	return json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","description":"Path of the file to write; a relative path resolves against the workspace root."},"content":{"type":"string","description":"The file's entire new content."}},"required":["path","content"]}`)
 }
 
 func (writeFile) ReadOnly() bool { return false }

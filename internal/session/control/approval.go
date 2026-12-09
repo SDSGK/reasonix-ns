@@ -119,7 +119,7 @@ func NewHeadlessPermissionGate(policy permission.Policy) *freshHumanHeadlessGate
 // approval mode, matching the contract ApplyHeadlessApprovalMode installs on a
 // running controller's parent executor. boot uses this as the single
 // construction point for every headless-only gate — the top-level executor,
-// the `task`/`read_only_task` sub-agent, writer-capable skill sub-agents
+// the `spawn_agents` sub-agent, writer-capable skill sub-agents
 // (run_skill/install_skill), and the planner runner — so all of them share the
 // CLI-selected headless approval mode instead of only the parent executor
 // getting it while the rest silently keep the mode-unaware default, which let

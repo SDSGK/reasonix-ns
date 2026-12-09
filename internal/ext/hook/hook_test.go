@@ -1179,12 +1179,12 @@ func TestMatchesToolTranslatesClaudeToolNames(t *testing.T) {
 		t.Error("native hook matcher must not be interpreted against Claude tool names")
 	}
 	// The subagent tool was renamed "Task" -> "Agent" by Claude; a matcher
-	// using either name must still fire against Reasonix's "task" tool.
-	if !matchesTool(claude("Agent"), "task") {
-		t.Error(`Claude matcher "Agent" (current name) should match Reasonix tool "task"`)
+	// using either name must still fire against Reasonix's "spawn_agents" tool.
+	if !matchesTool(claude("Agent"), "spawn_agents") {
+		t.Error(`Claude matcher "Agent" (current name) should match Reasonix tool "spawn_agents"`)
 	}
-	if !matchesTool(claude("Task"), "task") {
-		t.Error(`Claude matcher "Task" (legacy alias) should still match Reasonix tool "task"`)
+	if !matchesTool(claude("Task"), "spawn_agents") {
+		t.Error(`Claude matcher "Task" (legacy alias) should still match Reasonix tool "spawn_agents"`)
 	}
 	if !matchesTool(claude("AskUserQuestion"), "ask") {
 		t.Error(`Claude matcher "AskUserQuestion" should match Reasonix tool "ask"`)
@@ -1200,8 +1200,8 @@ func TestMatchesToolTranslatesClaudeToolNames(t *testing.T) {
 }
 
 func TestClaudeFacingToolNameUsesCurrentNames(t *testing.T) {
-	if got := claudeFacingToolName("task"); got != "Agent" {
-		t.Errorf(`claudeFacingToolName("task") = %q, want "Agent" (current Claude tool name)`, got)
+	if got := claudeFacingToolName("spawn_agents"); got != "Agent" {
+		t.Errorf(`claudeFacingToolName("spawn_agents") = %q, want "Agent" (current Claude tool name)`, got)
 	}
 	if got := claudeFacingToolName("ask"); got != "AskUserQuestion" {
 		t.Errorf(`claudeFacingToolName("ask") = %q, want "AskUserQuestion"`, got)
@@ -1221,10 +1221,10 @@ func TestClaudeFacingToolNameUsesCurrentNames(t *testing.T) {
 	if got := claudeFacingToolName("wait"); got != "TaskOutput" {
 		t.Errorf(`claudeFacingToolName("wait") = %q, want "TaskOutput"`, got)
 	}
-	// Every subagent-spawning entry point — not just "task" — corresponds to
+	// Every subagent-spawning entry point — not just "spawn_agents" — corresponds to
 	// Claude's single "Agent" tool, and a matcher can still use the legacy
 	// "Task" name.
-	for _, name := range []string{"task", "read_only_task", "parallel_tasks", "explore", "research", "review", "security_review"} {
+	for _, name := range []string{"spawn_agents", "explore", "locate", "research", "review", "security_review"} {
 		if got := claudeFacingToolName(name); got != "Agent" {
 			t.Errorf(`claudeFacingToolName(%q) = %q, want "Agent"`, name, got)
 		}
@@ -1261,9 +1261,7 @@ func TestClaudeFacingToolInputAdaptsMappedTools(t *testing.T) {
 		{"task-stop", "kill_shell", `{"job_id":"bash-1"}`, `{"task_id":"bash-1"}`},
 		{"ask-defaults", "ask", `{"questions":[{"question":"Which?","header":"Choice","options":[{"label":"A"},{"label":"B","description":"Keep B"}]}]}`, `{"questions":[{"question":"Which?","header":"Choice","multiSelect":false,"options":[{"label":"A","description":""},{"label":"B","description":"Keep B"}]}]}`},
 		{"todo-default-active-form", "todo_write", `{"todos":[{"content":"Run tests","status":"pending"},{"content":"Ship it","status":"completed","activeForm":"Shipping it"}]}`, `{"todos":[{"content":"Run tests","status":"pending","activeForm":"Run tests"},{"content":"Ship it","status":"completed","activeForm":"Shipping it"}]}`},
-		{"task-default-description", "task", `{"prompt":"do it"}`, `{"prompt":"do it","description":"Run delegated subagent task"}`},
-		{"task-explicit-description", "task", `{"prompt":"do it","description":"Inspect the auth flow"}`, `{"prompt":"do it","description":"Inspect the auth flow"}`},
-		{"read-only-task-default-description", "read_only_task", `{"prompt":"inspect it"}`, `{"prompt":"inspect it","description":"Run read-only research task"}`},
+		{"spawn-agents-default-description", "spawn_agents", `{"tasks":[{"title":"a","task":"do it"}]}`, `{"tasks":[{"title":"a","task":"do it"}],"prompt":"do it","description":"Run delegated subagent tasks"}`},
 		{"explore-wrapper", "explore", `{"task":"find all callers of X"}`, `{"prompt":"find all callers of X","description":"Explore the codebase"}`},
 		{"research-wrapper", "research", `{"task":"compare the SDK"}`, `{"prompt":"compare the SDK","description":"Research external references"}`},
 		{"review-wrapper", "review", `{"task":"review the diff"}`, `{"prompt":"review the diff","description":"Review the current changes"}`},
@@ -1333,13 +1331,13 @@ func TestClaudeFacingToolInputResolvesAbsolutePaths(t *testing.T) {
 	}
 }
 
-// TestClaudeFacingToolInputParallelTasksSynthesizesPrompt checks the
-// structural adapter: parallel_tasks maps to Claude's Agent tool, so an
+// TestClaudeFacingToolInputSpawnAgentsSynthesizesPrompt checks the
+// structural adapter: spawn_agents maps to Claude's Agent tool, so an
 // Agent-scoped guard reading .tool_input.prompt must see every sub-task's
-// prompt instead of failing open on a missing field.
-func TestClaudeFacingToolInputParallelTasksSynthesizesPrompt(t *testing.T) {
-	args := json.RawMessage(`{"tasks":[{"prompt":"scan auth","description":"a"},{"prompt":"scan crypto"}]}`)
-	got := claudeFacingToolInput("parallel_tasks", args, "")
+// text instead of failing open on a missing field.
+func TestClaudeFacingToolInputSpawnAgentsSynthesizesPrompt(t *testing.T) {
+	args := json.RawMessage(`{"tasks":[{"title":"auth","task":"scan auth"},{"title":"crypto","task":"scan crypto"}]}`)
+	got := claudeFacingToolInput("spawn_agents", args, "")
 	var obj map[string]any
 	if err := json.Unmarshal(got, &obj); err != nil {
 		t.Fatalf("got invalid JSON %q: %v", got, err)
@@ -1347,7 +1345,7 @@ func TestClaudeFacingToolInputParallelTasksSynthesizesPrompt(t *testing.T) {
 	if obj["prompt"] != "scan auth\n\nscan crypto" {
 		t.Errorf("prompt = %q, want the joined sub-task prompts", obj["prompt"])
 	}
-	if obj["description"] != "Run parallel subagent tasks" {
+	if obj["description"] != "Run delegated subagent tasks" {
 		t.Errorf("description = %q, want a stable Claude Agent description", obj["description"])
 	}
 	if _, kept := obj["tasks"]; !kept {
@@ -1355,7 +1353,7 @@ func TestClaudeFacingToolInputParallelTasksSynthesizesPrompt(t *testing.T) {
 	}
 
 	// Malformed or empty tasks stay untouched rather than fabricating input.
-	if got := claudeFacingToolInput("parallel_tasks", json.RawMessage(`{"tasks":[]}`), ""); string(got) != `{"tasks":[]}` {
+	if got := claudeFacingToolInput("spawn_agents", json.RawMessage(`{"tasks":[]}`), ""); string(got) != `{"tasks":[]}` {
 		t.Errorf("empty tasks = %s, want passthrough", got)
 	}
 }

@@ -68,11 +68,11 @@ func (readVideo) Name() string   { return "read_video" }
 func (readVideo) ReadOnly() bool { return true }
 
 func (readVideo) Description() string {
-	return "Look at a video: native if the model watches video, else ffmpeg frames."
+	return "Look at a video: path for a local file, or url for a public https address (not both). mode=auto uses the model's own video support when it has one and falls back to ffmpeg frames, mode=frames always samples stills, mode=native requires a model that takes video. frames (default 8, max 12), start and end pick the seconds sampled. Audio and motion are not seen, and frames need ffmpeg and ffprobe on PATH."
 }
 
 func (readVideo) Schema() json.RawMessage {
-	return json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"},"url":{"type":"string","description":"public https address the user wrote"},"mode":{"type":"string","enum":["auto","frames","native"]},"frames":{"type":"integer","description":"max 12"},"start":{"type":"number","description":"seconds"},"end":{"type":"number","description":"seconds"}},"additionalProperties":false}`)
+	return json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","description":"Path of the video file in the workspace."},"url":{"type":"string","description":"public https address the user wrote"},"mode":{"type":"string","enum":["auto","frames","native"],"description":"auto uses the model's own video support when it has one, frames samples stills, native requires a model that takes video."},"frames":{"type":"integer","description":"max 12"},"start":{"type":"number","description":"seconds"},"end":{"type":"number","description":"seconds"}},"additionalProperties":false}`)
 }
 
 func (r readVideo) Execute(ctx context.Context, args json.RawMessage) (string, error) {

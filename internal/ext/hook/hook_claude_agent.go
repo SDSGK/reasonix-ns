@@ -1,11 +1,11 @@
 package hook
 
 // claudeAgentSpawningTools are every tool that spawns a subagent, and so maps to
-// Claude's one "Agent" tool: the task delegators and each wrapper in
+// Claude's one "Agent" tool: the delegation entry point and each wrapper in
 // skill.BuiltinSubagentTools. A hook matching "Agent" must see all of them or it
 // misses whichever entry point is left out.
 var claudeAgentSpawningTools = []string{
-	"task", "read_only_task", "parallel_tasks",
+	"spawn_agents",
 	"explore", "locate", "research", "review", "security_review",
 }
 
@@ -14,9 +14,7 @@ var claudeAgentSpawningTools = []string{
 // omitted Reasonix's optional description. These are stable operation labels;
 // the complete task remains in prompt for hook policy decisions.
 var claudeAgentDefaultDescriptions = map[string]string{
-	"task":            "Run delegated subagent task",
-	"read_only_task":  "Run read-only research task",
-	"parallel_tasks":  "Run parallel subagent tasks",
+	"spawn_agents":    "Run delegated subagent tasks",
 	"explore":         "Explore the codebase",
 	"locate":          "Locate code in the codebase",
 	"research":        "Research external references",

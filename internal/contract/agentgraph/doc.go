@@ -2,7 +2,7 @@
 // a turn handed work to, and the typed edges between them.
 //
 // It exists because that structure was being re-derived in five places and
-// survived in none. A fleet's dependency DAG died with the call that built it,
+// survived in none. A batch's dependency DAG died with the call that built it,
 // the persisted sidecar recorded a parent link and nothing else, and the event
 // stream implied edges through id prefixes. A reader asking why a node waited
 // could not tell an unmet dependency from a delivered answer, because neither

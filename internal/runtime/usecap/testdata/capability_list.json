@@ -65,14 +65,6 @@
       "description": "Lightweight built-in code symbol index. Prefer lsp_* for language semantics and installed code graph MCP tools for call graph, impact, and architecture relationships; use this as the local fallback for file outlines and symbol definition candidates, then verify with read_file or grep."
     },
     {
-      "id": "tool:conclude_blocked",
-      "kind": "tool",
-      "name": "conclude_blocked",
-      "status": "ready",
-      "read_only": true,
-      "description": "Declare that part of the task cannot be completed as specified, after you have established why. Use it when the work is genuinely impossible or needs a decision only the user can make — mutually exclusive requirements, a missing credential, an external service that is down — never as an exit from work that is merely hard, and never before you have done the part that is possible. Cite `evidence` the host can check against what you ran or read this turn; a claim with nothing behind it is rejected. Name the `criterion_id` when a specific acceptance criterion is the one that cannot be met. The turn ends reported as blocked, and `blocker` is what the user is told."
-    },
-    {
       "id": "tool:delete_range",
       "kind": "tool",
       "name": "delete_range",
@@ -102,16 +94,6 @@
       "description": "Run a focused read-only codebase investigation in an isolated subagent. Use for broad survey questions across many files — 'find all places that X', 'how does Y work across the project', 'audit Z'. Returns one distilled answer with file:line citations. Its reads + reasoning never enter your context, unlike chained read_file."
     },
     {
-      "id": "tool:fleet",
-      "aliases": [
-        "task:fleet"
-      ],
-      "kind": "tool",
-      "name": "fleet",
-      "status": "ready",
-      "description": "Dispatch 2–64 sub-agent tasks as a small dependency graph and return bounded previews plus stable Subagent references for full-result retrieval from completed persisted children with read_subagent_result. Each item may select a profile, model, effort, tools, write_paths, or read_only, and may declare depends_on to run after other items and start from their final answers (research → implement → review). Tasks with no dependency between them run in parallel and must declare non-overlapping write_paths; ordered tasks may share paths. Omitted write_paths claim the whole workspace, so two or more concurrent writers without paths fail preflight before any task starts; under [agent] write_lease = optimistic they reserve nothing up front and hold only the path being written. A failed task's dependents are skipped; independent branches keep going unless fail_fast is set. An item may pass adopt_ref instead of a prompt to stand in for running it with an already-completed child's answer, which is how a fleet a restart interrupted is re-issued without paying twice for the items that finished. Background mode returns a fleet job id collectable with wait."
-    },
-    {
       "id": "tool:forget",
       "kind": "tool",
       "name": "forget",
@@ -124,7 +106,7 @@
       "name": "glob",
       "status": "ready",
       "read_only": true,
-      "description": "Find files matching a glob pattern (e.g. \"*.go\", \"internal/*/*.go\", \"**/*.test.ts\"). Supports shell metacharacters * ? [] and the recursive ** pattern."
+      "description": "Find files by name pattern (\"*.go\", \"internal/*/*.go\", \"**/*.test.ts\"); supports * ? [] and **. A plain filename with no directory is searched at every depth. Skips vendor and cache directories (.git, node_modules, vendor, .venv, __pycache__), but not .gitignore — use grep to search file contents. Returns at most 1000 paths, and a partial result if the walk times out."
     },
     {
       "id": "tool:grep",
@@ -165,20 +147,12 @@
       "description": "List saved AI conversation sessions. Returns timestamp, model, turn count, preview, and file for each visible session, newest first. Uses session metadata (branch sidecar timestamps). Use read_session to view a session's conversation."
     },
     {
-      "id": "tool:list_subagents",
-      "kind": "tool",
-      "name": "list_subagents",
-      "status": "ready",
-      "read_only": true,
-      "description": "List the sub-agents this conversation owns, newest first, with the Subagent reference that read_subagent_result needs to page each full answer. Use it to recover work whose aggregate never arrived: a background task or fleet interrupted by a restart leaves its completed children persisted, and re-running them spends again what they already cost. Each row reports the child's state, its worker name, and the tool call that started it, so a fleet's items stay identifiable by position."
-    },
-    {
       "id": "tool:ls",
       "kind": "tool",
       "name": "ls",
       "status": "ready",
       "read_only": true,
-      "description": "List the entries of a directory. Directories are shown with a trailing slash; files show their byte size. Set recursive=true to list all nested files depth-first (skips .git/node_modules)."
+      "description": "List a directory's entries; path defaults to the current directory. A directory is shown with a trailing slash, a file with its size in bytes. recursive=true lists every nested file depth-first and skips .git and node_modules. Use it to see what is there, not to read the files — read_file for that."
     },
     {
       "id": "tool:lsp_definition",
@@ -242,34 +216,12 @@
       "description": "Edit one cell of a Jupyter notebook (.ipynb). Target a cell by 0-based cell_number (or cell_id). edit_mode: \"replace\" (default) swaps the cell's source; \"insert\" adds a new cell after cell_number (use -1 to prepend at the top), taking cell_type and new_source; \"delete\" removes the cell. cell_type is \"code\" or \"markdown\" (required for insert). Editing a code cell clears its outputs. Prefer this over edit_file for notebooks — it keeps the JSON valid."
     },
     {
-      "id": "tool:parallel_tasks",
-      "aliases": [
-        "task:parallel"
-      ],
-      "kind": "tool",
-      "name": "parallel_tasks",
-      "status": "ready",
-      "read_only": true,
-      "description": "Dispatch multiple read-only sub-agent tasks concurrently. Blocks until all complete, then returns a bounded preview and a stable Subagent reference for every completed persisted child; use read_subagent_result to page through any full answer without combined-result truncation."
-    },
-    {
       "id": "tool:read_only_skill",
       "kind": "tool",
       "name": "read_only_skill",
       "status": "ready",
       "read_only": true,
       "description": "Invoke a skill in read-only mode. Inline skills are loaded into context like read_skill. `[🧬 subagent]` skills run in an isolated ephemeral read-only subagent with only read-only research tools and safe foreground bash; no writes, installers, memory mutation, continuation/fork, background jobs, or writer-capable delegation are available. Read-only nested delegation may be available until max_subagent_depth is reached. Pass `name` as the bare skill identifier and `arguments` as the concrete task."
-    },
-    {
-      "id": "tool:read_only_task",
-      "aliases": [
-        "task:read_only_subagent"
-      ],
-      "kind": "tool",
-      "name": "read_only_task",
-      "status": "ready",
-      "read_only": true,
-      "description": "Spawn a read-only research sub-agent for a focused investigation. The sub-agent runs in an isolated, ephemeral session with read-only tools only; bash is wrapped to allow only permission-classified foreground read-only commands. It cannot write files, install capabilities, mutate memory, run background jobs, continue/fork transcripts, or delegate to writer-capable agents. Read-only nested delegation may be available until max_subagent_depth is reached. Only its final answer is returned."
     },
     {
       "id": "tool:read_session",
@@ -337,16 +289,6 @@
       "status": "ready",
       "read_only": true,
       "description": "Invoke a project slash command (a reusable prompt template or skill) by name. Returns the command's expanded prompt text for you to act on in this turn — it does not run on its own. Call with an empty command (or \"list\") to see what is available."
-    },
-    {
-      "id": "tool:task",
-      "aliases": [
-        "task:subagent"
-      ],
-      "kind": "tool",
-      "name": "task",
-      "status": "ready",
-      "description": "Spawn a sub-agent for a focused sub-task. Optional profile selects a runAs=subagent Skill whose body becomes the full system prompt (no implicit concise default). Optional write_paths declare non-overlapping write targets so background writers may run in parallel; omitting write_paths on a writer claims the whole workspace and serializes writers. The sub-agent runs in its own session with a filtered tool list (defaults to every parent tool, then applies the subagent boundary: Recursive agent/skill tools are exposed only while max_subagent_depth leaves another delegation layer; unsupported background job tools (parallel_tasks, wait, bash_output, kill_shell) are excluded; bash is exposed as foreground-only inside subagents.). Only its final answer is returned."
     },
     {
       "id": "tool:web_fetch",

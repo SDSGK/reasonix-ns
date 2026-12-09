@@ -130,7 +130,7 @@ var pathBoundWriterNames = map[string]bool{
 
 // parentWriteGuardTarget reports tools whose parent-side execution can mutate
 // workspace files and must reserve write claims for the duration of Execute.
-// Meta/delegation tools (task, fleet, run_skill, …) are excluded so the parent
+// Meta/delegation tools (spawn_agents, run_skill, …) are excluded so the parent
 // can still schedule while background writers run.
 func parentWriteGuardTarget(name string) bool {
 	if pathBoundWriterNames[name] || name == "bash" {

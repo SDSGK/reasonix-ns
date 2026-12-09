@@ -4,7 +4,7 @@ import { t } from "../i18n";
 // running line from its category, so a new tool needs no new copy. The raw id
 // is still on the row, in the tag beside the name.
 const LABEL: Record<string, string> = {
-  web_search: "common.web_search", web_fetch: "chat.fetch_page", task: "chat.delegate_task", bash: "chat.run_command",
+  web_search: "common.web_search", web_fetch: "chat.fetch_page", spawn_agents: "chat.delegate_task", bash: "chat.run_command",
   bash_output: "chat.command_output", kill_shell: "chat.stop_command", wait: "chat.wait",
   read_file: "chat.read_file", grep: "chat.search_code", glob: "safety.finding_files", ls: "chat.list_directory",
   edit_file: "chat.edit_file", write_file: "chat.write_file", multi_edit: "chat.edit_files",
@@ -15,15 +15,14 @@ const LABEL: Record<string, string> = {
   // and were rendering as their raw id under a default icon.
   delete_range: "chat.delete_content", delete_symbol: "chat.delete_symbol", move_file: "chat.move_file",
   notebook_edit: "chat.edit_notebook", submit_plan: "chat.submit_plan", ask: "chat.ask_user",
-  fleet: "chat.parallel_tasks", read_only_task: "chat.read_only_task", read_subagent_result: "chat.read_subtask_result",
-  complete_subtask: "chat.complete_subtask", lsp_diagnostics: "chat.code_diagnostics",
+  read_subagent_result: "chat.read_subtask_result",
+  lsp_diagnostics: "chat.code_diagnostics",
   lsp_definition: "Definition", lsp_references: "References", lsp_hover: "Hover",
-  parallel_tasks: "Tasks", list_subagents: "Subagents",
   run_skill: "Skill", read_only_skill: "Skill", read_skill: "Playbook", install_skill: "Install",
   recall: "Recall", memory: "Memory", forget: "Forget",
   history: "History", list_sessions: "Sessions", read_session: "Session",
   docs: "Docs", context_budget: "Budget", slash_command: "Command", install_source: "Install",
-  await_user: "Await", conclude_blocked: "Blocked", conclude_no_changes: "No Changes",
+  await_user: "Await", conclude_no_changes: "No Changes",
 };
 
 const RUNNING: Record<string, string> = {
@@ -58,8 +57,8 @@ const WRITE = new Set(["delete_range", "delete_symbol", "move_file", "notebook_e
 // What this turn hands to a sub-agent, plus the calls that read one back: the
 // colour is the row's only sign that the work left this context.
 const DELEG = new Set([
-  "task", "fleet", "read_only_task", "read_subagent_result", "complete_subtask",
-  "parallel_tasks", "run_skill", "read_only_skill", "list_subagents",
+  "spawn_agents", "read_subagent_result",
+  "run_skill", "read_only_skill",
 ]);
 const READ = new Set([
   "read_file", "grep", "glob", "ls", "code_index", "read_skill",

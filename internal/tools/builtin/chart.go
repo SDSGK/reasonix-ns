@@ -23,17 +23,19 @@ type renderChart struct{}
 func (renderChart) Name() string { return ChartToolName }
 
 func (renderChart) Description() string {
-	return "Show the user a chart inline. Rows hold only numbers, strings and nulls; no URLs, markup or colours. Returns a chart_id and a text summary, not the rows."
+	return "Show the user a chart inline. spec_version is 1. A mark's type is bar, line or pie; stacked and donut are flags on it, and a pie mark ignores them. Columns are typed number, string or date, and rows hold only those values — no URLs, markup or colours. Returns a chart_id and a text summary, not the rows."
 }
 
 func (renderChart) ReadOnly() bool { return true }
 
 func (renderChart) Schema() json.RawMessage {
 	return json.RawMessage(`{"type":"object","additionalProperties":false,"required":["spec_version","title","data","marks"],"properties":{` +
-		`"spec_version":{"type":"integer","minimum":1,"maximum":1},"title":{"type":"string"},` +
-		`"data":{"type":"object","required":["columns","rows"],"properties":{"columns":{"type":"array","items":{"type":"object","required":["name","type"],"properties":{"name":{"type":"string"},"type":{"type":"string","enum":["number","string","date"]}}}},"rows":{"type":"array","items":{"type":"array"}}}},` +
-		`"marks":{"type":"array","items":{"type":"object","required":["type","x","y"],"properties":{"type":{"type":"string","enum":["bar","line","pie"]},"x":{"type":"string"},"y":{"type":"array","items":{"type":"string"}},"color":{"type":"string"},"stacked":{"type":"boolean"},"donut":{"type":"boolean"}}}},` +
-		`"x_axis":{"type":"object"},"y_axis":{"type":"object"}}}`)
+		`"spec_version":{"type":"integer","minimum":1,"maximum":1,"description":"The spec version; 1 is the only one that exists."},` +
+		`"title":{"type":"string","description":"The chart's title."},` +
+		`"data":{"type":"object","required":["columns","rows"],"description":"The values to draw.","properties":{"columns":{"type":"array","description":"What each column holds.","items":{"type":"object","required":["name","type"],"properties":{"name":{"type":"string","description":"The column's name, as a mark's x and y refer to it."},"type":{"type":"string","enum":["number","string","date"],"description":"How the column's values are read."}}}},"rows":{"type":"array","description":"The rows of values, each in column order.","items":{"type":"array"}}}},` +
+		`"marks":{"type":"array","description":"What to draw from the data.","items":{"type":"object","required":["type","x","y"],"properties":{"type":{"type":"string","enum":["bar","line","pie"],"description":"The shape to draw."},"x":{"type":"string","description":"The column on the x axis."},"y":{"type":"array","items":{"type":"string"},"description":"The numeric columns to plot against x."},"color":{"type":"string","description":"A string column that splits each y into one series per value; a pie takes none."},"stacked":{"type":"boolean","description":"Stack this series on the one before it; a bar only."},"donut":{"type":"boolean","description":"Cut the hole in a pie; a pie only."}}}},` +
+		`"x_axis":{"type":"object","description":"The x axis: title, unit, scale (linear or log) and format (integer, decimal or percent)."},` +
+		`"y_axis":{"type":"object","description":"The y axis: title, unit, scale (linear or log) and format (integer, decimal or percent)."}}}`)
 }
 
 // Execute refuses with a *chartspec.Error, whose code is the identity a caller

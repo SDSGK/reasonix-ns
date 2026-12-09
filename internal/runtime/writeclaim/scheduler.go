@@ -10,7 +10,7 @@ import (
 	"reasonix/internal/contract/agentgraph"
 )
 
-// SubagentSlotStatus is the queue lifecycle shown for background task/fleet
+// SubagentSlotStatus is the queue lifecycle shown for background sub-agent
 // items that share the session scheduler.
 type SubagentSlotStatus string
 
@@ -23,8 +23,8 @@ const (
 
 // AcquireRequest describes a sub-agent slot request against the session pool.
 type AcquireRequest struct {
-	// Writer is true for writer-capable runs (task without read_only, profile
-	// that is not read-only, fleet items that can write).
+	// Writer is true for writer-capable runs (spawn_agents without read_only,
+	// profile that is not read-only, background items that can write).
 	Writer bool
 	// WritePaths is the claim held while the slot is active. Empty for
 	// read-only work. Whole-workspace claims count as writers and serialize
@@ -61,8 +61,8 @@ type claim struct {
 	label string
 }
 
-// SubagentScheduler is a session-scoped concurrency controller shared by task,
-// fleet, parallel_tasks, profile skills, and nested sub-agents.
+// SubagentScheduler is a session-scoped concurrency controller shared by
+// spawn_agents, profile skills, and nested sub-agents.
 type SubagentScheduler struct {
 	mu sync.Mutex
 

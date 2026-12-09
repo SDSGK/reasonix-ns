@@ -119,7 +119,7 @@ var productiveOutcomes = map[string]bool{
 // delegationTools are calls whose cost story is the delegation itself, not the
 // local mutation/verification the batch would otherwise classify as.
 var delegationTools = map[string]bool{
-	"task": true, "parallel_tasks": true, "fleet": true, "research": true,
+	"spawn_agents": true, "research": true,
 }
 
 // bookkeepingTools are ledger tools whose rounds cost a full round-trip

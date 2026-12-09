@@ -2,20 +2,24 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { toolBlurb } from "./toolBlurbs";
 
-const catalogue = new URL("../../../../internal/runtime/usecap/testdata/capability_list.json", import.meta.url);
-const peerTools = ["dispatch_to_project", "list_peers", "open_projects", "send_peer_message"];
-const configTools = ["advise", "best_of_n", "run_script", "read_mcp_resource", "present_files"];
-const mediaTools = ["web_search", "read_video", "import_web_image", "computer_act", "computer_read"];
+// The backend says which tools the settings page can list, in one file it also
+// reads. The blurbs are the interface's own wording for those tools, so the two
+// have to be read from the same list: a tool the backend added without a line
+// here would show the model-facing description instead, and a line here for a
+// tool the backend removed would name something the user cannot turn off.
+const list = new URL("../../../../internal/contract/tool/settings_tools.json", import.meta.url);
+const blurbs = new URL("./toolBlurbs.ts", import.meta.url);
+
+const settingsTools: string[] = JSON.parse(readFileSync(list, "utf8")).tools;
+const blurbNames = [...readFileSync(blurbs, "utf8").matchAll(/case "([a-z_0-9]+)":/g)].map((m) => m[1]);
 
 describe("the tool blurbs", () => {
-  it("cover every built-in tool the kernel's capability catalogue declares, so the settings list never shows model-facing English", () => {
-    const entries: { kind: string; name: string }[] = JSON.parse(readFileSync(catalogue, "utf8")).capabilities;
-    const tools = entries.filter((e) => e.kind === "tool").map((e) => e.name);
-    expect(tools.length).toBeGreaterThan(20);
-    expect(tools.filter((name) => toolBlurb(name) === undefined)).toEqual([]);
+  it("cover every tool the settings page can list, so the list never shows model-facing English", () => {
+    expect(settingsTools.length).toBeGreaterThan(20);
+    expect(settingsTools.filter((name) => toolBlurb(name) === undefined)).toEqual([]);
   });
 
-  it("cover the peer, media, web and config-gated tools that assembly adds outside the catalogue", () => {
-    expect([...peerTools, ...mediaTools, ...configTools].filter((name) => toolBlurb(name) === undefined)).toEqual([]);
+  it("name no tool the backend does not list, so the table cannot drift a second way", () => {
+    expect(blurbNames.filter((name) => !settingsTools.includes(name))).toEqual([]);
   });
 });

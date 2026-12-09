@@ -50,7 +50,7 @@ func (*Chain) Description() string {
 }
 
 func (*Chain) Schema() json.RawMessage {
-	return json.RawMessage(`{"type":"object","properties":{"query":{"type":"string","maxLength":4096}},"required":["query"],"additionalProperties":false}`)
+	return json.RawMessage(`{"type":"object","properties":{"query":{"type":"string","maxLength":4096,"description":"What to search for; the search service cannot see this conversation, so name the context it needs."}},"required":["query"],"additionalProperties":false}`)
 }
 
 type chainResult struct {

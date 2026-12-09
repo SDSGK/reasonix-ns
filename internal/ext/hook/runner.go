@@ -314,8 +314,8 @@ func (r *Runner) SessionEnd(ctx context.Context, reason ...string) {
 	r.handle(Run(ctx, p, r.snapshot(), r.spawner))
 }
 
-// SubagentStart fires before a foreground `task` sub-agent runs. It can't block;
-// callID is the task call's id, which the matching SubagentStop carries too.
+// SubagentStart fires before a foreground spawn_agents call. It can't block;
+// callID is the call's id, which the matching SubagentStop carries too.
 func (r *Runner) SubagentStart(ctx context.Context, callID string, args json.RawMessage) {
 	if !r.Enabled() {
 		return
@@ -325,7 +325,7 @@ func (r *Runner) SubagentStart(ctx context.Context, callID string, args json.Raw
 	r.handle(Run(ctx, p, r.snapshot(), r.spawner))
 }
 
-// SubagentStop fires when a foreground `task` sub-agent ends, whether it
+// SubagentStop fires when a foreground spawn_agents call ends, whether it
 // answered, failed, was cancelled or refused. It can't block; err is why it
 // did not answer.
 func (r *Runner) SubagentStop(ctx context.Context, callID, last string, err error) {

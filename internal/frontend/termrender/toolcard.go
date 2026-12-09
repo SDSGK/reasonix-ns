@@ -30,7 +30,7 @@ var toolVerb = map[string]string{
 	"web_fetch":      "Fetch",
 	"web_search":     "Search",
 	"complete_step":  "Step",
-	"task":           "Task",
+	"spawn_agents":   "Delegate",
 	"use_capability": "MCP",
 }
 
@@ -54,7 +54,6 @@ var toolArgKey = map[string]string{
 	"web_fetch":     "url",
 	"web_search":    "query",
 	"complete_step": "summary",
-	"task":          "description",
 }
 
 // ToolDot returns the "●" status glyph coloured by the tool's category so the eye

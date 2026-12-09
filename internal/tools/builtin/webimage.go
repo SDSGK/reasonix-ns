@@ -37,10 +37,10 @@ func (webImage) Name() string           { return "import_web_image" }
 func (webImage) ReadOnly() bool         { return false }
 func (webImage) WritesNamedPaths() bool { return true }
 func (webImage) Description() string {
-	return "Import web_fetch image_url from source url into new path. Validates PNG/JPEG/GIF/WebP. Returns image {path,alt,source} for render_surface. Match extension."
+	return "Save an image found on a web page into the workspace. url is the page, image_url the image on it — the page must actually carry that image, or the import is refused. path is where the file lands (its extension must match the real format), alt is the text shown in place of the picture. Accepts PNG, JPEG, GIF and WebP, and returns the image {path, alt, source}."
 }
 func (webImage) Schema() json.RawMessage {
-	return json.RawMessage(`{"type":"object","additionalProperties":false,"required":["url","image_url","path","alt"],"properties":{"url":{"type":"string"},"image_url":{"type":"string"},"path":{"type":"string"},"alt":{"type":"string"}}}`)
+	return json.RawMessage(`{"type":"object","additionalProperties":false,"required":["url","image_url","path","alt"],"properties":{"url":{"type":"string","description":"Address of the page the image was found on."},"image_url":{"type":"string","description":"Address of the image itself, as it appears on that page."},"path":{"type":"string","description":"Where the image file is saved; its extension must match the real format."},"alt":{"type":"string","description":"Text shown in place of the picture."}}}`)
 }
 func (webImage) Provenance(args json.RawMessage) tool.Provenance {
 	return (webFetch{}).Provenance(args)

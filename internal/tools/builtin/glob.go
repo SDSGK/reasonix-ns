@@ -35,7 +35,7 @@ type globTool struct {
 func (globTool) Name() string { return "glob" }
 
 func (globTool) Description() string {
-	return "Find files matching a glob pattern (e.g. \"*.go\", \"internal/*/*.go\", \"**/*.test.ts\"). Supports shell metacharacters * ? [] and the recursive ** pattern."
+	return "Find files by name pattern (\"*.go\", \"internal/*/*.go\", \"**/*.test.ts\"); supports * ? [] and **. A plain filename with no directory is searched at every depth. Skips vendor and cache directories (.git, node_modules, vendor, .venv, __pycache__), but not .gitignore — use grep to search file contents. Returns at most 1000 paths, and a partial result if the walk times out."
 }
 
 func (globTool) Schema() json.RawMessage {

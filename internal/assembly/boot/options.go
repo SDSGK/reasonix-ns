@@ -145,7 +145,7 @@ type Options struct {
 	Observe *ObserveOptions
 
 	GoalTurnsUnreachable bool // this assembly never arms a Goal turn; see GoalOnlyToolNames
-	UnattendedChild      bool // an unattended child run: it offers neither best_of_n nor isolation
+	UnattendedChild      bool // an unattended child run: it offers neither delegation nor isolation
 	// SessionRecoveryMeta and OnSessionRecovered let richer frontends attach
 	// local UI metadata to automatic transcript recovery branches.
 	SessionRecoveryMeta func(control.SessionRecoveryRequest) sessionstore.BranchMeta

@@ -233,7 +233,7 @@ func composeSubagentAnswer(ctx context.Context, answer string, sub *Agent, claim
 // newDelegatedAgent builds the child a delegated run executes as, wired from
 // the call context rather than from what a caller remembered to pass. Only a
 // delegated run gets an asker: its parent is blocked and a person is waiting,
-// while fleet items, parallel tasks and background jobs stay silent.
+// while background sub-agents and background jobs stay silent.
 func newDelegatedAgent(ctx context.Context, prov provider.Provider, reg *tool.Registry,
 	sess *sessionstore.Session, opts Options, sink event.Sink,
 ) *Agent {

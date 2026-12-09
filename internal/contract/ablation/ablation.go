@@ -16,7 +16,7 @@ const (
 	Subagent   Module = "subagent"
 	Retrieval  Module = "retrieval"
 	Compaction Module = "compaction"
-	// Upstream off means a fleet dependency edge orders its endpoints without
+	// Upstream off means a dependency edge orders its endpoints without
 	// delivering the dependency's answer, so a dependent must re-derive it.
 	Upstream Module = "upstream"
 	// RecallSearch off leaves recall able to read an address it was given and

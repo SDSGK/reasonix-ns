@@ -496,7 +496,7 @@ func runAgent(args []string, version string) int {
 	// interactive approver/asker here would let an Ask rule, the `ask` tool, or a
 	// sandbox/config approval wedge the run forever. Map the mode onto a
 	// non-blocking headless gate instead — passed into boot.Build so every
-	// headless-only gate it constructs (task/read_only_task, writer-capable
+	// headless-only gate it constructs (spawn_agents, writer-capable
 	// skill sub-agents, the planner runner) gets the same contract as the parent
 	// executor, not just the top-level one. Ask fails closed because no UI can
 	// answer; with no mode named, the build's sandbox claim and the folder's

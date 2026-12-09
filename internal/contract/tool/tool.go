@@ -164,7 +164,7 @@ type ImageTool interface {
 // from ReadOnly(): a tool can be side-effect-free yet belong only to the
 // post-approval execution phase (complete_step reports ReadOnly()==true but must
 // not run while planning), or be a delegation that is safe only in a read-only
-// variant (read_only_task). A false result is an explicit phase opt-out; tools
+// variant (read_only_skill). A false result is an explicit phase opt-out; tools
 // without this interface continue to the ordinary Permissions/Sandbox path.
 type PlanModeClassifier interface {
 	PlanModeSafe() bool
@@ -342,16 +342,6 @@ func RegisterBuiltin(t Tool) {
 	}
 	builtins[name] = t
 }
-
-var conditionals = map[string]Tool{}
-
-// RegisterConditional declares a tool that exists only where assembly adds it
-// (a sub-registry, a configured backend), so a name that is not in the registry
-// at one moment is still a real tool. Intended for init().
-func RegisterConditional(t Tool) { conditionals[t.Name()] = t }
-
-// ConditionalNames returns the names declared by RegisterConditional, sorted.
-func ConditionalNames() []string { return slices.Sorted(maps.Keys(conditionals)) }
 
 // Builtins returns all registered built-in tools, sorted by name.
 func Builtins() []Tool {

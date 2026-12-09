@@ -20,7 +20,7 @@ import (
 
 // MCPCapabilityRuntime is the session-shared MCP substrate: Host, boot specs,
 // provider-visible registry for already-registered tools, schema cache catalog,
-// and live connection snapshots. Each agent (executor, planner, task/fleet
+// and live connection snapshots. Each agent (executor, planner, sub-agent
 // child) gets its own UseCapabilityTool frontend so ledger/audit never cross
 // agent boundaries, while process connections remain on the shared Host.
 type MCPCapabilityRuntime struct {
@@ -382,7 +382,7 @@ func (r *MCPCapabilityRuntime) connectedProxyToolsLocked() map[string][]plugin.C
 }
 
 // UseCapabilityTool is the stable MCP capability proxy for Delivery, the
-// two-model Planner, and task/fleet sub-agents. It lists, inspects, calls, or
+// two-model Planner, and sub-agents. It lists, inspects, calls, or
 // declines catalog capabilities without adding dynamic MCP tools to the
 // provider-visible registry — subsequent calls keep using this stable schema.
 // Multiple frontends may share one MCPCapabilityRuntime (Host + connection

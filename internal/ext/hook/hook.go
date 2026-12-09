@@ -563,12 +563,12 @@ func claudeFacingToolName(name string) string {
 // failing open on an empty field. Only tools whose Reasonix schema differs
 // from Claude's by a plain key rename are listed: Bash's "command",
 // Glob/Grep's "pattern"/"path", web_fetch's "url", ask's "questions",
-// todo_write's "todos", and task/read_only_task's "prompt"/"description"
-// already use Claude's field names. Agent description can still be absent and
+// todo_write's "todos", and spawn_agents' "tasks" already use Claude's field
+// names. Agent description can still be absent and
 // is filled separately below. NotebookEdit's cell_number (a
 // 0-based index) has no Claude field — Claude targets cells only by the
 // opaque cell_id, which Reasonix also accepts — so it passes through as an
-// extra key. parallel_tasks is a structural mismatch handled separately in
+// extra key. spawn_agents is a structural mismatch handled separately in
 // claudeFacingToolInput.
 var claudeToolInputKeyRenames = map[string]map[string]string{
 	"read_file":       {"path": "file_path"},
@@ -602,7 +602,7 @@ var claudeAbsolutePathInputKeys = []string{"file_path", "notebook_path"}
 // Claude-authored hook script was written against: keys are renamed per
 // claudeToolInputKeyRenames, file paths are made absolute, current TaskOutput
 // fields and required Agent/AskUserQuestion/TodoWrite fields are supplied, and
-// parallel_tasks synthesizes Agent's "prompt". Args needing no translation, or
+// spawn_agents synthesizes Agent's "prompt". Args needing no translation, or
 // that aren't a JSON object, pass through unchanged.
 func claudeFacingToolInput(toolName string, args json.RawMessage, cwd string) json.RawMessage {
 	renames := claudeToolInputKeyRenames[toolName]
@@ -670,14 +670,14 @@ func claudeFacingToolInput(toolName string, args json.RawMessage, cwd string) js
 	if toolName == "todo_write" && fillClaudeTodoDefaults(obj) {
 		changed = true
 	}
-	// parallel_tasks maps to Claude's Agent tool but carries an array of
+	// spawn_agents maps to Claude's Agent tool but carries an array of
 	// sub-tasks where Agent has a single prompt — a structural difference no
-	// key rename bridges. Synthesize "prompt" from every sub-task's prompt
+	// key rename bridges. Synthesize "prompt" from every sub-task's task text
 	// (the original "tasks" array stays alongside) so an Agent-scoped guard
 	// reading .tool_input.prompt inspects all dispatched work instead of
 	// failing open on a missing field.
-	if toolName == "parallel_tasks" {
-		if prompt := joinedParallelTaskPrompts(obj["tasks"]); prompt != "" {
+	if toolName == "spawn_agents" {
+		if prompt := joinedSpawnTaskPrompts(obj["tasks"]); prompt != "" {
 			if v, err := json.Marshal(prompt); err == nil {
 				obj["prompt"] = v
 				changed = true
@@ -803,21 +803,21 @@ func fillClaudeTodoDefaults(obj map[string]json.RawMessage) bool {
 	return true
 }
 
-// joinedParallelTaskPrompts flattens a parallel_tasks "tasks" array into one
+// joinedSpawnTaskPrompts flattens a spawn_agents "tasks" array into one
 // prompt string, blank-line separated. Malformed or empty input yields "".
-func joinedParallelTaskPrompts(tasks json.RawMessage) string {
+func joinedSpawnTaskPrompts(tasks json.RawMessage) string {
 	if len(tasks) == 0 {
 		return ""
 	}
 	var items []struct {
-		Prompt string `json:"prompt"`
+		Task string `json:"task"`
 	}
 	if err := json.Unmarshal(tasks, &items); err != nil {
 		return ""
 	}
 	var prompts []string
 	for _, item := range items {
-		if s := strings.TrimSpace(item.Prompt); s != "" {
+		if s := strings.TrimSpace(item.Task); s != "" {
 			prompts = append(prompts, s)
 		}
 	}

@@ -175,7 +175,7 @@ func (c *Controller) imageRoutingNote(n int) string {
 	}
 	return fmt.Sprintf(
 		"<%s>\nThe user attached %d image(s). This model cannot read images, so they are not in your context.\n"+
-			"Delegate with read_only_task: the attachments are handed to %s, which reads them, automatically.\n"+
+			"Delegate with spawn_agents: the attachments are handed to %s, which reads them, automatically.\n"+
 			"Do not OCR them yourself and do not write a script to do it — that path is configured and working. "+
 			"Never answer as if no image was attached, and never guess what it shows.\n</%s>\n\n",
 		ImageRoutingTag, n, reader, ImageRoutingTag)

@@ -78,7 +78,7 @@ func (*Chain) Schema() json.RawMessage {
 	return json.RawMessage(`{
 "type":"object",
 "properties":{
-  "url":{"type":"string"}
+  "url":{"type":"string","description":"Absolute http(s) address of the page to read."}
 },
 "required":["url"]
 }`)

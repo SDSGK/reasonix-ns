@@ -28,7 +28,7 @@ type listDir struct {
 func (listDir) Name() string { return "ls" }
 
 func (listDir) Description() string {
-	return "List the entries of a directory. Directories are shown with a trailing slash; files show their byte size. Set recursive=true to list all nested files depth-first (skips .git/node_modules)."
+	return "List a directory's entries; path defaults to the current directory. A directory is shown with a trailing slash, a file with its size in bytes. recursive=true lists every nested file depth-first and skips .git and node_modules. Use it to see what is there, not to read the files — read_file for that."
 }
 
 func (listDir) Schema() json.RawMessage {

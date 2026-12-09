@@ -1081,7 +1081,7 @@ type AgentConfig struct {
 	// GoalTokenBudget bounds an unattended Goal loop by cumulative tokens.
 	// Off unless set: a Goal runs until it finishes or you stop it.
 	GoalTokenBudget int `toml:"goal_token_budget"`
-	// MaxSubagentConcurrency bounds how many sub-agents (task, fleet items,
+	// MaxSubagentConcurrency bounds how many sub-agents (spawn_agents tasks,
 	// profile skills, nested children) may run at once in one session.
 	// 0, the default, sets no limit. The user file only.
 	MaxSubagentConcurrency int `toml:"max_subagent_concurrency"`
