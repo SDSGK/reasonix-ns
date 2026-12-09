@@ -22,6 +22,13 @@ const deepSeekProModel = "deepseek-v4-pro"
 // its price — measured 2026-09-13, including the image read the first of them
 // never had. Migrated rather than kept: the reply echoes the name it was asked
 // by, so a list carrying one of these reports a model nobody serves.
+//
+// The vendor's pricing page was read again on 2026-12-09 and still lists
+// deepseek-flash and deepseek-v4-pro as the two served models, with the older
+// names noted as retired but still accepted and billed at the flash price —
+// the claim this list makes. What that page does not carry is the image read
+// on the old names, so that part of the 2026-09-13 measurement stands as
+// measured and is not re-dated.
 var retiredDeepSeekFlashModels = pricing.RetiredDeepSeekFlashModels()
 
 // retiredDeepSeekVisionProvider was the connection shipped when reading images

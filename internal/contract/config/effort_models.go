@@ -95,6 +95,15 @@ var modelReasoningCapabilities = map[string]modelReasoningCapability{
 // deepSeekFlashCapability is the flash ladder, measured 2026-09-13: the endpoint
 // names low|medium|high|xhigh|ultra|max, rejects minimal and none, and stops
 // thinking only for thinking.type=disabled, so "disabled" is a level of ours.
+//
+// The vendor's thinking-mode guide was read again on 2026-12-09 and publishes
+// the mapping this ladder encodes: requested minimal/low/medium/high/xhigh/max
+// map to actual low/low/high/high/high/max, the Anthropic-shaped effort names
+// none/low/high/max with none disabling thinking, and the default effort is
+// high. The levels, aliases and default below match that table.
+//
+// What the guide does not carry is the endpoint's own answer to a rejected
+// value, so the 2026-09-13 measurement of that stays as measured.
 func deepSeekFlashCapability() modelReasoningCapability {
 	return modelReasoningCapability{
 		Protocol:      ReasoningProtocolDeepSeek,
