@@ -213,6 +213,20 @@ func (s *Store) setPaused(paused bool, code PauseCode) error {
 	if !paused {
 		next.Recovered = false
 		next.RecoveredN = 0
+		// A pause holds a message that was a steer as a follow-up, so that
+		// it would not be lost. Now that the pause lifts, it is a steer
+		// again: the rewrite was a way to hold the message, never a
+		// decision about what it was. Only the messages that were rewritten
+		// carry that memory, so a follow-up the person really wanted stays
+		// one.
+		for i := range next.Items {
+			it := &next.Items[i]
+			if it.State == StateQueued && it.Intent == IntentFollowup && it.OriginalIntent == IntentSteer {
+				it.Intent = IntentSteer
+				it.OriginalIntent = ""
+				it.UpdatedAt = time.Now().UTC()
+			}
+		}
 	}
 	if err := s.commitManifestLocked(next); err != nil {
 		return err
@@ -338,7 +352,15 @@ func (s *Store) ConvertIntent(id string, intent InboxIntent) error {
 	if next.Items[i].Intent == IntentSubagentContinue {
 		return ErrInvalidState
 	}
+	previous := next.Items[i].Intent
 	next.Items[i].Intent = intent
+	// A steer that became a follow-up is remembered as one. The rewrite is a
+	// way to keep a message that reached a paused queue from being lost, and
+	// it is undone when the pause lifts - so the intent it had is kept, not
+	// thrown away with the rewrite.
+	if previous == IntentSteer && intent == IntentFollowup && next.Items[i].OriginalIntent == "" {
+		next.Items[i].OriginalIntent = previous
+	}
 	next.Items[i].UpdatedAt = time.Now().UTC()
 	if err := s.commitManifestLocked(next); err != nil {
 		return err

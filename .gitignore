@@ -104,3 +104,7 @@ scripts/official-theme-art/__pycache__/
 # The values the release setup script prints for pasting into the repository's
 # settings. It holds the private key and the passwords.
 .release-secrets.txt
+
+# The progress files of a parallel development batch. They record what each
+# sub-agent did; they are not part of the repository.
+.parallel-tasks/
