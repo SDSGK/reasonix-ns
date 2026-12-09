@@ -136,6 +136,8 @@ describe("the reply's actions while its own work is still running", () => {
 
   it("stay on an earlier sentence when only a later stretch of work runs", () => {
     const chunk = draw([user("u", "做这件事"), say("s1", "先看看代码"), call("t1", "bash"), say("s2", "再改这里"), running("t2", "edit_file")]);
-    expect(actsOf(chunk)).toBe(1);
+    // Nothing has ended the turn yet: both sentences are progress on the way
+    // there, and the actions of a finished reply mean nothing on either.
+    expect(actsOf(chunk)).toBe(0);
   });
 });

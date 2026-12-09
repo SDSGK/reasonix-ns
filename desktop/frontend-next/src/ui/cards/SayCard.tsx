@@ -113,7 +113,7 @@ function download(text: string) {
   URL.revokeObjectURL(url);
 }
 
-export function SayCard({ item, afterAnswer, settled = true, reply, quiet }: { item: Extract<Item, { t: "say" }>; afterAnswer?: ReactNode; settled?: boolean; reply?: ReplyActions; quiet?: boolean }) {
+export function SayCard({ item, afterAnswer, settled = true, reply, quiet, final = true }: { item: Extract<Item, { t: "say" }>; afterAnswer?: ReactNode; settled?: boolean; reply?: ReplyActions; quiet?: boolean; final?: boolean }) {
   const [branching, setBranching] = useState(false);
   const thinking = !item.done && item.thoughtMs === undefined;
   const start = useStartsOpen("thinking", thinking && !item.text);
@@ -234,8 +234,11 @@ export function SayCard({ item, afterAnswer, settled = true, reply, quiet }: { i
           {afterAnswer}
           {/* Only once the answer is whole: copying half a stream hands over
               something that was never said, and a row of actions under work
-              that is still running reads as the turn being over. */}
-          {item.done && settled && item.text.trim() && (
+              that is still running reads as the turn being over. And only on
+              the sentence that ended the turn: branching or running a reply
+              again are things a person does to a turn, and a sentence the
+              model said on its way there is not a turn. */}
+          {final && item.done && settled && item.text.trim() && (
             <div className="acts">
               <CopyButton text={item.text} iconOnly />
               {reply && (

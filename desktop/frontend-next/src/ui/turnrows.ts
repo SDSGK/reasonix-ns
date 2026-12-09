@@ -131,6 +131,29 @@ export function rowIds(row: Shown): string[] {
   return [...own, ...(row.activity ?? []).map((item) => item.id)];
 }
 
+/** finalAnswerIds names the sentences that end a turn: the last one with
+ *  words in each. The others are progress the model reported on its way
+ *  there, and the actions of a finished reply - branch it, run it again -
+ *  mean nothing on them: they are about a turn, and a turn is not what those
+ *  sentences are. A sentence that is only thinking is process, not an answer,
+ *  and never counts as one. */
+export function finalAnswerIds(all: Item[]): Set<string> {
+  const ids = new Set<string>();
+  // A queued line has not happened yet, so it must not split a turn either.
+  const items = all.filter((i) => !(i.t === "user" && i.pending));
+  for (let at = 0; at < items.length;) {
+    let end = at + 1;
+    while (end < items.length && items[end].t !== "user") end++;
+    let last = "";
+    for (const item of items.slice(at, end)) {
+      if (item.t === "say" && item.text.trim() !== "") last = item.id;
+    }
+    if (last) ids.add(last);
+    at = end;
+  }
+  return ids;
+}
+
 /** foldStats is what a folded line says about its contents. */
 export function foldStats(rows: Row[], failed: (item: Item) => number): { calls: number; failures: number; words: number } {
   let calls = 0;

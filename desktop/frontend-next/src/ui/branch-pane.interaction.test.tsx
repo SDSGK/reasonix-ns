@@ -54,9 +54,12 @@ it("opens a sidebar conversation through the real final-reply BranchAt action", 
   const active = () => view.container.querySelector<HTMLElement>(".pane[data-active]")!;
   await waitFor(() => expect(active()).toBeTruthy());
   const buttons = await within(active()).findAllByRole("button", { name: "创建对话分支" });
-  expect(buttons).toHaveLength(3);
+  // Only the sentences that ended their turn carry the actions of a finished
+  // reply. The reply in between is progress on the way there, and branching
+  // from it would branch from a sentence rather than from a turn.
+  expect(buttons).toHaveLength(2);
   const intermediate = screen.getByText("intermediate reply").closest('[data-k="say"]')!;
-  expect(intermediate.querySelector('[data-action="reply.branch"]')).toBeTruthy();
+  expect(intermediate.querySelector('[data-action="reply.branch"]')).toBeFalsy();
   await userEvent.click(buttons[0]);
   await userEvent.click(buttons[0]);
   expect(branch).toHaveBeenCalledExactlyOnceWith(0, "source conversation · 分支");

@@ -85,8 +85,12 @@ describe("a turn's work folded under one line", () => {
 
   it("keeps the per-message actions of a sentence inside the group, closed or open", () => {
     render(view(turn, { foldWork: true }));
+    // The sentence that ended the turn stands outside the group with its
+    // actions; the ones before it are progress, and a progress report has no
+    // actions of its own.
+    expect(document.querySelector('[data-item="s3"] .acts, [data-item="s3"] .copy')).not.toBeNull();
     const inner = document.querySelector('details.work-fold [data-item="s2"]')!;
-    expect(inner.querySelector(".acts, .copy")).not.toBeNull();
+    expect(inner.querySelector(".acts, .copy")).toBeNull();
   });
 
   it("keeps the person's own message, and so its rewind and edit controls, outside the group", () => {

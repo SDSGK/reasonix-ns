@@ -31,7 +31,7 @@ import { foldEarlier } from "./activityEarlier";
 import { ActivityHead, staggered } from "./ActivityHead";
 import { NewAnswerLine, useNewAnswerAnchor } from "./NewAnswerLine";
 import { WorkLanes } from "./cards/SubagentGroup";
-import { drawn, eachCall, foldStats, repeatedSpeakers, sameMembers, transcriptRows, type Shown } from "./turnrows";
+import { drawn, eachCall, finalAnswerIds, foldStats, repeatedSpeakers, sameMembers, transcriptRows, type Shown } from "./turnrows";
 import { BroughtResults } from "./BroughtResults";
 import { WorkFold } from "./WorkFold";
 import { opensTurn, useBlocks, useBlockKeys } from "./blocks";
@@ -385,6 +385,10 @@ export function Transcript({ items: every, port, historyPaging, entering, onEnte
   const live = last?.t === "say" && !last.done ? last : undefined;
   const blocks = useBlocks(items, live ? tail : items.length, revision);
   const blockKeys = useBlockKeys(blocks);
+  // Which sentences ended their turn. This is read over the whole transcript,
+  // not over one block: a turn can reach across blocks, and a sentence that
+  // ended it is only the last one when every block is taken into account.
+  const finals = useMemo(() => finalAnswerIds(items), [items]);
   const loadOlder = useHistoryAnchor(historyPaging, scroll, blocks, hidden, landing, release, land);
   useOlderPageIntent({ scroll, hidden, load: loadOlder, generation: landing });
 
@@ -471,6 +475,7 @@ export function Transcript({ items: every, port, historyPaging, entering, onEnte
             keep={held.get(i)}
             foldWork={foldWork}
             tail={turnRunning && i === blocks.length - 1}
+            finals={finals}
             {...rowProps}
           />
         ))}
@@ -497,6 +502,7 @@ const Block = memo(function Block({
   keep,
   foldWork,
   tail,
+  finals,
   ...rowProps
 }: {
   items: Item[];
@@ -511,6 +517,8 @@ const Block = memo(function Block({
   foldWork: boolean;
   // This block holds the end of a turn that is still being worked on, which stays open.
   tail: boolean;
+  // The sentences that ended their turn, over the whole transcript.
+  finals: Set<string>;
 } & RowHandlers) {
   const box = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(eager);
@@ -552,7 +560,7 @@ const Block = memo(function Block({
           {...rowProps}
           cp={checkpoints.get(row.item.id)}
           settled={!row.activity?.some((item) => item.t === "tool" && item.running)}
-          afterAnswer={row.activity || deliveries.has(row.item.id) ? <>{delivery(row.item.id)}{row.activity && <WorkLanes items={row.activity} port={rowProps.port} draw={(work) => <ActivityGroup items={work} checkpoints={checkpoints} opened={opened} onOpened={setOpened} {...rowProps} />} />}</> : undefined}
+          final={finals.has(row.item.id)}          afterAnswer={row.activity || deliveries.has(row.item.id) ? <>{delivery(row.item.id)}{row.activity && <WorkLanes items={row.activity} port={rowProps.port} draw={(work) => <ActivityGroup items={work} checkpoints={checkpoints} opened={opened} onOpened={setOpened} {...rowProps} />} />}</> : undefined}
         />
       </Fragment>
     ) : (
@@ -681,8 +689,9 @@ const Row = memo(function Row({
   afterAnswer,
   settled,
   activity = false,
+  final = true,
   onOpenSide,
-}: RowHandlers & { it: Item; cp?: Checkpoint; afterAnswer?: ReactNode; settled?: boolean; activity?: boolean }) {
+}: RowHandlers & { it: Item; cp?: Checkpoint; afterAnswer?: ReactNode; settled?: boolean; activity?: boolean; final?: boolean }) {
   // Read once, for the life of this element. The projection spends the debt as
   // soon as this is drawn, and a card whose answer is still streaming would
   // otherwise lose the attribute mid-animation and have it cut short. A block
@@ -711,7 +720,7 @@ const Row = memo(function Row({
       // model. Gating the card on text meant all of it stayed invisible and
       // then landed at once. An empty card is still not a message, so a turn
       // that produced neither draws nothing.
-      return drawn(it) || afterAnswer ? <SayCard item={it} afterAnswer={afterAnswer} settled={settled} reply={reply} quiet={echoes.has(it.id)} /> : null;
+      return drawn(it) || afterAnswer ? <SayCard item={it} afterAnswer={afterAnswer} settled={settled} reply={reply} quiet={echoes.has(it.id)} final={final} /> : null;
     case "tool":
       // The ask tool also raises ask_request, which carries the id /answer
       // needs. Drawing the tool call too put two copies of the same question on
