@@ -8,13 +8,11 @@ import (
 	_ "reasonix/internal/tools/builtin"
 )
 
-// A name the model is told to call is a name it will call. When the prompt
-// teaches a tool the provider schema does not carry and the index does not
-// name either, the model asks for something the host cannot answer.
-//
-// Only the names that are tools are read: an index id (tool:remember) and a
-// name the text calls a tool ("the `memory` tool"). The others in the prompt
-// are the actions one tool takes, not tools of their own.
+// A name the model is told to call is a name it will call: when the prompt
+// teaches a tool the schema does not carry and the index does not name, the
+// model asks for something the host cannot answer. Only the names that are
+// tools are read — an index id and "the `memory` tool" — not the actions one
+// tool takes.
 var (
 	indexedToolName = regexp.MustCompile("`tool:([a-z][a-z0-9_]*)`")
 	namedToolName   = regexp.MustCompile("`([a-z][a-z0-9_]*)` tool")

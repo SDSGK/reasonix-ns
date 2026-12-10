@@ -86,12 +86,11 @@ func Load(opts Options) *Set {
 	}
 }
 
-// DocPath returns the doc-memory file a given scope writes to. To avoid splitting
-// a project's memory across conventions, it prefers a file that already exists
-// (REASONIX.md / AGENTS.md / CLAUDE.md, in that order); when none exists it
-// creates the universal default (AGENTS.md / AGENTS.local.md). ScopeUser →
-// <userDir>, ScopeLocal → <cwd> with the *.local.md names, anything else → <cwd>.
-// Returns "" for ScopeUser when no user dir is configured.
+// DocPath returns the doc-memory file a given scope writes to, preferring one
+// that already exists (REASONIX.md / AGENTS.md / CLAUDE.md) so a project's
+// memory is not split across conventions, and creating the default
+// (AGENTS.md / AGENTS.local.md) when none does. "" for ScopeUser without a user
+// dir.
 func (s *Set) DocPath(scope Scope) string {
 	dir := s.CWD
 	names, def := docNames, defaultDocName
@@ -143,11 +142,9 @@ func (s *Set) allowedDocPaths() map[string]bool {
 }
 
 // WriteDoc overwrites a doc-memory file with body, after checking path is a
-// recognized memory file (see allowedDocPaths). It is the save side of the
-// desktop panel's in-place editor. The write lands on disk immediately but does
-// NOT mutate the cache-stable system prefix — the edit folds into the prefix on
-// the next session; to make it apply this session, the controller separately
-// queues a turn-tail note. Returns the path written.
+// recognized memory file (see allowedDocPaths). The write lands on disk at once
+// but does NOT mutate the cache-stable system prefix — the edit folds in on the
+// next session, and the controller queues a turn-tail note for this one.
 func (s *Set) WriteDoc(path, body string) (string, error) {
 	if s == nil {
 		return "", fmt.Errorf("memory unavailable")
@@ -193,12 +190,9 @@ func (s *Set) BackgroundBlock() string {
 }
 
 // memoryProtocol is how the model reaches saved facts. It names the tools and
-// carries no facts of its own, so it is byte-identical for every project and
-// session on a machine — which is the whole reason the index it replaced went.
-//
-// The tools are named the way the model can call them: the provider schema
-// does not carry them, so they are reached through use_capability by id. A
-// name the model cannot call is a name it will call and be refused.
+// carries no facts, so it is byte-identical everywhere — which is why the index
+// it replaced went. The tools are reached through use_capability by id, the way
+// the model can actually call them.
 const memoryProtocol = "## Background memory\n\n" +
 	"Durable facts you saved in earlier sessions are stored for this project. They are not listed here: " +
 	"relevant ones are retrieved onto the turn automatically, and the `tool:memory` call reaches the rest " +

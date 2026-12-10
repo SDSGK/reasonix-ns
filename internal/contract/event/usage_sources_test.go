@@ -7,11 +7,21 @@ import (
 	"testing"
 )
 
+// usageSources lists every source a request can be billed to, in the order the
+// file carries them.
+func usageSources() []string {
+	var doc usageSourcesDoc
+	if err := json.Unmarshal(usageSourcesJSON, &doc); err != nil {
+		return nil
+	}
+	return doc.Sources
+}
+
 // The file the window reads and the list the kernel bills to have to be the
 // same list: a source the kernel bills and the window cannot name is spent
 // money with nothing to show for it.
 func TestTheUsageSourceFileNamesEverySourceTheKernelBillsTo(t *testing.T) {
-	fromFile := UsageSources()
+	fromFile := usageSources()
 	if len(fromFile) == 0 {
 		t.Fatal("the file names no sources")
 	}
@@ -33,7 +43,7 @@ func TestTheUsageSourceFileNamesEverySourceTheKernelBillsTo(t *testing.T) {
 // A source named twice would be counted twice in a bill.
 func TestNoUsageSourceIsNamedTwice(t *testing.T) {
 	seen := map[string]bool{}
-	for _, name := range UsageSources() {
+	for _, name := range usageSources() {
 		if seen[name] {
 			t.Errorf("source %q is named twice", name)
 		}

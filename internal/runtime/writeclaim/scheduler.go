@@ -95,9 +95,8 @@ type SubagentScheduler struct {
 	// Execute. They block overlapping subagent claims without consuming a
 	// subagent concurrency slot (parent is not a subagent).
 	parentClaims []claim
-	// childWrites are the paths a background sub-agent is writing right now.
-	// They are a pool of their own: a child's write in progress is not the
-	// parent's, and putting the two in one pool is what let a background run
+	// childWrites are the paths a background sub-agent is writing right now,
+	// a pool of their own: sharing one with the parent is what let a run
 	// stand in front of the conversation's own write.
 	childWrites []claim
 
@@ -134,11 +133,9 @@ func (s *SubagentScheduler) Limits() (total, writers int) {
 }
 
 // Acquire reserves a concurrency slot (and optional write claim). Nested
-// requests fail immediately when capacity is exhausted. Non-nested requests
-// queue until capacity is free or ctx is cancelled.
-//
-// The returned release function must be called exactly once when the sub-agent
-// finishes. release is safe to call even if Acquire returns an error (no-op).
+// requests fail immediately when capacity is exhausted; non-nested ones queue.
+// release must be called exactly once when the sub-agent finishes, and is safe
+// to call even when Acquire returned an error.
 func (s *SubagentScheduler) Acquire(ctx context.Context, req AcquireRequest) (release func(), err error) {
 	noop := func() {}
 	if s == nil {
@@ -266,11 +263,8 @@ func (s *SubagentScheduler) ReserveWrite(paths WritePathSet) (release func(), er
 // ReserveWriteFor holds paths for one write-tool Execute, waiting out the
 // writer that holds them when the caller asked to wait.
 //
-// The parent's own write waits for a background run's write rather than being
-// refused: a child writing one file is over in a moment, and a refusal here
-// is the conversation losing a turn to work nobody is reading. The other way
-// round is not symmetric — a child does not wait for the parent, because the
-// child is the one that can pick a different path.
+// The parent waits for a child's write because the child is over in a moment;
+// a child is told instead, because it can pick a different path.
 func (s *SubagentScheduler) ReserveWriteFor(ctx context.Context, req WriteRequest) (release func(), err error) {
 	noop := func() {}
 	if s == nil || req.Paths.Empty() {
@@ -341,14 +335,9 @@ func (s *SubagentScheduler) ActiveWriterClaims() []WritePathSet {
 }
 
 // conflictForRoleLocked answers whether this writer may hold paths now, and
-// whether waiting could help. A wait helps only for a write that is running
-// and will end; a claim held for a whole run is a choice, and the answer to
-// it is a different path.
+// whether waiting could help: a wait helps only for a running write that ends.
 //
 // A whole-workspace claim is a statement of reach, not of an actual write.
-// Two of them are answered by the strict setting, which reserves the whole
-// workspace for one run at a time; a whole claim against a named path is
-// answered by the named write itself, and only that write is exclusive.
 func (s *SubagentScheduler) conflictForRoleLocked(role WriterRole, paths WritePathSet) (error, bool) {
 	if paths.Empty() {
 		return nil, false
@@ -440,11 +429,9 @@ func (s *SubagentScheduler) canStartLocked(req AcquireRequest) (bool, Held) {
 			}
 		}
 	}
-	// A write the parent has in progress keeps the path to itself: a run that
-	// starts now would prove nothing against the write that is already there.
-	// Only a named path counts. A whole-workspace reservation is the parent
-	// running a command whose targets cannot be read off it, and holding every
-	// run behind it would queue the batch behind one shell call.
+	// A write the parent has in progress keeps its path: a run starting now
+	// would prove nothing against the write already there. A whole-workspace
+	// reservation is a shell call, and holding runs behind it queues the batch.
 	for _, active := range s.parentClaims {
 		if writesOverlap(active.paths, req.WritePaths) {
 			return false, Held{

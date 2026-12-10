@@ -2,8 +2,6 @@ package event
 
 import (
 	_ "embed"
-	"encoding/json"
-	"slices"
 )
 
 //go:embed usage_sources.json
@@ -38,19 +36,4 @@ var usageSourceNames = []string{
 // usageSourcesDoc is what the file carries.
 type usageSourcesDoc struct {
 	Sources []string `json:"sources"`
-}
-
-// UsageSources lists every source a request can be billed to, in the order
-// the file carries them.
-func UsageSources() []string {
-	var doc usageSourcesDoc
-	if err := json.Unmarshal(usageSourcesJSON, &doc); err != nil {
-		return nil
-	}
-	return doc.Sources
-}
-
-// KnownUsageSource reports whether a source is one the kernel bills to.
-func KnownUsageSource(source string) bool {
-	return slices.Contains(usageSourceNames, source)
 }

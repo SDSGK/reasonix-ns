@@ -106,9 +106,8 @@ type SubagentStore struct {
 	mu     sync.Mutex
 	locked map[string]bool
 	// queued holds what each run this process is holding back waits for, by
-	// reference. A run is marked running when it is opened, which is before it
-	// has a slot: without this, a run waiting for one reads as working, and a
-	// batch of four looks like one that works and three that stopped.
+	// reference: a run is marked running when it is opened, which is before it
+	// has a slot, so a batch of four otherwise reads as four working.
 	queued map[string]string
 	// done is closed when a run reaches a terminal state, so a reader waiting
 	// for its answer is released the moment the answer exists. A run that
@@ -162,13 +161,10 @@ func (s *SubagentStore) doneChan(ref string) <-chan struct{} {
 }
 
 // WaitForResult blocks until the run named by ref reaches a terminal state, so
-// a caller that wants an answer waits for it instead of polling for it.
-//
-// A run this process is executing releases the wait through its own signal; a
-// run that finished elsewhere is seen through its record. The wait is bounded
-// by the caller's timeout either way, and guidance arriving while it holds
-// releases it too: a turn that cannot be steered is a turn that cannot be
-// interrupted.
+// a caller wanting an answer waits for it instead of polling. A run this process
+// executes releases the wait through its own signal; one that finished elsewhere
+// is seen through its record. The caller's timeout and an arriving steer both end
+// the wait: a turn that cannot be steered cannot be interrupted.
 func (s *SubagentStore) WaitForResult(ctx context.Context, ref string, timeout time.Duration, wake <-chan struct{}) (sessionstore.SubagentStatus, error) {
 	if s == nil {
 		return "", fmt.Errorf("subagent result storage is not available")

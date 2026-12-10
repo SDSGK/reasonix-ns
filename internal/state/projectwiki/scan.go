@@ -86,13 +86,9 @@ func Scan(root string) (Facts, error) {
 
 // collectManifests reads every manifest it recognises. Each parser appends to
 // the same facts, so a project with a frontend and a service in one tree ends
-// up with both stacks rather than the last one read.
-//
-// A workspace often holds its projects one level down. Reading only the root
-// found nothing in a tree like that, and the wiki then said the project had no
-// stack at all - so when the root answers nothing, the directories under it
-// are read too. The root is not second-guessed: a project that has its own
-// manifest keeps its own reading.
+// up with both stacks. A workspace often holds its projects one level down, so
+// when the root answers nothing the directories under it are read too; the root
+// is not second-guessed when it has its own manifest.
 func collectManifests(root string, facts *Facts, evidence map[string]bool) {
 	before := len(evidence)
 	collectManifestsAt(root, facts, evidence)
@@ -469,18 +465,10 @@ func collectTree(root string, facts *Facts) {
 }
 
 // collectLanguages counts the extensions in the project to say what it is
-// written in.
-// collectLanguages counts the extensions in the project to say what it is
-// written in.
-//
-// The budget belongs to a directory, not to the whole tree. One deep subtree
-// - a vendored tree, a data set - could spend what the others had left and
-// leave a workspace that holds several projects counting only the first one.
-// Each directory under the root is counted with a budget of its own.
-//
-// A file the depth limit excludes never spends a budget: it was never going to
-// be counted either way, and letting it spend one is what emptied the count
-// on a tree like this one.
+// written in. The budget belongs to a directory, not to the whole tree: one
+// deep subtree could spend what the others had left, so each directory under
+// the root is counted with a budget of its own, and a file the depth limit
+// excludes never spends one.
 func collectLanguages(root string, facts *Facts) {
 	counts := map[string]int{}
 	countRootFiles(root, counts)

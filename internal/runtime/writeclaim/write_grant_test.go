@@ -11,7 +11,7 @@ import (
 )
 
 func TestGrantCarriesTheDeclaredSetToTheToolsThatReadIt(t *testing.T) {
-	root := t.TempDir()
+	root := testenv.TempDir(t)
 	declared := WritePathSet{WholeWorkspace: true, WorkspaceRoot: root, Optimistic: true}
 	ctx := WithGrant(context.Background(), NewWriteGrant(declared))
 
@@ -31,7 +31,7 @@ func TestGrantCarriesTheDeclaredSetToTheToolsThatReadIt(t *testing.T) {
 }
 
 func TestGrantScopeIsTheDeclaredSetUntilSomethingIsGranted(t *testing.T) {
-	declared := WritePathSet{WholeWorkspace: true, WorkspaceRoot: t.TempDir()}
+	declared := WritePathSet{WholeWorkspace: true, WorkspaceRoot: testenv.TempDir(t)}
 	grant := NewWriteGrant(declared)
 
 	if !grant.Declared().WholeWorkspace {
@@ -46,11 +46,10 @@ func TestGrantScopeIsTheDeclaredSetUntilSomethingIsGranted(t *testing.T) {
 	}
 }
 
-// An optimistic claim reserves nothing up front: two of them do not collide,
-// which is what lets two children work at once. A strict one holds the whole
-// workspace and collides with every other writer.
+// An optimistic claim reserves nothing up front, so two of them do not collide;
+// a strict one holds the whole workspace and collides with every writer.
 func TestOptimisticClaimsDoNotCollideWhileStrictOnesDo(t *testing.T) {
-	root := t.TempDir()
+	root := testenv.TempDir(t)
 	strict := WritePathSet{WholeWorkspace: true, WorkspaceRoot: root}
 	optimistic := WritePathSet{WholeWorkspace: true, WorkspaceRoot: root, Optimistic: true}
 
@@ -65,7 +64,7 @@ func TestOptimisticClaimsDoNotCollideWhileStrictOnesDo(t *testing.T) {
 // The path a write takes while it runs is what keeps two optimistic writers
 // from writing the same file at once.
 func TestOptimisticWritersStillCollideOnOnePath(t *testing.T) {
-	root := t.TempDir()
+	root := testenv.TempDir(t)
 	a := WritePathSet{Paths: []string{filepath.Join(root, "a.md")}}
 	b := WritePathSet{Paths: []string{filepath.Join(root, "a.md")}}
 	c := WritePathSet{Paths: []string{filepath.Join(root, "b.md")}}
@@ -132,7 +131,7 @@ func TestGrantAddRecordsAPathOutsideTheDeclaredSet(t *testing.T) {
 }
 
 func TestGrantAddKeepsAGeneratedPathThatResolves(t *testing.T) {
-	root := t.TempDir()
+	root := testenv.TempDir(t)
 	real := filepath.Join(root, "real.md")
 	if err := os.WriteFile(real, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
@@ -150,7 +149,7 @@ func TestGrantAddKeepsAGeneratedPathThatResolves(t *testing.T) {
 }
 
 func TestGrantIsUsableAcrossItsOwnLifetime(t *testing.T) {
-	grant := NewWriteGrant(WritePathSet{WholeWorkspace: true, WorkspaceRoot: t.TempDir()})
+	grant := NewWriteGrant(WritePathSet{WholeWorkspace: true, WorkspaceRoot: testenv.TempDir(t)})
 	done := make(chan struct{})
 	go func() {
 		defer close(done)

@@ -2,6 +2,7 @@ package usecap
 
 import (
 	"encoding/json"
+	"slices"
 
 	"reasonix/internal/contract/tool"
 	"reasonix/internal/runtime/capability"
@@ -19,3 +20,16 @@ func RecordCallFailure(uc *UseCapabilityTool, resolved tool.ResolvedCall, err er
 func CapabilityLead(description string) string { return capabilityLead(description) }
 
 func LedgerOf(uc *UseCapabilityTool) *capability.Ledger { return uc.ledger }
+
+// DeferredIndexTools are the tools use_capability's description names by id,
+// and DeferredIndexExceptions the hidden ones deliberately left out of it. The
+// tests that keep the two honest read them from here.
+func DeferredIndexTools() []string { return slices.Clone(deferredIndexTools) }
+
+func DeferredIndexExceptions() map[string]string {
+	out := make(map[string]string, len(deferredIndexExceptions))
+	for name, reason := range deferredIndexExceptions {
+		out[name] = reason
+	}
+	return out
+}

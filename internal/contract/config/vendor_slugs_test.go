@@ -12,11 +12,11 @@ import (
 // draws no mark, and a mark for a vendor the kernel does not serve is never
 // drawn.
 func TestTheVendorFileNamesEveryVendorThePresetsDeclare(t *testing.T) {
-	declared := DeclaredVendorSlugs()
+	declared := declaredVendorSlugs()
 	if len(declared) == 0 {
 		t.Fatal("the presets declare no vendors")
 	}
-	fromFile := VendorSlugs()
+	fromFile := vendorSlugs()
 	for _, vendor := range declared {
 		if !slices.Contains(fromFile, vendor) {
 			t.Errorf("the file does not name %q", vendor)
@@ -35,7 +35,7 @@ func TestTheVendorFileNamesEveryVendorThePresetsDeclare(t *testing.T) {
 // A vendor named twice would be drawn twice.
 func TestNoVendorIsNamedTwice(t *testing.T) {
 	seen := map[string]bool{}
-	for _, vendor := range VendorSlugs() {
+	for _, vendor := range vendorSlugs() {
 		if seen[vendor] {
 			t.Errorf("vendor %q is named twice", vendor)
 		}
@@ -56,4 +56,28 @@ func TestTheVendorFileIsWellFormed(t *testing.T) {
 	if len(doc.Vendors) == 0 {
 		t.Fatal("the file names no vendors")
 	}
+}
+
+// vendorSlugs lists every vendor the curated presets name, in the order the
+// presets declare them. The window draws its marks from the same file, and a
+// test holds the two to each other.
+func vendorSlugs() []string {
+	var doc vendorSlugsDoc
+	if err := json.Unmarshal(vendorSlugsJSON, &doc); err != nil {
+		return nil
+	}
+	return doc.Vendors
+}
+
+// declaredVendorSlugs lists the vendors the presets name, in the order they
+// declare them.
+func declaredVendorSlugs() []string {
+	var out []string
+	for _, preset := range curatedProviderPresets {
+		if preset.Vendor == "" || slices.Contains(out, preset.Vendor) {
+			continue
+		}
+		out = append(out, preset.Vendor)
+	}
+	return out
 }

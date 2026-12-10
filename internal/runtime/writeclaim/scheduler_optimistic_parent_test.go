@@ -7,12 +7,9 @@ import (
 )
 
 // An optimistic writer reserves nothing up front, so the parent's write to the
-// same path is not refused. This is what a dispatched child does under the
-// optimistic setting, and it is the difference between a batch that runs and a
-// batch that holds the workspace away from the conversation that spawned it.
-//
-// The strict counterpart — a whole-workspace claim that does block the
-// parent — is TestStrictWholeWorkspaceWriterStillBlocksTheParent.
+// same path is not refused — the difference between a batch that runs and one
+// that holds the workspace away from the conversation that spawned it. The
+// strict counterpart is TestStrictWholeWorkspaceWriterStillBlocksTheParent.
 func TestOptimisticWholeWorkspaceWriterDoesNotBlockTheParent(t *testing.T) {
 	root := testenv.TempDir(t)
 	s := NewSubagentScheduler(4, 2)

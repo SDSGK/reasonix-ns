@@ -12,15 +12,10 @@ import (
 )
 
 // What a session is billed for before it does anything: the schemas the
-// provider is actually shown. builtin's own budget guards the whole built-in
-// set, and the two move independently — a tool promoted out of use_capability
-// onto the core surface costs every session without touching that number.
+// provider is shown. builtin's own budget guards the whole built-in set.
 //
-// The 287 tokens above the earlier 3859 buy two things the model needs before
-// it acts: bash's description names the three command shapes the host refuses
-// (inline interpreter, a check beside a writing step, rm -rf's literal path),
-// and read_subagent_result's schema carries wait_seconds, so waiting for a
-// child is one call instead of a poll that burns a round every time.
+// The 287 tokens above 3859 buy bash's three refused shapes and
+// read_subagent_result's wait_seconds, so waiting for a child is one call.
 const visibleSchemaTokenBudget = 4146
 
 func TestProviderVisibleSchemaSurfaceStaysWithinBudget(t *testing.T) {

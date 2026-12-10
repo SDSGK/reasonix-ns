@@ -105,9 +105,7 @@ export interface Queued {
 export interface Queue {
   revision: number;
   paused: boolean;
-  // Why the queue is paused, from the kernel: "user", "turn_record",
-  // "recovered" and so on. Absent means the kernel did not say.
-  pauseCode?: string;
+  pauseCode?: string; // Why the queue is paused: "user", "turn_record", "recovered", …
   // A newer on-disk format loads read-only and never auto-runs, so the panel
   // has to offer looking rather than editing.
   readonly?: boolean;

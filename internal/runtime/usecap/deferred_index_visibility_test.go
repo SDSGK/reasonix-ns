@@ -10,16 +10,11 @@ import (
 	_ "reasonix/internal/tools/builtin"
 )
 
-// A tool the provider schema does not carry is a tool the model cannot call
-// by name. The index in use_capability's description is how it learns that
-// the tool exists at all - so a hidden tool that is neither indexed nor
-// written down as an exception is a tool nobody can reach.
-//
-// The surface is the one the kernel gives the provider: the built-ins it
-// always shows - the shared core and the host-control tools. A tool that is
-// hidden only under some configuration (the desktop tools, the ones a config
-// asks for) is hidden under the others, and has to be indexed for the same
-// reason.
+// A tool the provider schema does not carry is one the model cannot call by
+// name: the index in use_capability's description is how it learns the tool
+// exists. A hidden tool that is neither indexed nor written down as an
+// exception is a tool nobody can reach — including one hidden only under some
+// configurations, which is hidden under the others.
 func TestEveryHiddenToolIsIndexedOrWrittenDownAsAnException(t *testing.T) {
 	reg := tool.NewRegistry()
 	for _, tl := range tool.Builtins() {

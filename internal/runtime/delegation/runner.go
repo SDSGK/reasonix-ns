@@ -42,10 +42,8 @@ type RunnerOptions struct {
 	// one provider request each.
 	Scheduler *writeclaim.SubagentScheduler
 	// OptimisticClaims makes a writer-capable child hold only the path it is
-	// writing rather than the whole workspace up front. Two children then work
-	// at once, and each write takes its own path for as long as it runs. False
-	// keeps the strict behaviour: every writer claims the whole workspace, so
-	// writers run one at a time.
+	// writing, not the whole workspace up front. False keeps the strict
+	// behaviour: every writer claims the workspace, so writers run one by one.
 	OptimisticClaims bool
 }
 
@@ -369,14 +367,11 @@ func queuedPhase(held writeclaim.Held) string {
 	return childPhaseQueued
 }
 
-// writeClaimFor is what a dispatched run may write. A spawn task cannot
-// declare paths, so a writer claims the whole workspace: that is what keeps it
-// off the paths the parent writes while it runs.
-//
-// Under optimistic claims the claim reserves nothing up front: two children
-// then work at once, and each write takes only its own path for as long as it
-// runs. The whole-workspace scope stays on the claim, because that is what the
-// run may write at all and what the audit compares it against.
+// writeClaimFor is what a dispatched run may write. A spawn task cannot declare
+// paths, so a writer claims the whole workspace — that keeps it off the paths
+// the parent writes. Under optimistic claims it reserves nothing up front and
+// each write takes its own path; the run's scope stays whole-workspace because
+// that is what the run may write at all and what the audit compares it against.
 func (r *Runner) writeClaimFor(run *StartedRun) writeclaim.WritePathSet {
 	if run.readOnly {
 		return writeclaim.WritePathSet{}

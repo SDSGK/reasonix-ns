@@ -100,11 +100,9 @@ func (t *SubagentResultTool) Execute(ctx context.Context, args json.RawMessage) 
 		return "", fmt.Errorf("subagent result retrieval requires a persisted parent session")
 	}
 
-	// A run that is still working has no answer yet. Waiting for it is one
-	// call that ends with the answer, where polling is many calls that end
-	// with the same refusal: a turn that keeps re-reading a running run
-	// brings nothing back, and that is what the progress watch counts as a
-	// round without progress.
+	// A run that is still working has no answer yet. Waiting is one call that
+	// ends with the answer; polling is many that end with the same refusal,
+	// which the progress watch counts as a round without progress.
 	if p.WaitSeconds > 0 {
 		wake := tool.SteerWakeFrom(ctx).Current()
 		status, err := t.store.WaitForResult(ctx, p.Ref, time.Duration(p.WaitSeconds)*time.Second, wake)

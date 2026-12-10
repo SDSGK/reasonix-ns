@@ -148,11 +148,8 @@ func descriptionNamesRetiredTool(description string, retired []string) []string 
 		if strings.Contains(description, "`"+name+"`") || strings.Contains(description, name+"(") {
 			report(name)
 		}
-		// A name listed beside another tool names tools too: one of the two
-		// cannot be prose, and a description that lists them both meant the
-		// tools. The one it is listed beside may be a tool that still exists -
-		// "(bash or task)" names the two of them the same way "task" beside
-		// "fleet" did.
+		// A name listed beside another tool names tools too: "(bash or task)"
+		// names the two of them the same way "task" beside "fleet" did.
 		for _, other := range toolNamesBeside {
 			if other == name {
 				continue

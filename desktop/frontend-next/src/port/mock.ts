@@ -70,16 +70,9 @@ export class MockPort extends MockWorkspace implements AgentPort {
   private assigned: RoleAssignments = {
     web_search: "",
     roles: [
-      { key: "planner", model: "", answers: "chat" },
-      { key: "subagent", model: "deepseek/deepseek-flash", answers: "chat" },
-      { key: "vision", model: "", answers: "chat" },
-      { key: "guardian", model: "", answers: "chat" },
-      { key: "recovery", model: "", answers: "chat" },
-      { key: "triage", model: "", answers: "chat" },
-      { key: "decision", model: "", answers: "decision" },
-      { key: "advisor", model: "", answers: "chat" },
-      { key: "title", model: "", answers: "chat" },
-    ],
+      { key: "planner", model: "", answers: "chat" }, { key: "subagent", model: "deepseek/deepseek-flash", answers: "chat" }, { key: "vision", model: "", answers: "chat" },
+      { key: "guardian", model: "", answers: "chat" }, { key: "recovery", model: "", answers: "chat" }, { key: "triage", model: "", answers: "chat" },
+      { key: "decision", model: "", answers: "decision" }, { key: "advisor", model: "", answers: "chat" }, { key: "title", model: "", answers: "chat" }],
     efforts: {},
   };
 

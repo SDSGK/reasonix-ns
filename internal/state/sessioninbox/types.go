@@ -113,10 +113,9 @@ type InboxItemMeta struct {
 	BlockReason string    `json:"blockReason,omitempty"`
 	BlockCode   BlockCode `json:"blockCode,omitempty"`
 	RunID       string    `json:"runId,omitempty"`
-	// OriginalIntent is what this item was before a pause rewrote it. A steer
-	// that reached a paused queue was kept as a follow-up so the message
-	// would not be lost; when the pause lifts it is a steer again, and a
-	// follow-up the user really wanted carries no such memory.
+	// OriginalIntent is what this item was before a pause rewrote it: a steer
+	// kept as a follow-up so the message was not lost, a steer again once the
+	// pause lifts. A follow-up the user wanted carries no such memory.
 	OriginalIntent InboxIntent `json:"originalIntent,omitempty"`
 }
 

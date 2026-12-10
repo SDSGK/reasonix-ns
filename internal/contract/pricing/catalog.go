@@ -69,14 +69,9 @@ var chineseStatutoryHolidays = []string{
 const checkedOn = "2026-11-24"
 
 // deepseekCheckedOn is when the DeepSeek rows were last read off that vendor's
-// page. Separate from checkedOn, because confirming one vendor's prices says
-// nothing about another's and a shared date would claim that it did.
-//
-// Re-read 2026-12-09 against the vendor's own pricing page: flash and v4-pro
-// in both currencies, cache-hit / cache-miss / output, off-peak and peak, all
-// still read as they are written here — so the numbers did not move and only
-// the date does. The peak window below was checked the same day and still
-// matches what the page publishes.
+// page — separate from checkedOn, because confirming one vendor's prices says
+// nothing about another's. Re-read 2026-12-09: the numbers did not move, only
+// the date does.
 const deepseekCheckedOn = "2026-12-09"
 
 // mimoCheckedOn is when the V2.6 rows were read off the vendor's own docs.

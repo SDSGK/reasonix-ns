@@ -213,12 +213,9 @@ func (s *Store) setPaused(paused bool, code PauseCode) error {
 	if !paused {
 		next.Recovered = false
 		next.RecoveredN = 0
-		// A pause holds a message that was a steer as a follow-up, so that
-		// it would not be lost. Now that the pause lifts, it is a steer
-		// again: the rewrite was a way to hold the message, never a
-		// decision about what it was. Only the messages that were rewritten
-		// carry that memory, so a follow-up the person really wanted stays
-		// one.
+		// A pause held a steer as a follow-up so it would not be lost. The pause
+		// lifting makes it a steer again: the rewrite held the message, it never
+		// decided what it was — and one the person wanted stays a follow-up.
 		for i := range next.Items {
 			it := &next.Items[i]
 			if it.State == StateQueued && it.Intent == IntentFollowup && it.OriginalIntent == IntentSteer {
@@ -354,10 +351,9 @@ func (s *Store) ConvertIntent(id string, intent InboxIntent) error {
 	}
 	previous := next.Items[i].Intent
 	next.Items[i].Intent = intent
-	// A steer that became a follow-up is remembered as one. The rewrite is a
-	// way to keep a message that reached a paused queue from being lost, and
-	// it is undone when the pause lifts - so the intent it had is kept, not
-	// thrown away with the rewrite.
+	// A steer that became a follow-up is remembered as one: the rewrite kept a
+	// message from a paused queue from being lost, and is undone when the pause
+	// lifts — so the intent it had is kept rather than thrown away.
 	if previous == IntentSteer && intent == IntentFollowup && next.Items[i].OriginalIntent == "" {
 		next.Items[i].OriginalIntent = previous
 	}
