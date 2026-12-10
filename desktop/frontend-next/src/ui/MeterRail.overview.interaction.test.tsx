@@ -127,7 +127,7 @@ describe("the session overview behind the cache meter", () => {
     const rows = lines.map((r) => r.textContent);
     expect(rows[0]).toContain("压缩");
     expect(rows[0]).toContain("—");
-    expect(rows[1]).toContain("主代理");
+    expect(rows[1]).toContain("主循环");
     expect(rows[1]).toContain("¥3.20");
     expect(lines[1]!.getAttribute("title")).toContain("76%");
     const price = card().querySelectorAll(".studio-overview-row")[0]!.querySelector("b[title]");

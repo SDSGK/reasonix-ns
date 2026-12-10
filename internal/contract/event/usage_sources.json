@@ -1,0 +1,23 @@
+{
+  "sources": [
+    "executor",
+    "planner",
+    "subagent",
+    "compaction",
+    "classifier",
+    "title",
+    "capability-router",
+    "recovery-reviewer",
+    "goal-evaluator",
+    "prompt-refine",
+    "commit-message",
+    "injection-screen",
+    "wiki-narrative",
+    "advisor",
+    "best-of",
+    "best-of-judge",
+    "deepseek-search",
+    "deepseek-fetch",
+    "side"
+  ]
+}

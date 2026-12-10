@@ -111,7 +111,12 @@ export function effortDescription(value: string, forcedThinking = false, cheapes
 
 /** The rows the effort picker offers. An endpoint that reported no levels has
  *  not said "none" — it has said nothing, so rather than invent a rung the one
- *  row here points at where the capability is declared. */
+ *  row here points at where the capability is declared.
+ *
+ *  How deep a level is comes from the list the endpoint declared: that list is
+ *  in depth order, so a level the kernel names and this build has never heard
+ *  of still lands in the right place. A table here could only ever know the
+ *  levels it was written with, and put every other one at the bottom. */
 export function effortMenu(efforts: string[], modelLabel: string, onDeclare: string, modes: ModelMode[] = [], forcedThinking = false) {
   const declared = efforts.length > 0;
   const cheapest = cheapestEffort(efforts);
@@ -124,7 +129,7 @@ export function effortMenu(efforts: string[], modelLabel: string, onDeclare: str
       meta: effortApi(value),
       badge: value === "auto" ? t("composer.recommended") : undefined,
       recommended: value === "auto",
-      strength: value === "disabled" || value === "none" ? 0 : ({ auto: 1, low: 1, medium: 2, high: 3, xhigh: 4, max: 4 } as Record<string, number>)[value.toLowerCase()] ?? 1,
+      strength: value === "disabled" || value === "none" ? 0 : Math.max(1, efforts.indexOf(value) + 1),
       desc: effortDescription(value, forcedThinking, cheapest),
     })),
     ...modes.map((mode, i) => ({

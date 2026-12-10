@@ -5,6 +5,10 @@ import { parseEffortLevels } from "./provider_compat";
 
 // The wire vocabulary in depth order, so chips read shallow to deep whatever
 // order a declaration was stored in. Levels outside it follow in their own order.
+//
+// This is the order the levels are read in, not the set of them: which levels
+// a model accepts comes from the endpoint, and a level it names that is not
+// here is still offered - after these, in the order it named it.
 const DEPTH = ["none", "disabled", "minimal", "low", "medium", "high", "xhigh", "max"];
 
 // A protocol with a fixed vocabulary, or none at all, leaves a declared list
@@ -142,6 +146,9 @@ function withDefault(levels: string[], def?: string): ModelEffort {
 }
 
 function candidates(own: string[], inherited: string[]): string[] {
+  // The depth order is this build's: the levels below are the ones every
+  // ladder is made of, and they read shallow to deep. A level the endpoint
+  // names that is not one of them follows in the order the endpoint named it.
   const out = [...DEPTH];
   for (const level of [...inherited, ...own]) if (!out.includes(level)) out.push(level);
   return out;

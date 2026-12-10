@@ -1,5 +1,6 @@
 import { t } from "../i18n";
 import { money } from "../i18n/format";
+import { usageSourceName } from "../i18n/usage_sources";
 import type { SessionUsage } from "../port/session";
 import type { CostQuote } from "../port/wire";
 import { cacheRate, costSay, outputRatio, sessionTokens, sourceTokens, warmCacheRate, type CostSay } from "../state/overview";
@@ -18,21 +19,6 @@ function clock(ms: number): string {
   if (h > 0) return t("common.h_h_m_m", { h, m });
   if (m > 0) return t("common.m_m_s_s", { m, s });
   return t("session.s_s", { s });
-}
-
-// The labels of the usage sources the kernel names; any other source is shown by its own id.
-function sourceName(id: string): string {
-  switch (id) {
-    case "executor": return t("session.main_agent");
-    case "subagent": return t("common.subagents");
-    case "planner": return t("session.planning");
-    case "compaction": return t("session.compaction");
-    case "title": return t("session.session_title");
-    case "classifier": return t("session.classifier");
-    case "goal-evaluator": return t("session.goal_evaluation");
-    case "web-search": return t("common.web_search");
-    default: return id;
-  }
 }
 
 function cost(say: CostSay, hide: boolean): { text: string; note: string } {
@@ -93,7 +79,7 @@ export function SessionOverviewCard({ usage, quote, hideAmounts, onContext, clas
                 const detail = `${t("session.requests_tokens_cache_cost")}: ${src.requests} · ${tokens(sourceTokens(src))} · ${percent(cacheRate(src.cacheHit, src.cacheMiss, src.cacheUnknown ?? 0))} · ${c.text}`;
                 return (
                   <div className="studio-overview-row" key={src.source} title={detail}>
-                    <span>{sourceName(src.source)}</span>
+                    <span>{usageSourceName(src.source)}</span>
                     <i aria-hidden="true"><u style={{ width: `${pricedTotal > 0 ? Math.max(priced[i] > 0 ? 2 : 0, (priced[i] / pricedTotal) * 100) : 0}%` }} /></i>
                     <b title={c.note || undefined}>{c.text}</b>
                   </div>

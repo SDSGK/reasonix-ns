@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { t } from "../../i18n";
 import { Spark } from "../Spark";
 import { money, moneyList, tokens } from "../../i18n/format";
+import { usageSourceName } from "../../i18n/usage_sources";
 import type { CurrencyAmount, Metrics } from "../../state/session";
 import { DEFAULT_CURRENCY } from "../../state/usage";
 import type { WalletLine, WalletReading } from "../../port/port";
@@ -16,15 +17,6 @@ const REASON: Record<string, string> = {
   no_price: "usage.no_pricing_reported",
   mixed_original_currencies: "usage.currencies_not_combined",
   display_unavailable: "usage.display_currency_unavailable",
-};
-
-const SRC: Record<string, string> = {
-  executor: "usage.main_loop",
-  subagent: "common.subagents",
-  compaction: "session.compaction",
-  planner: "session.planning",
-  classifier: "chat.classifying",
-  title: "memory.titling",
 };
 
 interface Props {
@@ -73,7 +65,7 @@ export function Cost({ metrics, wallet, account, onRefreshWallet }: Props) {
         </div>
       )}
       {metrics.alt && <p className="mnote">{t("usage.two_settlement_currencies_do_not")}</p>}
-      {sources.map(([k, list]) => <Row key={k} k={t(SRC[k] ?? k)} v={amounts(list)} />)}
+      {sources.map(([k, list]) => <Row key={k} k={usageSourceName(k)} v={amounts(list)} />)}
       <WalletRows wallet={wallet} account={account} onRefresh={onRefreshWallet} />
       {metrics.rounds.length > 1 && (
         <div className="sparkbox">
