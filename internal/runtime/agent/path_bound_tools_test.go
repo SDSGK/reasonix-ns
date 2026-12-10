@@ -168,7 +168,7 @@ func TestAgentReserveParentWriteSkipsSubagentDepth(t *testing.T) {
 	sched := writeclaim.NewSubagentScheduler(4, 2)
 	a := &Agent{agentConfig: agentConfig{writeWorkspaceRoot: root, subagentDepth: 1}, svc: agentServices{writeScheduler: sched}}
 	inner := &recordingWriter{name: "write_file", writesPaths: true}
-	release, err := a.reserveParentWrite(inner, mustJSON(t, map[string]string{
+	release, err := a.reserveParentWrite(t.Context(), inner, mustJSON(t, map[string]string{
 		"path": filepath.Join(root, "a.md"), "content": "x",
 	}), false, nil)
 	if err != nil {
@@ -186,7 +186,7 @@ func TestAgentReserveParentWriteHoldsClaim(t *testing.T) {
 	sched := writeclaim.NewSubagentScheduler(4, 2)
 	a := &Agent{agentConfig: agentConfig{writeWorkspaceRoot: root, subagentDepth: 0}, svc: agentServices{writeScheduler: sched}}
 	inner := &recordingWriter{name: "write_file", writesPaths: true}
-	release, err := a.reserveParentWrite(inner, mustJSON(t, map[string]string{
+	release, err := a.reserveParentWrite(t.Context(), inner, mustJSON(t, map[string]string{
 		"path": filepath.Join(root, "a.md"), "content": "x",
 	}), false, nil)
 	if err != nil {

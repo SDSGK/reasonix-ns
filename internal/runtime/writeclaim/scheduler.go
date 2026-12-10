@@ -6,9 +6,15 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"time"
 
 	"reasonix/internal/contract/agentgraph"
 )
+
+// writeRetryInterval is how often a waiting writer looks again at the claims.
+// Short enough that a write held for a moment is not felt, long enough that a
+// busy session does not spin on the scheduler's mutex.
+const writeRetryInterval = 25 * time.Millisecond
 
 // SubagentSlotStatus is the queue lifecycle shown for background sub-agent
 // items that share the session scheduler.
@@ -61,6 +67,19 @@ type claim struct {
 	label string
 }
 
+// WriterRole says who is asking for a write reservation. The two roles are
+// kept apart because they are not peers: the parent writes in the
+// conversation the user is reading, and a child writes in a background run
+// nobody is waiting on.
+type WriterRole int
+
+const (
+	// RoleParent is the main agent's own write.
+	RoleParent WriterRole = iota
+	// RoleChild is a background sub-agent's write.
+	RoleChild
+)
+
 // SubagentScheduler is a session-scoped concurrency controller shared by
 // spawn_agents, profile skills, and nested sub-agents.
 type SubagentScheduler struct {
@@ -76,6 +95,11 @@ type SubagentScheduler struct {
 	// Execute. They block overlapping subagent claims without consuming a
 	// subagent concurrency slot (parent is not a subagent).
 	parentClaims []claim
+	// childWrites are the paths a background sub-agent is writing right now.
+	// They are a pool of their own: a child's write in progress is not the
+	// parent's, and putting the two in one pool is what let a background run
+	// stand in front of the conversation's own write.
+	childWrites []claim
 
 	// waiters hold non-nested acquires, drained heaviest first (arrival order
 	// within equal priority).
@@ -188,44 +212,118 @@ func (s *SubagentScheduler) abandonWaiter(w *schedulerWaiter, req AcquireRequest
 }
 
 // TryClaimWritePaths checks whether paths conflict with active claims without
-// taking a concurrency slot. Used for diagnostics; prefer ReserveParentWrite
-// for parent agent writes so the check is not TOCTOU with subagent Acquire.
+// taking a concurrency slot. Used for diagnostics; prefer ReserveWriteFor
+// for real writes so the check is not TOCTOU with a subagent Acquire.
 func (s *SubagentScheduler) TryClaimWritePaths(paths WritePathSet) error {
 	if s == nil || paths.Empty() {
 		return nil
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.conflictLocked(paths)
+	err, _ := s.conflictForRoleLocked(RoleParent, paths)
+	return err
 }
+
+// WriteRequest is one writer's reservation of a set of paths.
+type WriteRequest struct {
+	// Paths are the paths the write touches. Empty means a read-only call.
+	Paths WritePathSet
+	// Role says who is writing. The two roles are not peers: the parent
+	// writes in the conversation the user is reading, and a child writes in a
+	// background run nobody is waiting on.
+	Role WriterRole
+	// WaitFor is how long the caller waits for a path another writer holds
+	// right now before it gives up. Zero means it does not wait.
+	WaitFor time.Duration
+}
+
+// The two sides wait for different lengths of time. The parent waits longer:
+// it is the one the user is watching, and a child writing one file is over in
+// a moment. A child does not wait for the parent at all — the parent is the
+// conversation, and a background run that cannot write one path is told so
+// and picks another.
+const (
+	parentWriteWait = 5 * time.Second
+	childWriteWait  = 2 * time.Second
+)
+
+// ParentWriteWait is how long the main agent's own write waits for a
+// background run that holds the same path.
+func ParentWriteWait() time.Duration { return parentWriteWait }
+
+// ChildWriteWait is how long a background run's write waits for another
+// background run that holds the same path.
+func ChildWriteWait() time.Duration { return childWriteWait }
 
 // ReserveWrite holds paths against every live claim for one write-tool Execute,
 // without taking a slot. Used by the parent, which declares nothing up front,
 // and by a run writing a path granted after it started — which the scheduler
-// never proved against the runs already going. Both fail rather than queue: a
-// caller inside a tool call holding paths is the shape a deadlock needs.
+// never proved against the runs already going.
 func (s *SubagentScheduler) ReserveWrite(paths WritePathSet) (release func(), err error) {
+	return s.ReserveWriteFor(context.Background(), WriteRequest{Paths: paths, Role: RoleParent})
+}
+
+// ReserveWriteFor holds paths for one write-tool Execute, waiting out the
+// writer that holds them when the caller asked to wait.
+//
+// The parent's own write waits for a background run's write rather than being
+// refused: a child writing one file is over in a moment, and a refusal here
+// is the conversation losing a turn to work nobody is reading. The other way
+// round is not symmetric — a child does not wait for the parent, because the
+// child is the one that can pick a different path.
+func (s *SubagentScheduler) ReserveWriteFor(ctx context.Context, req WriteRequest) (release func(), err error) {
 	noop := func() {}
-	if s == nil || paths.Empty() {
+	if s == nil || req.Paths.Empty() {
 		return noop, nil
 	}
-	s.mu.Lock()
-	if err := s.conflictLocked(paths); err != nil {
-		s.mu.Unlock()
-		return noop, err
+	if ctx == nil {
+		ctx = context.Background()
 	}
-	s.parentClaims = append(s.parentClaims, claim{paths: paths, label: parentWriteLabel})
-	s.mu.Unlock()
+	deadline := time.Now().Add(req.WaitFor)
+	for {
+		s.mu.Lock()
+		err, waitable := s.conflictForRoleLocked(req.Role, req.Paths)
+		if err == nil {
+			s.holdLocked(req.Role, req.Paths)
+			s.mu.Unlock()
+			return s.makeWriteRelease(req.Role, req.Paths), nil
+		}
+		s.mu.Unlock()
+		if !waitable || req.WaitFor <= 0 || !time.Now().Before(deadline) {
+			return noop, err
+		}
+		select {
+		case <-ctx.Done():
+			return noop, ctx.Err()
+		case <-time.After(writeRetryInterval):
+		}
+	}
+}
 
+// holdLocked records the paths the writer holds while its write runs.
+func (s *SubagentScheduler) holdLocked(role WriterRole, paths WritePathSet) {
+	switch role {
+	case RoleChild:
+		s.childWrites = append(s.childWrites, claim{paths: paths, label: childWriteLabel})
+	default:
+		s.parentClaims = append(s.parentClaims, claim{paths: paths, label: parentWriteLabel})
+	}
+}
+
+func (s *SubagentScheduler) makeWriteRelease(role WriterRole, paths WritePathSet) func() {
 	var once sync.Once
 	return func() {
 		once.Do(func() {
 			s.mu.Lock()
-			s.parentClaims = removeClaim(s.parentClaims, paths)
+			if role == RoleChild {
+				s.childWrites = removeClaim(s.childWrites, paths)
+			} else {
+				s.parentClaims = removeClaim(s.parentClaims, paths)
+			}
 			s.pumpWaitersLocked()
 			s.mu.Unlock()
 		})
-	}, nil
+	}
 }
 
 // ActiveWriterClaims returns a snapshot of subagent + parent write claims.
@@ -235,28 +333,71 @@ func (s *SubagentScheduler) ActiveWriterClaims() []WritePathSet {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := make([]WritePathSet, 0, len(s.activeClaims)+len(s.parentClaims))
-	for _, c := range append(slices.Clone(s.activeClaims), s.parentClaims...) {
+	out := make([]WritePathSet, 0, len(s.activeClaims)+len(s.parentClaims)+len(s.childWrites))
+	for _, c := range append(append(slices.Clone(s.activeClaims), s.parentClaims...), s.childWrites...) {
 		out = append(out, c.paths)
 	}
 	return out
 }
 
-func (s *SubagentScheduler) conflictLocked(paths WritePathSet) error {
+// conflictForRoleLocked answers whether this writer may hold paths now, and
+// whether waiting could help. A wait helps only for a write that is running
+// and will end; a claim held for a whole run is a choice, and the answer to
+// it is a different path.
+//
+// A whole-workspace claim is a statement of reach, not of an actual write.
+// Two of them are answered by the strict setting, which reserves the whole
+// workspace for one run at a time; a whole claim against a named path is
+// answered by the named write itself, and only that write is exclusive.
+func (s *SubagentScheduler) conflictForRoleLocked(role WriterRole, paths WritePathSet) (error, bool) {
 	if paths.Empty() {
-		return nil
+		return nil, false
 	}
+	// A run's declared write scope is a standing claim. Under the optimistic
+	// setting it reserves nothing and collides with nothing; under the strict
+	// one it is the whole workspace, and only another run can be told to wait.
 	for _, active := range s.activeClaims {
 		if active.paths.Overlaps(paths) {
-			return fmt.Errorf("%w: it is claimed by a running background sub-agent; write a different path, or wait for that sub-agent to finish", ErrWritePathBusy)
+			return fmt.Errorf("%w: it is claimed by a running background sub-agent; write a different path, or wait for that sub-agent to finish", ErrWritePathBusy), false
 		}
+	}
+	if role == RoleChild {
+		// The parent's write in progress is the conversation's own. A child
+		// does not wait for it: it is told, and it picks another path.
+		for _, active := range s.parentClaims {
+			if writesOverlap(active.paths, paths) {
+				return fmt.Errorf("%w: the main agent is writing it right now; write a different path, or retry in a moment", ErrWritePathBusy), false
+			}
+		}
+		for _, active := range s.childWrites {
+			if writesOverlap(active.paths, paths) {
+				return fmt.Errorf("%w: another background sub-agent is writing it right now; retry in a moment", ErrWritePathBusy), true
+			}
+		}
+		return nil, false
 	}
 	for _, active := range s.parentClaims {
-		if active.paths.Overlaps(paths) {
-			return fmt.Errorf("%w: another write to it is in progress; retry in a moment", ErrWritePathBusy)
+		if writesOverlap(active.paths, paths) {
+			return fmt.Errorf("%w: another write to it is in progress; retry in a moment", ErrWritePathBusy), false
 		}
 	}
-	return nil
+	for _, active := range s.childWrites {
+		if writesOverlap(active.paths, paths) {
+			return fmt.Errorf("%w: a background sub-agent is writing it right now; retry in a moment", ErrWritePathBusy), true
+		}
+	}
+	return nil, false
+}
+
+// writesOverlap reports whether two in-flight writes touch the same file.
+// A whole-workspace claim does not: it says where a writer may land, and the
+// named write is what actually lands. Two whole claims are left to the
+// strict setting, which is where a run that declared nothing is answered.
+func writesOverlap(a, b WritePathSet) bool {
+	if a.WholeWorkspace || b.WholeWorkspace {
+		return false
+	}
+	return a.Overlaps(b)
 }
 
 func (s *SubagentScheduler) makeRelease(req AcquireRequest) func() {
@@ -274,6 +415,9 @@ func (s *SubagentScheduler) makeRelease(req AcquireRequest) func() {
 // parentWriteLabel names the claim a parent's own write tool holds.
 const parentWriteLabel = "the main agent's write in progress"
 
+// childWriteLabel names the claim a background sub-agent's write holds.
+const childWriteLabel = "a background sub-agent's write in progress"
+
 // canStartLocked answers whether the request may run, and when it may not, which
 // constraint said so. The cause is a value rather than a sentence because two of
 // them are answered by a setting and the third only by a path or an edge, and a
@@ -288,8 +432,21 @@ func (s *SubagentScheduler) canStartLocked(req AcquireRequest) (bool, Held) {
 	if s.maxWriters > 0 && s.activeWriters >= s.maxWriters {
 		return false, Held{Cause: agentgraph.WaitWriters}
 	}
-	for _, active := range slices.Concat(s.activeClaims, s.parentClaims) {
+	for _, active := range s.activeClaims {
 		if active.paths.Overlaps(req.WritePaths) {
+			return false, Held{
+				Cause: agentgraph.WaitClaim, By: active.label,
+				Whole: active.paths.WholeWorkspace && req.WritePaths.WholeWorkspace,
+			}
+		}
+	}
+	// A write the parent has in progress keeps the path to itself: a run that
+	// starts now would prove nothing against the write that is already there.
+	// Only a named path counts. A whole-workspace reservation is the parent
+	// running a command whose targets cannot be read off it, and holding every
+	// run behind it would queue the batch behind one shell call.
+	for _, active := range s.parentClaims {
+		if writesOverlap(active.paths, req.WritePaths) {
 			return false, Held{
 				Cause: agentgraph.WaitClaim, By: active.label,
 				Whole: active.paths.WholeWorkspace && req.WritePaths.WholeWorkspace,

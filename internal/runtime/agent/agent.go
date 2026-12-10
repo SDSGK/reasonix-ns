@@ -28,6 +28,7 @@ import (
 	"reasonix/internal/runtime/capability"
 	"reasonix/internal/runtime/plancontract"
 	"reasonix/internal/runtime/taskpolicy"
+	"reasonix/internal/runtime/writeclaim"
 	"reasonix/internal/safety/evidence"
 	"reasonix/internal/safety/sandbox"
 	"reasonix/internal/state/checkpoint"
@@ -771,13 +772,17 @@ func usageSourceOrDefault(source, fallback string) string {
 // reserveParentWrite holds write claims for the duration of a parent-agent
 // write tool call. Returns a no-op release when reservation is not needed
 // (subagent, read-only, no scheduler, or non-write tool).
-func (a *Agent) reserveParentWrite(runTool tool.Tool, args json.RawMessage, readOnly bool, declared []string) (release func(), err error) {
+//
+// The parent waits out a background run that is writing the same path rather
+// than being refused: the child is over in a moment, and a refusal here is
+// the conversation losing a turn to work nobody is reading.
+func (a *Agent) reserveParentWrite(ctx context.Context, runTool tool.Tool, args json.RawMessage, readOnly bool, declared []string) (release func(), err error) {
 	noop := func() {}
 	if a == nil || a.svc.writeScheduler == nil || a.subagentDepth > 0 || readOnly || runTool == nil {
 		return noop, nil
 	}
 	if len(declared) > 0 {
-		return a.reserveDeclaredWrite(declared)
+		return a.reserveDeclaredWrite(ctx, declared)
 	}
 	name := runTool.Name()
 	if !parentWriteGuardTarget(name) {
@@ -787,7 +792,9 @@ func (a *Agent) reserveParentWrite(runTool tool.Tool, args json.RawMessage, read
 	if err != nil {
 		return noop, err
 	}
-	return a.svc.writeScheduler.ReserveWrite(claim)
+	return a.svc.writeScheduler.ReserveWriteFor(ctx, writeclaim.WriteRequest{
+		Paths: claim, Role: writeclaim.RoleParent, WaitFor: writeclaim.ParentWriteWait(),
+	})
 }
 
 // Run appends the user input and drives the tool loop until the model returns a

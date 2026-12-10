@@ -67,7 +67,11 @@ func (w pathBoundWriter) Execute(ctx context.Context, args json.RawMessage) (str
 		}
 		// Granted or not, every write outside the declared set reserves: a
 		// grant says this run may be here, never that another may not.
-		release, err := w.sched.ReserveWrite(writeclaim.WritePathSet{Paths: []string{p}})
+		release, err := w.sched.ReserveWriteFor(ctx, writeclaim.WriteRequest{
+			Paths:   writeclaim.WritePathSet{Paths: []string{p}},
+			Role:    writeclaim.RoleChild,
+			WaitFor: writeclaim.ChildWriteWait(),
+		})
 		if err != nil {
 			return "", fmt.Errorf("%w: %s", err, p)
 		}

@@ -53,7 +53,11 @@ func (w roleWiring) delegation(in delegationInputs) (*delegation.Runner, *skillS
 		Identity:      in.sub.identity,
 		RunOptions:    w.skillRunOptions(in),
 		Life:          in.life,
-		Scheduler:     spawnScheduler(in.sub.scheduler),
+		Scheduler:     spawnScheduler(in.sub.scheduler, w.cfg.SubagentClaimsOptimistic()),
+		// A child that declared no write_paths holds only the path it is
+		// writing, so two of them work at once. The strict reading keeps every
+		// writer to the whole workspace, and writers run one at a time.
+		OptimisticClaims: w.cfg.SubagentClaimsOptimistic(),
 	})
 	if !in.opts.Ablation.Off(ablation.Subagent) {
 		addDelegationTools(w.reg, runner, in.store, in.root)

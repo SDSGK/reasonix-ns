@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"reasonix/internal/contract/agentgraph"
 	"reasonix/internal/contract/event"
 	"reasonix/internal/contract/provider"
 	"reasonix/internal/contract/tool"
@@ -40,6 +41,12 @@ type RunnerOptions struct {
 	// a slot for as long as it runs, so stacked batches queue rather than open
 	// one provider request each.
 	Scheduler *writeclaim.SubagentScheduler
+	// OptimisticClaims makes a writer-capable child hold only the path it is
+	// writing rather than the whole workspace up front. Two children then work
+	// at once, and each write takes its own path for as long as it runs. False
+	// keeps the strict behaviour: every writer claims the whole workspace, so
+	// writers run one at a time.
+	OptimisticClaims bool
 }
 
 type Runner struct{ RunnerOptions }
@@ -272,6 +279,12 @@ func (s *StartedRun) Run(ctx context.Context) (RunOutput, error) {
 	s.sink.progress.notePhase(childPhaseRunning)
 	startedAt := time.Now()
 	childCtx := agent.WithUserImages(ctx, agent.SubagentImageCandidates(s.ctx))
+	// The grant carries what this run may write, so a write it makes can be
+	// fenced against the writes another run is making. Without it a run under
+	// an optimistic claim would hold nothing and collide with nothing.
+	if !s.readOnly {
+		childCtx = writeclaim.WithGrant(childCtx, writeclaim.NewWriteGrant(s.runner.writeClaimFor(s)))
+	}
 	runChild := agent.RunSubAgentWithSession
 	if s.readOnly {
 		runChild = agent.RunReadOnlySubAgentWithSession
@@ -313,13 +326,18 @@ func (r *Runner) RunInBackground(run *StartedRun) {
 		defer stop()
 	}
 
-	run.sink.progress.notePhase(childPhaseQueued)
+	run.sink.progress.notePhase(childPhaseDispatched)
 	release, err := r.Scheduler.Acquire(ctx, writeclaim.AcquireRequest{
 		Writer:     !run.readOnly,
 		WritePaths: r.writeClaimFor(run),
 		Label:      run.spec.Title,
-		OnQueued: func(writeclaim.Held) error {
-			run.sink.progress.notePhase(childPhaseQueued)
+		OnQueued: func(held writeclaim.Held) error {
+			// The run is waiting, and what waits it is named: a reader who
+			// cannot tell "no slot left" from "another writer holds the
+			// workspace" cannot tell what to wait for.
+			cause := string(held.Cause)
+			r.Store.MarkQueued(run.Ref(), cause)
+			run.sink.progress.notePhase(queuedPhase(held))
 			return nil
 		},
 	})
@@ -328,15 +346,37 @@ func (r *Runner) RunInBackground(run *StartedRun) {
 		return
 	}
 	defer release()
+	// It has its slot now, so it is working rather than waiting.
+	r.Store.ClearQueued(run.Ref())
 	// Nobody is waiting on this one: the run records its own outcome and
 	// failure in the store, which is where a reader finds it. The error is
 	// therefore dropped on purpose, not overlooked.
 	_, _ = run.Run(ctx)
 }
 
+// queuedPhase names what a waiting run waits for. The reason is what a reader
+// needs: "no slot left" and "another writer has the workspace" call for
+// different patience, and one word for both tells them nothing.
+func queuedPhase(held writeclaim.Held) string {
+	switch held.Cause {
+	case agentgraph.WaitSlots:
+		return childPhaseQueuedSlots
+	case agentgraph.WaitWriters:
+		return childPhaseQueuedWriters
+	case agentgraph.WaitClaim:
+		return childPhaseQueuedClaim
+	}
+	return childPhaseQueued
+}
+
 // writeClaimFor is what a dispatched run may write. A spawn task cannot
 // declare paths, so a writer claims the whole workspace: that is what keeps it
 // off the paths the parent writes while it runs.
+//
+// Under optimistic claims the claim reserves nothing up front: two children
+// then work at once, and each write takes only its own path for as long as it
+// runs. The whole-workspace scope stays on the claim, because that is what the
+// run may write at all and what the audit compares it against.
 func (r *Runner) writeClaimFor(run *StartedRun) writeclaim.WritePathSet {
 	if run.readOnly {
 		return writeclaim.WritePathSet{}
@@ -344,6 +384,9 @@ func (r *Runner) writeClaimFor(run *StartedRun) writeclaim.WritePathSet {
 	claim, err := writeclaim.WholeWorkspaceWriteClaim(r.WorkspaceRoot)
 	if err != nil {
 		return writeclaim.WritePathSet{}
+	}
+	if r.OptimisticClaims {
+		claim.Optimistic = true
 	}
 	return claim
 }

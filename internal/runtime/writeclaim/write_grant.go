@@ -2,6 +2,7 @@
 package writeclaim
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"sync"
@@ -30,6 +31,22 @@ type WriteGrant struct {
 	mu       sync.Mutex
 	declared WritePathSet
 	granted  []string
+}
+
+// NewWriteGrant opens the grant one delegated run writes inside. The declared
+// set is what scheduling reads: under an optimistic claim it reserves nothing
+// up front, and each write takes only its own path while it executes.
+func NewWriteGrant(declared WritePathSet) *WriteGrant {
+	return &WriteGrant{declared: declared}
+}
+
+// WithGrant puts the run's grant where its tools read it, so a write the run
+// makes can be fenced against the writes another run is making.
+func WithGrant(ctx context.Context, grant *WriteGrant) context.Context {
+	if ctx == nil || grant == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, subagentWriteClaimKey{}, grant)
 }
 
 // Declared returns the up-front claim, which is what scheduling reads. A path

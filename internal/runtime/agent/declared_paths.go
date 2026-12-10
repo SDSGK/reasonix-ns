@@ -28,14 +28,16 @@ func (a *Agent) declareWritePaths(ctx context.Context, plan *toolCallPlan) []str
 
 // reserveDeclaredWrite holds exactly the paths a declaring writer named, or the
 // whole workspace when one falls outside it.
-func (a *Agent) reserveDeclaredWrite(paths []string) (func(), error) {
+func (a *Agent) reserveDeclaredWrite(ctx context.Context, paths []string) (func(), error) {
 	claim, err := writeclaim.NormalizeWritePaths(a.writeWorkspaceRoot, paths)
 	if err != nil {
 		if claim, err = writeclaim.WholeWorkspaceWriteClaim(a.writeWorkspaceRoot); err != nil {
 			return func() {}, err
 		}
 	}
-	return a.svc.writeScheduler.ReserveWrite(claim)
+	return a.svc.writeScheduler.ReserveWriteFor(ctx, writeclaim.WriteRequest{
+		Paths: claim, Role: writeclaim.RoleParent, WaitFor: writeclaim.ParentWriteWait(),
+	})
 }
 
 // observeDeclaredPaths captures the preimage of every declared path. It reports

@@ -129,6 +129,13 @@ func (s *recordingSink) phases(id string) []string {
 
 func asyncSpawner(t *testing.T, prov provider.Provider, pool *writeclaim.SubagentScheduler, life context.Context) (*Spawner, *SubagentStore, string) {
 	t.Helper()
+	return asyncSpawnerWithClaims(t, prov, pool, life, false)
+}
+
+// asyncSpawnerWithClaims opens a spawner whose writers hold the whole workspace
+// (strict) or only the path they are writing (optimistic).
+func asyncSpawnerWithClaims(t *testing.T, prov provider.Provider, pool *writeclaim.SubagentScheduler, life context.Context, optimistic bool) (*Spawner, *SubagentStore, string) {
+	t.Helper()
 	store := NewSubagentStore(testenv.TempDir(t))
 	root := testenv.TempDir(t)
 	runner := NewRunner(RunnerOptions{
@@ -140,8 +147,9 @@ func asyncSpawner(t *testing.T, prov provider.Provider, pool *writeclaim.Subagen
 		RunOptions: func(context.Context, int, *provider.Pricing, int, int) agent.Options {
 			return agent.Options{MaxSteps: 4}
 		},
-		Life:      life,
-		Scheduler: pool,
+		Life:             life,
+		Scheduler:        pool,
+		OptimisticClaims: optimistic,
 	})
 	return NewSpawner(runner), store, root
 }

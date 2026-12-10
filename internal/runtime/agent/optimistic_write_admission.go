@@ -13,7 +13,7 @@ import (
 // legacy opaque effects keep their existing policy until effect coordination.
 func (a *Agent) reserveToolWrite(ctx context.Context, writer tool.Tool, args json.RawMessage, readOnly bool, declared []string) (func(), error) {
 	if a == nil || a.subagentDepth <= 0 {
-		return a.reserveParentWrite(writer, args, readOnly, declared)
+		return a.reserveParentWrite(ctx, writer, args, readOnly, declared)
 	}
 	noop := func() {}
 	if readOnly || writer == nil || a.svc.writeScheduler == nil {
@@ -45,5 +45,7 @@ func (a *Agent) reserveToolWrite(ctx context.Context, writer tool.Tool, args jso
 	if err != nil {
 		return noop, err
 	}
-	return a.svc.writeScheduler.ReserveWrite(claim)
+	return a.svc.writeScheduler.ReserveWriteFor(ctx, writeclaim.WriteRequest{
+		Paths: claim, Role: writeclaim.RoleChild, WaitFor: writeclaim.ChildWriteWait(),
+	})
 }
