@@ -143,6 +143,7 @@ export function Chrome({ port, status, workspace: ws, title, steer, account, hos
             <span aria-hidden="true">⏱</span>
             <b>{t("{n} 个子智能体", { n: agentsRail.total })}</b>
             {agentsRail.running > 0 && <span className="agentrail-live">{t("subagent.badge.running", { n: agentsRail.running })}</span>}
+            {agentsRail.queued > 0 && <span className="agentrail-queued">{t("subagent.badge.queued", { n: agentsRail.queued })}</span>}
             {agentsRail.done > 0 && <span className="agentrail-done">{t("subagent.badge.done", { n: agentsRail.done })}</span>}
             {agentsRail.failed > 0 && <span className="agentrail-failed">{t("subagent.badge.failed", { n: agentsRail.failed })}</span>}
           </button>

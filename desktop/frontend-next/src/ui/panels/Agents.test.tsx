@@ -19,10 +19,19 @@ describe("the Subagents panel for a background child", () => {
   it("reads running while the child works", () => {
     expect(draw("tool")).toContain('data-status="running"');
   });
-  it("counts a queued child as running", () => {
-    const html = draw("queued");
-    expect(html).toContain('data-status="running"');
-    expect(html).toContain("运行中 1 / 共 1");
+  it("reads a child that waits as queued, not as working", () => {
+    const html = draw("queued:slots");
+    expect(html).toContain('data-status="queued"');
+    expect(html).toContain("排队中 · 等一个并发名额");
+  });
+  it("names the bound that holds a waiting child", () => {
+    expect(draw("queued:writers")).toContain("排队中 · 等一个写者名额");
+    expect(draw("queued:claim")).toContain("排队中 · 等另一个写者让出写权");
+  });
+  it("counts a child that waits as one of the batch, but not as running", () => {
+    const html = draw("queued:slots");
+    expect(html).toContain("共 1");
+    expect(html).not.toContain('data-status="running"');
   });
   it("reads delivered once it has finished", () => {
     const html = draw("completed");

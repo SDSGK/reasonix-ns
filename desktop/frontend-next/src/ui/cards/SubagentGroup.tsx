@@ -5,7 +5,7 @@ import type { Item } from "../../state/session";
 import type { AgentPort } from "../../port/port";
 
 type Stopper = Partial<Pick<AgentPort, "stopToolCall">>;
-import { byStateFirst, delegateNames, delegateStatus, isDelegation, type DelegateStatus } from "../delegation";
+import { byStateFirst, delegateNames, delegateQueueLabel, delegateStatus, isDelegation, type DelegateStatus } from "../delegation";
 import { activityVerb } from "../activityEarlier";
 import { shortArgs } from "../args";
 import { useWatched } from "../Cost";
@@ -126,8 +126,9 @@ function AgentRow({ task, status, onStop }: { task: Task; status: DelegateStatus
   const now = status === "running" ? task.children[task.children.length - 1] : undefined;
   const took = task.tool.durationMs ? elapsed(task.tool.durationMs) : "";
   const reading = status === "running" ? [t("subagent.step", { n: Math.max(steps, 1) }), watched ? elapsed(watched) : ""]
-    : status === "done" ? [t("subagent.state.delivered"), steps ? t("subagent.steps", { n: steps }) : "", took]
-      : [status === "refused" ? t("subagent.state.not_run") : t("subagent.state.failed"), took];
+    : status === "queued" ? [delegateQueueLabel(task.tool.queued)]
+      : status === "done" ? [t("subagent.state.delivered"), steps ? t("subagent.steps", { n: steps }) : "", took]
+        : [status === "refused" ? t("subagent.state.not_run") : t("subagent.state.failed"), took];
   return (
     <div className="agent-row" data-status={status} data-call={task.tool.id || undefined}>
       <div className="agent-row-line">

@@ -11,7 +11,7 @@ import type { SessionStatus } from "../port/session";
 // other one's delegates are none of its business.
 const A = "pane-a";
 const B = "pane-b";
-const three = { running: 0, done: 3, failed: 0, total: 3 };
+const three = { running: 0, queued: 0, done: 3, failed: 0, total: 3 };
 
 const status = { workspaceRoot: "/w", running: false } as SessionStatus;
 
@@ -58,7 +58,7 @@ describe("the badge names the session in front", () => {
 
   it("keeps each session's count to itself", () => {
     setAgentsRail(A, three);
-    setAgentsRail(B, { running: 1, done: 0, failed: 0, total: 1 });
+    setAgentsRail(B, { running: 1, queued: 0, done: 0, failed: 0, total: 1 });
 
     chrome(B);
     expect(badge()?.textContent).toContain("1 个子智能体");
@@ -77,7 +77,7 @@ describe("the badge names the session in front", () => {
 describe("the rail's own reading", () => {
   it("gives each session the count it reported", () => {
     setAgentsRail(A, three);
-    setAgentsRail(B, { running: 1, done: 0, failed: 0, total: 1 });
+    setAgentsRail(B, { running: 1, queued: 0, done: 0, failed: 0, total: 1 });
 
     const a = renderHook(() => useAgentsRail(A));
     const b = renderHook(() => useAgentsRail(B));

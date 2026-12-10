@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { t } from "../i18n";
 import { elapsed, tokens } from "../i18n/format";
 import { argOf } from "./args";
-import { byStateFirst, delegateStateLabel, delegateStatus, delegateStatusLabel, runNames, type DelegateStatus } from "./delegation";
+import { byStateFirst, delegateQueueLabel, delegateStateLabel, delegateStatus, delegateStatusLabel, runNames, type DelegateStatus } from "./delegation";
 import { agentsIn } from "./panels/derive";
 import type { Task } from "./panels/Agents";
 import { AgentAvatar, namesOf } from "./cards/SubagentGroup";
@@ -194,7 +194,8 @@ function DeckRow({ task, status, onOpen }: { task: Task; status: DelegateStatus;
   const took = task.tool.durationMs ? elapsed(task.tool.durationMs) : "";
   const reading = status === "running"
     ? [t("subagent.step", { n: Math.max(task.children.length, 1) }), watched ? elapsed(watched) : ""]
-    : [delegateStatusLabel(status), took];
+    : status === "queued" ? [delegateQueueLabel(task.tool.queued), took]
+      : [delegateStatusLabel(status), took];
   return (
     <button type="button" className="ag agent-deck-row" data-status={status} data-action="agent.open" data-target={task.id}
       aria-label={t("subagent.deck.open_full", { name })} title={status === "failed" ? task.tool.err : undefined} onClick={() => onOpen(task.id)}>
@@ -213,7 +214,7 @@ function RunRow({ run, onOpen }: { run: SubagentRun; onOpen?: (ref: string) => v
   const running = run.state === "running";
   const now = useNow(running);
   const took = running ? Math.max(0, now - run.startedAt) : Math.max(0, run.updatedAt - run.startedAt);
-  const reading = [delegateStateLabel(run.state), took > 0 ? elapsed(took) : ""];
+  const reading = [delegateStateLabel(run.state, run.waitCause), took > 0 ? elapsed(took) : ""];
   // A run of a skill is called by what it was asked to do, and the skill's own
   // name follows it: two runs of the same skill are told apart by the brief.
   const names = runNames(run);
@@ -249,6 +250,7 @@ function loose(runs: SubagentRun[], claimed: Set<string>): SubagentRun[] {
  *  the same words the rest of the interface uses. */
 function runStatus(state: SubagentState): DelegateStatus {
   if (state === "running") return "running";
+  if (state === "queued") return "queued";
   if (state === "completed") return "done";
   if (state === "failed") return "failed";
   return "refused";

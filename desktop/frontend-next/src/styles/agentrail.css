@@ -36,6 +36,13 @@
   font-weight: var(--w-semi);
 }
 
+/* A run that waits is neither working nor broken: it gets the muted ink, so
+   the badge never paints a queued run as red. */
+.agentrail-queued {
+  color: var(--muted);
+  font-weight: var(--w-semi);
+}
+
 /* Each state of the session's sub-agents is a colour of its own: a run still
    working is blue, one that delivered is green, one that broke is red. */
 .agentrail-done {

@@ -1,5 +1,5 @@
 import type { Item } from "../../state/session";
-import { subagentLive } from "../../state/fold";
+import { subagentLive, subagentQueued } from "../../state/fold";
 import { categoryOf } from "../icons";
 import { agentsOf, isDelegation } from "../delegation";
 import { argOf, shortArgs } from "../args";
@@ -72,8 +72,14 @@ export function railOf(items: Item[], execs: Executions, phases: Record<string, 
     // A profile is the kernel's mark that the work left this context; matching
     // the tool name instead misses every delegation reached through a proxy.
     if (isDelegation(call)) {
+      // A run that waits is not working, and the row must say which wait it
+      // is: the call's own phase first, then the first child that is held.
+      // The row still counts as one to show — a waiting run is the one a
+      // reader comes back to on purpose — but it is not counted as working.
+      const cause = subagentQueued(phases[call.id ?? ""]) ?? i.children.map((c) => subagentQueued(phases[c.id ?? ""])).find((c) => c !== undefined);
       const working = subagentLive(phases[call.id ?? ""]) || i.children.some((c) => subagentLive(phases[c.id ?? ""]));
-      tasks.push(working && !i.running ? { ...i, running: true } : i);
+      const task = working && !i.running ? { ...i, running: true } : i;
+      tasks.push(cause !== undefined && !task.tool.queued ? { ...task, tool: { ...task.tool, queued: cause } } : task);
     }
 
     if (call.added == null && call.removed == null) continue;

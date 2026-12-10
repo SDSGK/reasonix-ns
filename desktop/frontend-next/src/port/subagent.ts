@@ -1,8 +1,9 @@
 import type { HistoryMessage } from "./session";
 
 /** running is a run this window's kernel is executing now; interrupted is one
- *  whose owner is gone without a result. */
-export type SubagentState = "running" | "completed" | "failed" | "cancelled" | "interrupted";
+ *  whose owner is gone without a result. queued is one that is opened but
+ *  waits for a slot: it is not working yet. */
+export type SubagentState = "running" | "queued" | "completed" | "failed" | "cancelled" | "interrupted";
 
 /** One sub-agent run a conversation spawned: GET /subagents. */
 export interface SubagentRun {
@@ -23,6 +24,9 @@ export interface SubagentRun {
    *  has ended is closed, and the kernel refuses a message to it
    *  (subagent.not_running). */
   state: SubagentState;
+  /** What a queued run waits for: a slot, a writer slot, or another run's
+   *  write claim. Empty when the run is not waiting. */
+  waitCause?: string;
   /** The transcript tool call that spawned the run. */
   parentCall?: string;
   startedAt: number;

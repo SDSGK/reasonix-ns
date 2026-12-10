@@ -2,7 +2,7 @@ import type { Item } from "../../state/session";
 import { seconds } from "../../i18n/format";
 import { shortArgs } from "../args";
 import { t } from "../../i18n";
-import { byStateFirst, delegateNames, delegateStatus, delegateStatusLabel, ranLabel, ranShort } from "../delegation";
+import { byStateFirst, delegateNames, delegateQueueLabel, delegateStatus, delegateStatusLabel, ranLabel, ranShort } from "../delegation";
 
 import { agentsIn } from "./derive";
 import { Grp, Row } from "./kit";
@@ -21,7 +21,9 @@ export const agentNames = (x: Task) =>
 const SHOWN = 40;
 
 export function Agents({ tasks, onOpen }: { tasks: Task[]; onOpen?: (taskId: string) => void }) {
-  const live = agentsIn(tasks.filter((x) => x.running));
+  // A run that waits is not working, so it is not counted as one: a batch of
+  // four where one works and three wait reads as one, not as four.
+  const live = agentsIn(tasks.filter((x) => x.running && x.tool.queued === undefined));
   // Which rows the panel shows: every delegate that is still working, and the
   // most recent of the ones that are done — a long session keeps its newest
   // rows. A delegate that has not started or has broken is the one the reader
@@ -63,7 +65,9 @@ export function Agents({ tasks, onOpen }: { tasks: Task[]; onOpen?: (taskId: str
             {names.origin && <span className="lbl" title={names.origin}>{names.origin}</span>}
             {ranLabel(x.tool.profile) && <span className="ran" title={ranLabel(x.tool.profile)}>{ranShort(x.tool.profile)}</span>}
             <span className="rt" title={status === "failed" ? x.tool.err : undefined}>
-              {status === "done" && x.tool.durationMs ? `${delegateStatusLabel(status)} · ${seconds(x.tool.durationMs, 0)}` : delegateStatusLabel(status)}
+              {status === "queued" ? delegateQueueLabel(x.tool.queued)
+                : status === "done" && x.tool.durationMs ? `${delegateStatusLabel(status)} · ${seconds(x.tool.durationMs, 0)}`
+                : delegateStatusLabel(status)}
             </span>
             {onOpen && (
               <button

@@ -8,6 +8,9 @@ import type { SubagentRun } from "../port/subagent";
 // several, and the badge says how many there are.
 export interface AgentsRailSummary {
   running: number;
+  /** Waiting for a slot: counted apart, because a run that waits has not
+   *  broken and is not working either. */
+  queued: number;
   done: number;
   failed: number;
   total: number;
@@ -114,7 +117,7 @@ export function useSubagentRunsWatched(scope: string): boolean {
 
 /** sameSummary is whether two readings of a rail say the same thing. */
 function sameSummary(a: AgentsRailSummary | undefined, b: AgentsRailSummary): boolean {
-  return !!a && a.running === b.running && a.done === b.done && a.failed === b.failed && a.total === b.total;
+  return !!a && a.running === b.running && a.queued === b.queued && a.done === b.done && a.failed === b.failed && a.total === b.total;
 }
 
 /** sameRuns is whether two lists say the same thing: the same runs, in the

@@ -18,9 +18,44 @@ const merge = (prev: Tool, next: Tool): Tool => ({ ...prev, ...next, partial: ne
 export const SUBAGENT_PROGRESS_PREFIX = "reasonix.subagent.";
 export const isSubagentProgress = (name: string | undefined): boolean => !!name?.startsWith(SUBAGENT_PROGRESS_PREFIX);
 const TERMINAL = new Set(["completed", "failed", "cancelled"]);
+// A run that waits names its wait: queued:slots, queued:writers, queued:claim.
+// The plain "queued" is what it falls back to when the cause is not one of them.
+export const QUEUED_PREFIX = "queued";
 export function notePhase(phases: Record<string, string>, tool: Tool): Record<string, string> {
   if (tool.name !== SUBAGENT_PROGRESS_PREFIX + "status" || !tool.id) return phases;
   return { ...phases, [tool.id]: tool.output ?? "" };
+}
+/** Whether a child is waiting for a slot, and what waits it. A run that was
+ *  merely dispatched is not waiting for anything yet, so it is not queued.
+ *  The reason is empty when the kernel named none. */
+export const subagentQueued = (phase: string | undefined): string | undefined => {
+  if (!phase) return undefined;
+  if (phase === QUEUED_PREFIX) return "";
+  if (!phase.startsWith(QUEUED_PREFIX + ":")) return undefined;
+  return phase.slice(QUEUED_PREFIX.length + 1);
+};
+/** The kernel says a run is waiting, and what waits it. It is written onto the
+ *  call it belongs to, so a reader of a card sees a run that waits rather
+ *  than one that works and happens to say nothing. */
+export function noteQueued(items: Item[], tool: Tool): Item[] {
+  if (tool.name !== SUBAGENT_PROGRESS_PREFIX + "status" || !tool.id) return items;
+  const cause = subagentQueued(tool.output);
+  let changed = false;
+  const next = items.map((i) => {
+    if (i.t !== "tool") return i;
+    if (i.tool.id === tool.id) {
+      if (i.tool.queued === cause) return i;
+      changed = true;
+      return { ...i, tool: { ...i.tool, queued: cause } };
+    }
+    const kids = i.children.map((c) => (c.id === tool.id ? { ...c, queued: cause } : c));
+    if (kids.some((c, k) => c !== i.children[k])) {
+      changed = true;
+      return { ...i, children: kids };
+    }
+    return i;
+  });
+  return changed ? next : items;
 }
 /** The kernel names, on a child's status events, the model and effort its run started
  *  with. That is what ran, so it replaces the dispatch-time reading on the card the
@@ -50,7 +85,7 @@ export function noteRan(items: Item[], tool: Tool): Item[] {
 // One workspace fans every session's events to every window: a child's progress
 // is folded only by the window that recorded the call which spawned it.
 function applySubagent(s: SessionState, tool: Tool): SessionState {
-  return { ...s, subagentPhase: notePhase(s.subagentPhase, tool), items: noteRan(s.items, tool) };
+  return { ...s, subagentPhase: notePhase(s.subagentPhase, tool), items: noteQueued(noteRan(s.items, tool), tool) };
 }
 
 // A frame can outrun its own dispatch, so one whose call is not recorded yet is

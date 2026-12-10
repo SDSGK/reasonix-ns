@@ -11,8 +11,9 @@ export const OUTPUT_EDGE = 4 * 1024;
 const WHOLE = new Set(["todo_write", "remember", "update_goal", "read_file", "grep", "glob", "ls"]);
 
 /** What the page keeps of a tool: the same call with `hidden` counting the
- *  characters of the middle of its output that it let go of. */
-export type StateTool = Tool & { hidden?: number; historyId?: string };
+ *  characters of the middle of its output that it let go of, and `queued`
+ *  naming what a waiting call waits for. */
+export type StateTool = Tool & { hidden?: number; historyId?: string; queued?: string };
 
 export function capToolOutput(tool: StateTool): StateTool {
   const out = tool.output;

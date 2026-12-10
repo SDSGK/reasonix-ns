@@ -1,4 +1,5 @@
 import type { Tool } from "../port/wire";
+import type { StateTool } from "../state/outputcap";
 import { t } from "../i18n";
 import type { SubagentState } from "../port/subagent";
 import { toolFailed } from "./cards/outcome";
@@ -69,6 +70,8 @@ export const delegateNames = (label?: string, name?: string): DelegateNames => {
 // dispatch itself reached: the transcript says one thing about the batch.
 export interface SubagentCounts {
   running: number;
+  /** Waiting for a slot: it is not working and it has not broken. */
+  queued: number;
   done: number;
   failed: number;
   total: number;
@@ -76,16 +79,18 @@ export interface SubagentCounts {
 
 export const countsOf = (tasks: { running: boolean; tool: Tool }[]): SubagentCounts => {
   let running = 0;
+  let queued = 0;
   let done = 0;
   let failed = 0;
   for (const x of tasks) {
     const n = agentsOf(x.tool);
     const status = delegateStatus(x.running, x.tool);
     if (status === "running") running += n;
+    else if (status === "queued") queued += n;
     else if (status === "done") done += n;
     else failed += n;
   }
-  return { running, done, failed, total: running + done + failed };
+  return { running, queued, done, failed, total: running + queued + done + failed };
 };
 
 // What a run is called: a skill run is told apart by the brief the model
@@ -99,9 +104,9 @@ export const runNames = (run: { name: string; label?: string; kind: string }): D
 // Where a delegate stands in the order a reader wants it: what is still
 // working first, then what landed, then what broke. A broken one is last
 // because it is the one the reader will look at on purpose, not the one
-// they are waiting on.
+// they are waiting on. A queued one waits like a working one does.
 export const stateRank = (status: DelegateStatus): number =>
-  status === "running" ? 0 : status === "done" ? 1 : 2;
+  status === "running" || status === "queued" ? 0 : status === "done" ? 1 : 2;
 
 // byStateFirst orders delegates by where they stand, keeping the order they
 // came in among equals: a sort that is stable, so two sub-agents that
@@ -109,17 +114,28 @@ export const stateRank = (status: DelegateStatus): number =>
 export const byStateFirst = <T,>(items: T[], status: (x: T) => DelegateStatus): T[] =>
   [...items].sort((a, b) => stateRank(status(a)) - stateRank(status(b)));
 
-export type DelegateStatus = "running" | "refused" | "failed" | "done";
+export type DelegateStatus = "running" | "queued" | "refused" | "failed" | "done";
 
 // A host refusal names a call that never started; a failure is one that began
-// and ended in error.
-export const delegateStatus = (running: boolean, tool: Tool): DelegateStatus =>
-  running ? "running" : tool.refusalCode ? "refused" : toolFailed(tool) ? "failed" : "done";
+// and ended in error. A queued one has not begun at all: it waits for a slot,
+// so saying it is running is what makes a batch look stuck.
+export const delegateStatus = (running: boolean, tool: StateTool): DelegateStatus =>
+  tool.queued !== undefined ? "queued" : running ? "running" : tool.refusalCode ? "refused" : toolFailed(tool) ? "failed" : "done";
 
 export const delegateStatusLabel = (status: DelegateStatus): string =>
-  status === "running" ? t("common.running") : status === "refused" ? t("subagent.state.not_run") : status === "failed" ? t("common.failed") : t("subagent.state.delivered");
+  status === "queued" ? t("subagent.state.queued") : status === "running" ? t("common.running") : status === "refused" ? t("subagent.state.not_run") : status === "failed" ? t("common.failed") : t("subagent.state.delivered");
+
+/** What a waiting run waits for, in the reader's language. The reason is what
+ *  makes the wait legible: "no slot left" and "another writer has the
+ *  workspace" call for different patience. */
+export const delegateQueueLabel = (cause: string | undefined): string =>
+  cause === "slots" ? t("subagent.state.queued_slots")
+  : cause === "writers" ? t("subagent.state.queued_writers")
+  : cause === "claim" ? t("subagent.state.queued_claim")
+  : t("subagent.state.queued");
 
 // What the kernel's own record says about one run, as opposed to the card's
-// reading above, which has only the progress stream to go on.
-export const delegateStateLabel = (state: SubagentState): string =>
-  state === "running" ? t("common.running") : state === "completed" ? t("common.done_2") : state === "cancelled" ? t("common.cancelled") : state === "failed" ? t("common.failed") : t("common.interrupted");
+// reading above, which has only the progress stream to go on. A queued run is
+// named by what waits it, so a reader knows which patience the wait needs.
+export const delegateStateLabel = (state: SubagentState, cause?: string): string =>
+  state === "queued" ? delegateQueueLabel(cause) : state === "running" ? t("common.running") : state === "completed" ? t("common.done_2") : state === "cancelled" ? t("common.cancelled") : state === "failed" ? t("common.failed") : t("common.interrupted");
