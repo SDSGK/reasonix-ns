@@ -142,7 +142,11 @@ func (o Obligation) Subject() string {
 // UnprovenMutationSettle is what ends an unproven mutation. Observation proves
 // effects and nothing the model runs afterwards re-observes the change, so
 // making it again does not settle it either.
-const UnprovenMutationSettle = "nothing the model can run settles it: call conclude_blocked saying what could not be established, or leave it to the user"
+//
+// It names no tool: the one that used to be named here was removed, and a
+// sentence that tells the model to call a tool the host does not have sends
+// it to a call that cannot be answered.
+const UnprovenMutationSettle = "nothing the model can run settles it: leave it to the user, and say what could not be established"
 
 // ObligationDelta is the net change one action made to the ledger's debts, not
 // a history of what happened inside it: a debt that fell and rose again under

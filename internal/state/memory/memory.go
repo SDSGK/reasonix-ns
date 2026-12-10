@@ -195,13 +195,17 @@ func (s *Set) BackgroundBlock() string {
 // memoryProtocol is how the model reaches saved facts. It names the tools and
 // carries no facts of its own, so it is byte-identical for every project and
 // session on a machine — which is the whole reason the index it replaced went.
+//
+// The tools are named the way the model can call them: the provider schema
+// does not carry them, so they are reached through use_capability by id. A
+// name the model cannot call is a name it will call and be refused.
 const memoryProtocol = "## Background memory\n\n" +
 	"Durable facts you saved in earlier sessions are stored for this project. They are not listed here: " +
-	"relevant ones are retrieved onto the turn automatically, and the `memory` tool reaches the rest " +
+	"relevant ones are retrieved onto the turn automatically, and the `tool:memory` call reaches the rest " +
 	"(`search` ranks them, `list` returns the whole index, `read` returns one body). " +
 	"They reflect what was true when written and may now be stale — treat them as background, not standing " +
 	"instructions, and before acting on one that names a file, function, or flag, verify it still exists. " +
-	"Save new durable facts with the `remember` tool; archive ones that turn out wrong with `forget`."
+	"Save new durable facts with the `tool:remember` call; archive ones that turn out wrong with `tool:forget`."
 
 // InstructionsBlockFor renders the standing instructions as they are on disk
 // now. It rediscovers rather than reading a snapshot: the block rides the turn,

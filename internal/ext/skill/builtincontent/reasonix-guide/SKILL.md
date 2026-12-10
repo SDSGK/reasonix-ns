@@ -1,6 +1,6 @@
 ---
 name: reasonix-guide
-description: "Troubleshoot and configure Reasonix capabilities: Skills (project/custom/global/builtin priority, discovery dirs), Commands (override order, /dir:file naming), Hooks (11 events, automatic project loading, matchers, timeouts), MCP (reasonix.toml + .mcp.json + plugin packages, auto_start), plugin packages (native/Codex/Claude manifests), and AGENTS.md / instruction docs. Use when the user asks how to configure, debug missing skills/commands/hooks/MCP/plugins, or diagnose capability loading."
+description: "Troubleshoot and configure Reasonix capabilities: Skills (project/custom/global/builtin priority, discovery dirs), Commands (override order, /dir:file naming), Hooks (14 events, automatic project loading, matchers, timeouts), MCP (reasonix.toml + .mcp.json + plugin packages, auto_start), plugin packages (native/Codex/Claude manifests), and AGENTS.md / instruction docs. Use when the user asks how to configure, debug missing skills/commands/hooks/MCP/plugins, or diagnose capability loading."
 runAs: inline
 ---
 
@@ -100,7 +100,7 @@ CLI/Desktop Diagnostics → Commands; invoke `/name` in chat.
 
 `SubagentStart` / `SubagentStop`:
 
-- Only a foreground `task` call fires them; `read_only_task`, `parallel_tasks`, `fleet`, skill sub-agents and background tasks do not.
+- Only a foreground `spawn_agents` call fires them; `read_subagent_result`, skill sub-agents and background tasks do not.
 - Both carry `callId` to pair them. `SubagentStart` gets the task arguments in `toolArgs`.
 - `SubagentStop` fires on every end (answer, failure, cancel, refusal); `error` is set when there was no answer.
 - Neither can block: exit 2 only warns.

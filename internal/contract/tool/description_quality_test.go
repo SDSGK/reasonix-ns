@@ -148,17 +148,18 @@ func descriptionNamesRetiredTool(description string, retired []string) []string 
 		if strings.Contains(description, "`"+name+"`") || strings.Contains(description, name+"(") {
 			report(name)
 		}
-		// A name listed beside another removed name names tools too: one of the
-		// two cannot be prose, and a description that lists them both meant the
-		// tools.
-		for _, other := range retired {
+		// A name listed beside another tool names tools too: one of the two
+		// cannot be prose, and a description that lists them both meant the
+		// tools. The one it is listed beside may be a tool that still exists -
+		// "(bash or task)" names the two of them the same way "task" beside
+		// "fleet" did.
+		for _, other := range toolNamesBeside {
 			if other == name {
 				continue
 			}
 			for _, sep := range listSeparators {
 				if strings.Contains(description, name+sep+other) || strings.Contains(description, other+sep+name) {
 					report(name)
-					report(other)
 				}
 			}
 		}
@@ -166,3 +167,14 @@ func descriptionNamesRetiredTool(description string, retired []string) []string 
 	sort.Strings(out)
 	return out
 }
+
+// toolNamesBeside are the tools a removed name can be listed beside: the ones
+// the host still has. A description that puts a removed name next to one of
+// them is naming tools, not prose.
+var toolNamesBeside = func() []string {
+	out := make([]string, 0, len(tool.Builtins()))
+	for _, tl := range tool.Builtins() {
+		out = append(out, tl.Name())
+	}
+	return out
+}()

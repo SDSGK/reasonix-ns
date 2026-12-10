@@ -7,7 +7,9 @@ reviewed: 2026-12-08
 
 # Tool Contract
 
-This document records the provider-visible contract for Reasonix compile-time built-in tools. It is generated from the same canonical schema path used by the runtime registry.
+This document records the contract for Reasonix's compile-time built-in tools: what each one is, and how it is called. It is generated from the same canonical schema path used by the runtime registry.
+
+The provider schema carries only part of this list. The tools it does not carry are reached through `use_capability`, whose description indexes them by id — the section below says which is which.
 
 `present_files` declares up to four existing files in the workspace or authorized folders.
 Its versioned result remains in the canonical tool history; live and restored cards use
@@ -82,8 +84,10 @@ The test checks that every registered built-in tool has a documented name, read-
 
 ## Default Full Boot Surface
 
-In a default full-token boot, Reasonix sends the built-in tools above plus the
-session, memory, skill, subagent, LSP, install, and slash-command tools below:
+In a default full-token boot, the provider sees the built-in tools above plus the
+host-control tools. Everything else — the session, memory, skill, sub-agent,
+LSP, install and slash-command tools — is reached through `use_capability`,
+whose description indexes them by id.
 
 Single-model Balanced uses this exact executor tool surface.
 
