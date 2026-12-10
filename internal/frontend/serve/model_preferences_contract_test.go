@@ -68,14 +68,21 @@ func TestRolesResponseSeparatesModelsAndEfforts(t *testing.T) {
 	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
 		t.Fatal(err)
 	}
-	var roles, efforts map[string]string
+	var roles []roleEntry
 	if err := json.Unmarshal(payload["roles"], &roles); err != nil {
-		t.Fatalf("GET /roles has no model-assignment object under roles: %v; payload=%s", err, payload)
+		t.Fatalf("GET /roles has no role list under roles: %v; payload=%s", err, payload)
 	}
+	var efforts map[string]string
 	if err := json.Unmarshal(payload["efforts"], &efforts); err != nil {
 		t.Fatal(err)
 	}
-	if roles["planner"] != "existing/model-a" || efforts["planner"] != "high" {
+	planner := ""
+	for _, role := range roles {
+		if role.Key == "planner" {
+			planner = role.Model
+		}
+	}
+	if planner != "existing/model-a" || efforts["planner"] != "high" {
 		t.Fatalf("roles response = %s, want separate model and effort objects", payload)
 	}
 }

@@ -69,11 +69,17 @@ export class MockPort extends MockWorkspace implements AgentPort {
   // The subagent runs somewhere cheaper; everything else rides the main model.
   private assigned: RoleAssignments = {
     web_search: "",
-    roles: {
-      title: "", planner: "",
-      subagent: "deepseek/deepseek-flash",
-      guardian: "", decision: "", vision: "",
-    },
+    roles: [
+      { key: "planner", model: "", answers: "chat" },
+      { key: "subagent", model: "deepseek/deepseek-flash", answers: "chat" },
+      { key: "vision", model: "", answers: "chat" },
+      { key: "guardian", model: "", answers: "chat" },
+      { key: "recovery", model: "", answers: "chat" },
+      { key: "triage", model: "", answers: "chat" },
+      { key: "decision", model: "", answers: "decision" },
+      { key: "advisor", model: "", answers: "chat" },
+      { key: "title", model: "", answers: "chat" },
+    ],
     efforts: {},
   };
 
@@ -86,7 +92,8 @@ export class MockPort extends MockWorkspace implements AgentPort {
       this.assigned = { ...this.assigned, web_search: ref };
       return;
     }
-    this.assigned = { ...this.assigned, roles: { ...this.assigned.roles, [role]: ref }, efforts: { ...this.assigned.efforts, [role]: effort ?? "auto" } };
+    const roles = this.assigned.roles.map((r) => (r.key === role ? { ...r, model: ref } : r));
+    this.assigned = { ...this.assigned, roles, efforts: { ...this.assigned.efforts, [role]: effort ?? "auto" } };
   }
 
   overrides: Record<string, RoleOverride[]> = {};

@@ -24,7 +24,20 @@ const MODELS: ModelEntry[] = [
   { ref: "deepseek/deepseek-flash", provider: "deepseek", vendor: "api.deepseek.com", model: "deepseek-flash", kind: "anthropic", vision: true, contextWindow: 1_000_000 },
   { ref: "deepseek/deepseek-pro", provider: "deepseek", vendor: "api.deepseek.com", model: "deepseek-pro", kind: "anthropic" },
 ];
-const ROLES: RoleAssignments = { web_search: "", roles: { title: "", planner: "", subagent: "deepseek/deepseek-pro", vision: "", guardian: "", decision: "" }, efforts: {} };
+const ROLES: RoleAssignments = { web_search: "", roles: [
+  { key: "planner", model: "", answers: "chat" },
+  { key: "subagent", model: "deepseek/deepseek-pro", answers: "chat" },
+  { key: "vision", model: "", answers: "chat" },
+  { key: "guardian", model: "", answers: "chat" },
+  { key: "decision", model: "", answers: "decision" },
+  { key: "title", model: "", answers: "chat" },
+], efforts: {} };
+
+// The kernel owns the roles; a test changes what one of them names.
+const withRole = (base: RoleAssignments, key: string, model: string): RoleAssignments => ({
+  ...base,
+  roles: base.roles.map((r) => (r.key === key ? { ...r, model } : r)),
+});
 
 function draw() {
   const onMain = vi.fn();
@@ -79,7 +92,7 @@ it("keeps naming effort fixed off even when the model exposes effort levels", as
   const onRole = vi.fn();
   const onEffort = vi.fn();
   const models = MODELS.map((m) => ({ ...m, efforts: ["auto", "disabled", "high", "max"] }));
-  render(<ModelUsage models={models} roles={{ ...ROLES, roles: { ...ROLES.roles, title: models[1].ref }, efforts: { title: "high", subagent: "high" } }}
+  render(<ModelUsage models={models} roles={{ ...withRole(ROLES, "title", models[1].ref), efforts: { title: "high", subagent: "high" } }}
     main={models[0].ref} effort="max" busy="" protocol={{}} onMain={() => {}} onRole={onRole} onEffort={onEffort} />);
   const naming = screen.getByLabelText("自动命名的思考强度 · 不适用");
   expect(naming.getAttribute("aria-disabled")).toBe("true");
@@ -103,7 +116,7 @@ it("offers the vision row only models that read images, and no other row loses i
 });
 
 it("keeps a vision model chosen earlier visible when it is not declared to read images", () => {
-  const roles: RoleAssignments = { ...ROLES, roles: { ...ROLES.roles, vision: "deepseek/deepseek-pro" } };
+  const roles: RoleAssignments = { ...ROLES, roles: ROLES.roles.map((r) => (r.key === "vision" ? { ...r, model: "deepseek/deepseek-pro" } : r)) };
   render(<ModelUsage models={MODELS} roles={roles} main="deepseek/deepseek-flash" busy="" protocol={{}} onMain={vi.fn()} onRole={vi.fn()} />);
   const vision = field("看图");
   expect(vision.querySelector(".usage-picker-name")?.textContent).toBe("deepseek/deepseek-pro（未声明读图）");

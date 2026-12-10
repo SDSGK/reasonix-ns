@@ -13,7 +13,14 @@ const MODELS: ModelEntry[] = [
   { ref: "M3.1-Flash/MiniMax-M3.1-Flash", provider: "minimax", vendor: "api.minimax.example", model: "MiniMax-M3.1-Flash", modelAlias: ALIAS, kind: "openai" },
   { ref: "deepseek/deepseek-chat", provider: "deepseek", vendor: "api.deepseek.com", model: "deepseek-chat", modelShort: "deepseek-chat", kind: "openai" },
 ];
-const ROLES: RoleAssignments = { web_search: "", roles: { title: "", planner: "", subagent: "", vision: "", guardian: "", decision: "" }, efforts: {} };
+const ROLES: RoleAssignments = { web_search: "", roles: [
+  { key: "planner", model: "", answers: "chat" },
+  { key: "subagent", model: "", answers: "chat" },
+  { key: "vision", model: "", answers: "chat" },
+  { key: "guardian", model: "", answers: "chat" },
+  { key: "decision", model: "", answers: "decision" },
+  { key: "title", model: "", answers: "chat" },
+], efforts: {} };
 
 function draw(models: ModelEntry[] = MODELS, roles: RoleAssignments = ROLES, onEffort = vi.fn()) {
   const onMain = vi.fn();

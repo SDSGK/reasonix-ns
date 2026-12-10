@@ -27,6 +27,17 @@ func readRoles(t *testing.T, base string) rolesResponse {
 	return out
 }
 
+// roleModel is what one role names now, and whether the kernel named it at
+// all. The roles come back in the order the window draws them.
+func roleModel(r rolesResponse, key string) (string, bool) {
+	for _, role := range r.Roles {
+		if role.Key == key {
+			return role.Model, true
+		}
+	}
+	return "", false
+}
+
 // Every role starts empty, which is the assignment "this job rides the main
 // model" rather than a missing answer.
 func TestRolesDefaultToTheMainModel(t *testing.T) {
@@ -36,7 +47,7 @@ func TestRolesDefaultToTheMainModel(t *testing.T) {
 
 	roles := readRoles(t, srv.URL)
 	for _, name := range []string{"planner", "subagent", "guardian", "vision", "title"} {
-		if got, ok := roles.Roles[name]; !ok || got != "" {
+		if got, ok := roleModel(roles, name); !ok || got != "" {
 			t.Fatalf("role %q = %q (present %v), want an empty default", name, got, ok)
 		}
 	}
@@ -63,7 +74,7 @@ func TestEveryRoleTheUIOffersSurvivesARoundTrip(t *testing.T) {
 				b, _ := readAllString(resp)
 				t.Fatalf("POST /roles %s = %d: %s", role, resp.StatusCode, b)
 			}
-			if got := readRoles(t, srv.URL).Roles[role]; got != "existing/model-a" {
+			if got, _ := roleModel(readRoles(t, srv.URL), role); got != "existing/model-a" {
 				t.Fatalf("%s = %q after assigning it", role, got)
 			}
 		})
@@ -83,7 +94,7 @@ func TestSetRoleWritesTheAssignmentAndReadsBack(t *testing.T) {
 		t.Fatalf("POST /roles = %d: %s", resp.StatusCode, b)
 	}
 
-	if got := readRoles(t, srv.URL).Roles["subagent"]; got != "existing/model-a" {
+	if got, _ := roleModel(readRoles(t, srv.URL), "subagent"); got != "existing/model-a" {
 		t.Fatalf("subagent role = %q after assigning it", got)
 	}
 	cfg, err := config.Load()
@@ -100,7 +111,7 @@ func TestSetRoleWritesTheAssignmentAndReadsBack(t *testing.T) {
 	if clear.StatusCode != http.StatusNoContent {
 		t.Fatalf("clearing the role = %d", clear.StatusCode)
 	}
-	if got := readRoles(t, srv.URL).Roles["subagent"]; got != "" {
+	if got, _ := roleModel(readRoles(t, srv.URL), "subagent"); got != "" {
 		t.Fatalf("subagent role = %q after clearing it", got)
 	}
 }
@@ -158,7 +169,7 @@ func TestSetRoleMidTurnIsSavedAndSaysSo(t *testing.T) {
 	if got.Code != "runtime.saved_while_running" {
 		t.Fatalf("code = %q, want runtime.saved_while_running", got.Code)
 	}
-	if v := readRoles(t, srv.URL).Roles["subagent"]; v != "rich/beta" {
+	if v, _ := roleModel(readRoles(t, srv.URL), "subagent"); v != "rich/beta" {
 		t.Fatalf("GET /roles subagent = %q, want the saved rich/beta", v)
 	}
 }

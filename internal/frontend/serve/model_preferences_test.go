@@ -133,7 +133,8 @@ func TestRolePreferencesPersistWhileRuntimeBusy(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if *roleFields[role](cfg) != "rich/beta" || cfg.Agent.RoleEfforts[role] != wantEffort {
+			field, _ := config.RoleRefFor(cfg, role)
+			if *field != "rich/beta" || cfg.Agent.RoleEfforts[role] != wantEffort {
 				t.Fatal("busy runtime must not prevent the model and effort from being saved")
 			}
 			status, err := http.Get(srv.URL + "/status")

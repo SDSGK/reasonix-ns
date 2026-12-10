@@ -101,11 +101,19 @@ export interface ModelMode {
 }
 
 // A configured provider as the settings panel lists it.
-// Which model takes which job. Only the roles with a field behind them in the
-// kernel appear here; image routing joins once it can name its own model
-// instead of borrowing whatever the subagent runs.
+// Which model takes which job. The kernel owns the list of roles and the
+// order it draws them in; only the wording of each is the window's own.
+export interface RoleAssignment {
+  /** The name the role goes by. */
+  key: string;
+  /** The model it names now, empty when it names none. */
+  model: string;
+  /** What that model has to be able to answer: a conversation, or a question set. */
+  answers: "chat" | "decision";
+}
+
 export interface RoleAssignments {
-  roles: Record<string, string>;
+  roles: RoleAssignment[];
   efforts: Record<string, string>;
   web_search: string;
   web_search_effective?: string;

@@ -165,6 +165,7 @@ export const MODELS: Messages = {
   "models.replay_each_turn": { zh: "每轮完整发送", en: "Replay each turn" },
   "models.replays_the_whole_history_every": { zh: "每轮重发完整历史。中转站只转发、不保存状态时用这一档。", en: "Replays the whole history every turn. Use this where a relay forwards requests without storing any state." },
   "models.review": { zh: "复核", en: "Review" },
+  "models.triage": { zh: "分诊", en: "Triage" },
   "models.save_failed": { zh: "保存失败", en: "Save failed" },
   "models.saved": { zh: "已保存", en: "Saved" },
   "models.saved_leave_blank_to_keep": { zh: "已保存，留空即保持不变", en: "Saved; leave blank to keep it" },

@@ -52,7 +52,14 @@ it("the composer's model switcher never lists a decision source", async () => {
 it("the settings table reads every source, then gives each job only what it can do", async () => {
   const port = new MockPort() as unknown as AgentPort;
   const models = kernelModels(port);
-  vi.spyOn(port, "roles").mockResolvedValue({ web_search: "", roles: { title: "", planner: "", subagent: "", vision: "", guardian: "", decision: "" }, efforts: {} });
+  vi.spyOn(port, "roles").mockResolvedValue({ web_search: "", roles: [
+    { key: "planner", model: "", answers: "chat" },
+    { key: "subagent", model: "", answers: "chat" },
+    { key: "vision", model: "", answers: "chat" },
+    { key: "guardian", model: "", answers: "chat" },
+    { key: "decision", model: "", answers: "decision" },
+    { key: "title", model: "", answers: "chat" },
+  ], efforts: {} });
   render(
     <Settings
       hub={new MockHub() as never} port={port}

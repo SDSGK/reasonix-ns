@@ -21,17 +21,73 @@ func (c *Config) roleModelRefTargets() []*string {
 	return out
 }
 
+// roleField is one role and the field it points a model at.
+type roleField struct {
+	Role  string
+	Field func(*Config) *string
+}
+
+// roleFields lists every role, in the order the window draws them. A role
+// missing from this list is a role nothing reads: the config does not name
+// it, the kernel does not look for it, and the window is told about it from
+// here - so there is one list, not one per reader.
+var roleFields = []roleField{
+	{"planner", func(c *Config) *string { return &c.Agent.PlannerModel }},
+	{"subagent", func(c *Config) *string { return &c.Agent.SubagentModel }},
+	{"vision", func(c *Config) *string { return &c.Agent.VisionModel }},
+	{"guardian", func(c *Config) *string { return &c.Agent.GuardianModel }},
+	{"recovery", func(c *Config) *string { return &c.Agent.RecoveryModel }},
+	{"triage", func(c *Config) *string { return &c.Agent.TriageModel }},
+	{"decision", func(c *Config) *string { return &c.Agent.DecisionModel }},
+	{"advisor", func(c *Config) *string { return &c.Agent.AdvisorModel }},
+	{"title", func(c *Config) *string { return &c.Agent.TitleModel }},
+}
+
 func (c *Config) namedRoleModelRefs() []roleModelRef {
 	if c == nil {
 		return nil
 	}
-	return []roleModelRef{
-		{"planner", &c.Agent.PlannerModel}, {"subagent", &c.Agent.SubagentModel},
-		{"vision", &c.Agent.VisionModel}, {"guardian", &c.Agent.GuardianModel},
-		{"recovery", &c.Agent.RecoveryModel}, {"triage", &c.Agent.TriageModel},
-		{"decision", &c.Agent.DecisionModel}, {"advisor", &c.Agent.AdvisorModel},
-		{"title", &c.Agent.TitleModel},
+	out := make([]roleModelRef, 0, len(roleFields))
+	for _, r := range roleFields {
+		out = append(out, roleModelRef{r.Role, r.Field(c)})
 	}
+	return out
+}
+
+// RoleRef is one role and the field it points a model at.
+type RoleRef struct {
+	Role string
+	Ref  *string
+}
+
+// RoleRefs lists every role and the field it points at, in the order the
+// window draws them. The window is told about the roles from here, so a role
+// the kernel reads but the window does not show cannot exist.
+func (c *Config) RoleRefs() []RoleRef {
+	if c == nil {
+		return nil
+	}
+	named := c.namedRoleModelRefs()
+	out := make([]RoleRef, 0, len(named))
+	for _, r := range named {
+		out = append(out, RoleRef{Role: r.Role, Ref: r.Ref})
+	}
+	return out
+}
+
+// RoleRefFor names the field a role points a model at, on the config given.
+// The field belongs to that config, so a caller editing a copy writes to the
+// copy and not to the one it read.
+func RoleRefFor(c *Config, role string) (*string, bool) {
+	if c == nil {
+		return nil, false
+	}
+	for _, r := range roleFields {
+		if r.Role == role {
+			return r.Field(c), true
+		}
+	}
+	return nil, false
 }
 
 func (c *Config) roleModelRefs() []string {

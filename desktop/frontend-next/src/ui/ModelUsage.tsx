@@ -7,20 +7,31 @@ import { Picker, type MenuItem } from "./Menu";
 import { providerMark } from "./modelmenu";
 import { StudioIcon } from "./StudioIcon";
 
-type RoleKey = keyof RoleAssignments["roles"];
+type RoleKey = string;
 type Answers = "chat" | "decision" | "search" | "vision";
 
 // Decision is the one job that cannot follow the main model: it asks a question
 // set, which a chat model has no answer for, so its row offers the decision
 // sources and says so when there are none.
-const ROLES: [RoleKey, string, string, Answers][] = [
-  ["planner", "common.plan", "settings.drafts_a_plan_read_only", "chat"],
-  ["subagent", "common.subagents", "usage.work_sent_out", "chat"],
-  ["vision", "models.vision", "usage.reads_images_the_main_model", "chat"],
-  ["guardian", "models.review", "usage.audits_this_turn_independently", "chat"],
-  ["title", "session.auto_name", "usage.generate_short_conversation_titles", "chat"],
-  ["decision", "models.decision", "usage.the_backend_system_one_asks", "decision"],
-];
+//
+// The roles themselves come from the kernel, in the order it draws them; this
+// is only how each one is worded. A role the kernel names that this does not
+// know is still drawn, under its own name.
+export const ROLE_COPY: Record<RoleKey, [string, string]> = {
+  planner: ["common.plan", "settings.drafts_a_plan_read_only"],
+  subagent: ["common.subagents", "usage.work_sent_out"],
+  vision: ["models.vision", "usage.reads_images_the_main_model"],
+  guardian: ["models.review", "usage.audits_this_turn_independently"],
+  recovery: ["models.recovery_review", "usage.reviews_the_turn_when_it_went_wrong"],
+  triage: ["models.triage", "usage.picks_a_cheap_model_for_small_tasks"],
+  decision: ["models.decision", "usage.the_backend_system_one_asks"],
+  advisor: ["models.advisor", "usage.the_stronger_model_the_advise_tool_asks"],
+  title: ["session.auto_name", "usage.generate_short_conversation_titles"],
+};
+
+// What a role is called here, and what it is for. A role this has no words
+// for is named after itself, so a new one shows up rather than going blank.
+const wordingOf = (key: RoleKey): [string, string] => ROLE_COPY[key] ?? [key, key];
 
 const shown = (m: ModelEntry) => m.modelAlias?.trim() || m.modelShort || m.model;
 const answersOf = (m: ModelEntry): Answers => (m.answers === "decision" ? "decision" : "chat");
@@ -87,7 +98,8 @@ export function ModelUsage({ models, roles, main, busy, protocol, effort = "auto
   // What an attachment reaches: the vision role if assigned, else the sub-agent
   // it would be handed to, else the main model.
   const assignments = roles?.roles;
-  const visionRef = assignments?.vision || assignments?.subagent || main;
+  const roleRef = (key: string) => assignments?.find((r) => r.key === key)?.model || "";
+  const visionRef = roleRef("vision") || roleRef("subagent") || main;
   const visionModel = byRef(visionRef);
 
   return (
@@ -109,8 +121,11 @@ export function ModelUsage({ models, roles, main, busy, protocol, effort = "auto
             action="reasoning.effort" disabled={busy !== "" || !onEffort} onPick={(level) => onEffort?.(level)} /></div>
           <span className="usage-conn" role="cell">{serviceOf(shown)}<small>{traits(shownModel)}</small></span>
         </div>
-        {roles && ROLES.map(([key, name, tag, answers]) => {
-          const set = roles.roles[key];
+        {roles && roles.roles.map((role) => {
+          const key = role.key;
+          const [name, tag] = wordingOf(key);
+          const answers = role.answers as Answers;
+          const set = role.model;
           const roleModel = byRef(set || (key === "title" || answers === "decision" ? "" : main));
           const roleEffort = roles.efforts?.[key] || "auto";
           const offered = models.filter((m) => answersMatch(m, answers));

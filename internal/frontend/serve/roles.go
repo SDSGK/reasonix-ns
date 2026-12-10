@@ -17,22 +17,21 @@ import (
 // roleFields maps a wire name onto the AgentConfig field that already decides
 // the behaviour. A role with no field behind it would be a switch that changes
 // nothing, so a name only appears here once the kernel reads it.
+// roleEntry is one role as the window draws it: the name it goes by, the
+// model it names now, and what that model has to be able to answer.
+type roleEntry struct {
+	Key     string `json:"key"`
+	Model   string `json:"model"`
+	Answers string `json:"answers"`
+}
+
 type rolesResponse struct {
-	Roles              map[string]string `json:"roles"`
+	Roles              []roleEntry       `json:"roles"`
 	Efforts            map[string]string `json:"efforts"`
 	WebSearch          string            `json:"web_search"`
 	WebSearchEffective string            `json:"web_search_effective,omitempty"`
 	WebSearchReason    string            `json:"web_search_reason,omitempty"`
 	WebSearchSource    string            `json:"web_search_source,omitempty"`
-}
-
-var roleFields = map[string]func(*config.Config) *string{
-	"planner":  func(c *config.Config) *string { return &c.Agent.PlannerModel },
-	"subagent": func(c *config.Config) *string { return &c.Agent.SubagentModel },
-	"guardian": func(c *config.Config) *string { return &c.Agent.GuardianModel },
-	"vision":   func(c *config.Config) *string { return &c.Agent.VisionModel },
-	"decision": func(c *config.Config) *string { return &c.Agent.DecisionModel },
-	"title":    func(c *config.Config) *string { return &c.Agent.TitleModel },
 }
 
 // roleAnswers is what a role's model must produce. Decision asks a question
@@ -134,26 +133,24 @@ func (s *Server) roles(w http.ResponseWriter, _ *http.Request) {
 		writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
-	roles := make(map[string]string, len(roleFields))
-	for name, field := range roleFields {
-		roles[name] = strings.TrimSpace(*field(cfg))
+	roles := make([]roleEntry, 0, 9)
+	for _, r := range cfg.RoleRefs() {
+		roles = append(roles, roleEntry{Key: r.Role, Model: strings.TrimSpace(*r.Ref), Answers: string(roleAnswers(r.Role))})
 	}
 	search, err := s.ctl().WebSearchModel()
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
-	roles["web_search"] = search.Stored
-	roles["web_search_effective"] = search.Effective
-	roles["web_search_reason"] = string(search.Reason)
-	if search.Overridden {
-		roles["web_search_source"] = "project"
-	}
 	efforts := cfg.Agent.RoleEfforts
 	if efforts == nil {
 		efforts = map[string]string{}
 	}
-	writeJSON(w, rolesResponse{Roles: roles, Efforts: efforts, WebSearch: search.Stored, WebSearchEffective: search.Effective, WebSearchReason: string(search.Reason), WebSearchSource: roles["web_search_source"]})
+	source := ""
+	if search.Overridden {
+		source = "project"
+	}
+	writeJSON(w, rolesResponse{Roles: roles, Efforts: efforts, WebSearch: search.Stored, WebSearchEffective: search.Effective, WebSearchReason: string(search.Reason), WebSearchSource: source})
 }
 
 // setRole persists one assignment and rebuilds, because boot reads every role
@@ -179,15 +176,14 @@ func (s *Server) setRole(w http.ResponseWriter, r *http.Request) {
 		s.setWebSearchRole(w, r, body.Ref)
 		return
 	}
-	field, ok := roleFields[role]
-	if !ok {
-		refuse(w, http.StatusBadRequest, "roles.unknown", "no such role", map[string]any{"role": body.Role})
-		return
-	}
 	ref := strings.TrimSpace(body.Ref)
 	cfg, err := config.Load()
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	if _, ok := config.RoleRefFor(cfg, role); !ok {
+		refuse(w, http.StatusBadRequest, "roles.unknown", "no such role", map[string]any{"role": body.Role})
 		return
 	}
 	if ref != "" && !cfg.ModelRefSelectable(ref, s.ctl().ProviderCatalog()) {
@@ -217,7 +213,10 @@ func (s *Server) setRole(w http.ResponseWriter, r *http.Request) {
 		unlock := config.LockUserConfigEdits()
 		defer unlock()
 		edit := config.LoadForEdit(config.UserConfigPath())
-		*field(edit) = ref
+		// The field belongs to the copy being edited, not to the one that was
+		// read: a role set here has to land in the file that is saved.
+		field, _ := config.RoleRefFor(edit, role)
+		*field = ref
 		if body.Effort != nil {
 			if edit.Agent.RoleEfforts == nil {
 				edit.Agent.RoleEfforts = map[string]string{}
