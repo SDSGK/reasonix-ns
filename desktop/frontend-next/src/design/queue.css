@@ -10,6 +10,13 @@
 .queue .qb:hover { background: var(--overlay); }
 .queue .qb:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
+/* The queue's own line, above the entries: what held the queue, what the
+   release will do, and the release itself. It is a caption, not a row, so it
+   carries no border of its own — the entries below keep the framing. */
+.queue .qhead { display: flex; align-items: center; gap: 8px; padding: 0 8px 6px 11px; font: var(--w-reg) var(--fs-meta)/1.35 var(--ui); }
+.queue .qhead .qh-why { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--w-med); color: var(--warn-ink); }
+.queue .qhead .qh-hint { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+
 .steerwait { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; margin: 0 0 10px; }
 .steerwait .sw-hd { display: flex; align-items: center; gap: 6px; font: var(--w-med) var(--fs-micro)/1.35 var(--ui); color: var(--faint); }
 .steerwait .sw-undo { height: 20px; padding: 0 7px; border: 1px solid var(--border); border-radius: var(--r-pill); background: var(--raised); color: var(--text); font: var(--w-reg) var(--fs-micro)/1 var(--ui); cursor: pointer; }

@@ -3,6 +3,8 @@ import type { ActionDispatch } from "react";
 import type { AgentPort, Queue as QueueSnapshot, QueueItem } from "../port/port";
 import type { SessionEvent } from "../state/session";
 import { localId } from "../state/session";
+import { pushNote } from "../state/toasts";
+import { t } from "../i18n";
 
 interface Inputs {
   port: AgentPort;
@@ -41,7 +43,17 @@ export function useQueueActions({ port, dispatch, fail, moved, sessionState = "s
   const taking = useRef(new Set<string>());
 
   const onQueueRetry = useCallback((id: string) => void port.retryQueued(id).catch(fail), [port, fail]);
-  const onQueuePause = useCallback((on: boolean) => void port.setQueuePaused(on).catch(fail), [port, fail]);
+  // Resuming is the one action whose effect is invisible: the strip loses its
+  // hold and the rows start moving on their own, so nothing on screen says the
+  // click landed. A note says it did.
+  const onQueuePause = useCallback(
+    (on: boolean) => {
+      void port.setQueuePaused(on)
+        .then(() => { if (!on) pushNote(t("composer.queue_resumed")); })
+        .catch(fail);
+    },
+    [port, fail],
+  );
   // A follow-up becomes guidance by being taken back and said again as a steer;
   // the steer the kernel cannot admit is converted to a follow-up, so the line
   // is never lost. The body is read before the entry is given up.
@@ -56,7 +68,13 @@ export function useQueueActions({ port, dispatch, fail, moved, sessionState = "s
         const id = localId();
         dispatch({ kind: "__user", text, pending: true, id } as never);
         const said = await port.steer(text);
-        if (said.itemId) dispatch({ kind: "__queued", id, itemId: said.itemId, queued: said.paused || said.disposition === "queued_followup" ? "followup" : "steer", paused: said.paused } as never);
+        if (said.itemId) {
+          // The kernel refused this one as guidance and kept it as a follow-up.
+          // Say so: the row still changes, and without a word the person reads
+          // the change as their own mistake.
+          if (said.disposition === "queued_followup" && !said.paused) pushNote(t("composer.steer_became_a_followup"));
+          dispatch({ kind: "__queued", id, itemId: said.itemId, queued: said.paused || said.disposition === "queued_followup" ? "followup" : "steer", paused: said.paused } as never);
+        }
       } catch (e) {
         fail(e);
       } finally {

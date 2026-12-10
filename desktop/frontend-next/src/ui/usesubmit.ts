@@ -3,6 +3,8 @@ import { HttpError, type AgentPort, type ChipCall } from "../port/port";
 import { localId } from "../state/session";
 import type { reduceTraj } from "../state/trajectory";
 import { useRunningMessageIntent } from "../state/prefs";
+import { pushNote } from "../state/toasts";
+import { t } from "../i18n";
 
 /** What came of one line: sent, taken back, or refused because this
  *  connection cannot run a `!` command at all. The third is a different thing to
@@ -54,7 +56,16 @@ export function useSubmit({ port, running, dispatch, trajDispatch, refreshStatus
         if (queuedWhileRunning) {
           const followup = !!chips || runningIntent === "followup";
           const queued = followup ? await port.queueFollowup(text, chips) : await port.steer(text);
-          if (queued?.itemId) dispatch({ kind: "__queued", id, itemId: queued.itemId, queued: followup || queued.paused || queued.disposition === "queued_followup" ? "followup" : "steer", paused: queued.paused } as never);
+          if (queued?.itemId) {
+            // Asked for as guidance and kept as a follow-up: the turn was
+            // already closing, so the line waits for the next one. Nothing on
+            // screen says that, and a row that quietly changes its label reads
+            // as the person's own mistake.
+            if (!followup && !queued.paused && queued.disposition === "queued_followup") {
+              pushNote(t("composer.steer_became_a_followup"));
+            }
+            dispatch({ kind: "__queued", id, itemId: queued.itemId, queued: followup || queued.paused || queued.disposition === "queued_followup" ? "followup" : "steer", paused: queued.paused } as never);
+          }
         } else {
           await submitOrQueue(text, id, chips);
         }

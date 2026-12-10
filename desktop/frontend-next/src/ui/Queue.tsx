@@ -1,6 +1,6 @@
 import type { Queue as QueueSnapshot, QueueItem } from "../port/port";
 import { t } from "../i18n";
-import { BLOCK_WHY } from "../i18n/queue_why";
+import { BLOCK_WHY, PAUSE_WHY } from "../i18n/queue_why";
 
 interface Props {
   queue: QueueSnapshot | null;
@@ -43,6 +43,14 @@ const steerable = (it: QueueItem) =>
 export const waiting = (queue: QueueSnapshot | null): QueueItem[] =>
   queue ? queue.items.filter((it) => !taken(it.state) && theirs(it)) : [];
 
+// Why the queue as a whole is standing still. The kernel says why in its own
+// code and this build words that code; a code it does not send leaves the queue
+// merely paused, and nothing here invents a reason the kernel did not give.
+function pauseReason(code?: string): string {
+  const worded = code ? PAUSE_WHY[code] : undefined;
+  return worded ? t(worded) : t("composer.queue_paused");
+}
+
 // Each arm calls t() with its own literal: the catalogue is built by reading
 // these call sites, and a table of strings looked up later is invisible to it —
 // which is how a row would render Chinese inside an English window.
@@ -74,6 +82,22 @@ export function Queue({ queue, running, shown, onSendNow, onToSteer, onCancel, o
 
   return (
     <div className="queue" role="group" aria-label={t("composer.pending")}>
+      {queue.paused && (
+        // The release belongs to the queue, not to one of its entries: drawn on
+        // a row it left with that row, and the row it left had just swapped its
+        // own buttons for a different set. Here it stays where the queue is.
+        <div className="qhead" data-paused="">
+          <span className="qh-why">{pauseReason(queue.pauseCode)}</span>
+          <span className="qh-hint">
+            {queue.readonly ? t("composer.queue_is_read_only") : t("composer.pressing_release_sends_the_queue")}
+          </span>
+          {!queue.readonly && (
+            <button className="qb" data-action="queue.pause" onClick={() => onPause(false)}>
+              {t("composer.release")}
+            </button>
+          )}
+        </div>
+      )}
       {items.map((it, i) => {
         const coded = it.blockCode ? BLOCK_WHY[it.blockCode] : undefined;
         const why = coded ? t(coded) : it.blockReason;
@@ -86,9 +110,6 @@ export function Queue({ queue, running, shown, onSendNow, onToSteer, onCancel, o
             <span className="pv">{it.preview}</span>
             {held && why && <span className="qwhy" title={why}>{why}</span>}
             <span className="qacts">
-              {queue.paused && i === 0 && !queue.readonly && (
-                <button className="qb" data-action="queue.pause" onClick={() => onPause(false)}>{t("composer.release")}</button>
-              )}
               {sendable && steerable(it) && (
                 <button className="qb" data-action="queue.to-steer" data-target={it.id} onClick={() => onToSteer(it)}>
                   {t("composer.make_it_a_steer")}
