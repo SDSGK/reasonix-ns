@@ -93,7 +93,7 @@
   },
   {
     "Name": "bash",
-    "Description": "Execute a command in the shell and return combined stdout/stderr. Use for builds, tests, git, package managers, etc. To read or modify a file use read_file / edit_file / write_file — never Get-Content, cat, sed, head/tail or a shell redirect. read_file returns up to 2000 lines per call, each prefixed with its line number, and those numbers are what edit_file targets; paging a file through the shell instead costs one round trip per chunk and yields no line anchors. To search, call tool:grep (contents) or tool:glob (names) through use_capability — not grep, rg or find in the shell; the built-ins honor .gitignore and cap their output. A pipeline over another command's output (git log | grep) is the exception.",
+    "Description": "Execute a command in the shell and return combined stdout/stderr. Use for builds, tests, git, package managers, etc. To read or modify a file use read_file / edit_file / write_file — never Get-Content, cat, sed, head/tail or a shell redirect. read_file returns up to 2000 lines per call, each prefixed with its line number, and those numbers are what edit_file targets; paging a file through the shell instead costs one round trip per chunk and yields no line anchors. To search, call tool:grep (contents) or tool:glob (names) through use_capability — not grep, rg or find in the shell; the built-ins honor .gitignore and cap their output. A pipeline over another command's output (git log | grep) is the exception. Three shapes are refused before the command runs. An inline interpreter (python3 -c, node -e, awk '{...}') must come last: anything after it takes over the exit status, so the host cannot tell whether it failed — put the program in a file and run the file when it needs more than one statement. A check (a test, a lint) may not share a command with a step that writes state, nor be followed by ';' or a pipe that hides whether it passed: chain it with '\u0026\u0026', or run the writing step and the check as two calls. rm -rf wants a literal path, and any cd before it must be literal too: make them separate calls.",
     "ReadOnly": false,
     "Schema": {
       "properties": {
@@ -312,7 +312,7 @@
   },
   {
     "Name": "read_subagent_result",
-    "Description": "Read a completed sub-agent's full final answer by the Subagent reference returned from spawn_agents. Results are scoped to the current conversation lineage and paged by UTF-8 byte offset so large answers remain lossless without overflowing one tool result.",
+    "Description": "Read a completed sub-agent's full final answer by the Subagent reference returned from spawn_agents. Pass wait_seconds to block until the run finishes instead of polling for it: one call then returns the answer when it is ready. Results are scoped to the current conversation lineage and paged by UTF-8 byte offset so large answers remain lossless without overflowing one tool result.",
     "ReadOnly": true,
     "Schema": {
       "properties": {
@@ -330,6 +330,12 @@
         "ref": {
           "description": "The sa_... value from a Subagent reference line.",
           "type": "string"
+        },
+        "wait_seconds": {
+          "description": "Seconds to wait for the run to finish before reading its answer. Use it rather than calling again in a loop: one call then returns the answer when it is ready. Capped at 300; omit it to read an answer that is already there.",
+          "maximum": 300,
+          "minimum": 0,
+          "type": "integer"
         }
       },
       "required": [
@@ -395,7 +401,7 @@
   },
   {
     "Name": "spawn_agents",
-    "Description": "Start independent tasks in the background, each in its own fresh session that does not see this conversation, and return at once. A sub-agent has three tools: read_file, write_file and bash; in plan mode it can only read. Pass a JSON array of {title, task} objects — a map of named entries is not a list — each with a short title and a self-contained task. Optionally pass a context brief: what you already know and the sub-agent cannot see; every task in the call gets it. You get back a title, a reference and status \"running\" per task: no answer comes back here. Each sub-agent reports how it is doing and how it ended, and archives its full answer; read it later with read_subagent_result using the reference. Do not conclude from a pending result — keep working on what does not depend on the sub-agents. Do not delegate reading a file you are about to edit: read it yourself. Use sub-agents for broad searches, for questions that need only a conclusion, and for independent work that can run at the same time. Sub-agents cannot start sub-agents.",
+    "Description": "Start independent tasks in the background, each in its own fresh session that does not see this conversation, and return at once. A sub-agent has three tools: read_file, write_file and bash; in plan mode it can only read. Pass a JSON array of {title, task} objects — a map of named entries is not a list — each with a short title and a self-contained task. Optionally pass a context brief: what you already know and the sub-agent cannot see; every task in the call gets it. You get back a title, a reference and status \"running\" per task: no answer comes back here. Each sub-agent reports how it is doing and how it ended, and archives its full answer; read it later with read_subagent_result using the reference — pass wait_seconds so that call waits for the run to finish instead of reading it again in a loop. Do not conclude from a pending result — keep working on what does not depend on the sub-agents. Do not delegate reading a file you are about to edit: read it yourself. Use sub-agents for broad searches, for questions that need only a conclusion, and for independent work that can run at the same time. Sub-agents cannot start sub-agents.",
     "ReadOnly": false,
     "Schema": {
       "additionalProperties": false,

@@ -112,7 +112,20 @@ var bashToolSteer = " Use for builds, tests, git, package managers, etc. To read
 	strconv.Itoa(readFileDefaultLimit) + " lines per call, each prefixed with its line number, and those numbers are what edit_file targets; " +
 	"paging a file through the shell instead costs one round trip per chunk and yields no line anchors. " +
 	"To search, call tool:grep (contents) or tool:glob (names) through use_capability — not grep, rg or find in the shell; " +
-	"the built-ins honor .gitignore and cap their output. A pipeline over another command's output (git log | grep) is the exception."
+	"the built-ins honor .gitignore and cap their output. A pipeline over another command's output (git log | grep) is the exception." +
+	bashShapeSteer
+
+// The host judges a command's shape before it runs it, and a refused shape
+// costs a round trip to learn: the model sees the reason only after the call
+// it should not have made. The steer states the shapes that are refused, so the
+// first command written is already one the host accepts.
+var bashShapeSteer = " Three shapes are refused before the command runs. " +
+	"An inline interpreter (python3 -c, node -e, awk '{...}') must come last: " +
+	"anything after it takes over the exit status, so the host cannot tell whether it failed — " +
+	"put the program in a file and run the file when it needs more than one statement. " +
+	"A check (a test, a lint) may not share a command with a step that writes state, nor be followed by ';' or a pipe " +
+	"that hides whether it passed: chain it with '&&', or run the writing step and the check as two calls. " +
+	"rm -rf wants a literal path, and any cd before it must be literal too: make them separate calls."
 
 // resolved returns the bound shell, resolving lazily for the zero-value instance
 // (e.g. a registry that never went through ConfineBash).
