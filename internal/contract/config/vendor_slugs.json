@@ -1,0 +1,25 @@
+{
+  "vendors": [
+    "deepseek",
+    "gmi",
+    "google",
+    "huggingface",
+    "kilocode",
+    "kimi",
+    "longcat",
+    "mimo",
+    "minimax",
+    "novita",
+    "nvidia",
+    "ollama",
+    "openai",
+    "opencode",
+    "openrouter",
+    "qwen",
+    "stepfun",
+    "token-rhythm",
+    "vercel",
+    "volcengine",
+    "zhipu"
+  ]
+}

@@ -1,7 +1,13 @@
 // vendormarks.tsx — vendor artwork keyed by the slug a preset declares.
+//
+// The slugs are the kernel's: a preset declares the vendor it runs, and the
+// list of those vendors lives in internal/contract/config/vendor_slugs.json.
+// A vendor here that the kernel does not serve would draw a mark nobody can
+// reach, so there is none; a vendor the kernel serves that has no artwork
+// yet is still named, so it reads as a name and not as a blank.
 const FILES = import.meta.glob("../assets/vendor-marks/*.svg", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
-const MARKS: Record<string, { file: string; name: string }> = {
+export const MARKS: Record<string, { file: string; name: string }> = {
   deepseek: { file: "deepseek-color", name: "DeepSeek" },
   zhipu: { file: "zhipu-color", name: "Zhipu" },
   kimi: { file: "kimi-color", name: "Kimi" },
@@ -17,13 +23,14 @@ const MARKS: Record<string, { file: string; name: string }> = {
   ollama: { file: "ollama", name: "Ollama" },
   volcengine: { file: "volcengine-color", name: "Volcengine" },
   opencode: { file: "opencode", name: "OpenCode" },
-  anthropic: { file: "anthropic", name: "Anthropic" },
-  meta: { file: "meta-color", name: "Meta" },
-  mistral: { file: "mistral-color", name: "Mistral" },
-  perplexity: { file: "perplexity-color", name: "Perplexity" },
-  azure: { file: "azure-color", name: "Azure" },
-  hunyuan: { file: "hunyuan-color", name: "Hunyuan" },
-  doubao: { file: "doubao-color", name: "Doubao" },
+  // Vendors the kernel serves that have no artwork yet: they are named, and
+  // the name is what a reader sees.
+  gmi: { file: "", name: "GMI" },
+  huggingface: { file: "", name: "Hugging Face" },
+  kilocode: { file: "", name: "Kilo Code" },
+  novita: { file: "", name: "Novita" },
+  "token-rhythm": { file: "", name: "Token Rhythm" },
+  vercel: { file: "", name: "Vercel" },
 };
 
 const SOURCE = new Map<string, string>();
