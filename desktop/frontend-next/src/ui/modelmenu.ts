@@ -1,8 +1,9 @@
 // modelmenu.ts — the model picker's rows, grouped the way the account is.
-import type { ModelEntry } from "../port/port";
+import { HttpError, type ModelEntry } from "../port/port";
 import type { MenuItem } from "./Menu";
 import { groupVendors } from "./Models";
 import { t } from "../i18n";
+import { reason } from "../i18n/kernel";
 import { UNCONFIGURED_REF } from "./ConnectNote";
 import { KIND_LABEL } from "./vendors";
 import { orderAccounts } from "../state/providerorder";
@@ -22,6 +23,21 @@ export function modelLabel(models: ModelEntry[], status: { modelRef?: string; la
   if (status?.modelRef === UNCONFIGURED_REF) return t("common.not_connected");
   const m = models.find((x) => x.ref === status?.modelRef);
   return m?.modelAlias?.trim() || m?.modelShort || (status?.modelRef?.replace(/^[^/]+\//, "") ?? status?.label ?? "—");
+}
+
+// The refusals a model switch can meet. They are not failures: the kernel says
+// "not now" — a turn is running, or background jobs are. Anything else is a
+// failure and stays a failure.
+const REFUSALS = new Set(["busy.switch_model", "busy.switch_model_jobs"]);
+
+// modelRefusalText is what a refused model switch says, or null when the
+// failure was something else. The sentence comes from the kernel's own code
+// table, so the menu says exactly what a toast would have said.
+export function modelRefusalText(e: unknown): string | null {
+  if (!(e instanceof HttpError)) return null;
+  const code = e.reason?.code;
+  if (!code || !REFUSALS.has(code)) return null;
+  return reason(e);
 }
 
 // Every account gets a heading with its endpoint: the provider name is the

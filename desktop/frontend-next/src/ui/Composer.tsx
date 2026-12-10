@@ -13,7 +13,7 @@ import { WorktreeChip } from "./WorktreeChip";
 import { useWorktreeSetup, WorktreeSetupFailure } from "./useWorktreeSetup";
 import { WorktreeSetupPage } from "./WorktreeSetupPage";
 import { Policy } from "./Policy";
-import { chosenGroups, groupHeadings, modelLabel, modelMenu, modelTooltip, narrowToGroups } from "./modelmenu";
+import { chosenGroups, groupHeadings, modelLabel, modelMenu, modelRefusalText, modelTooltip, narrowToGroups } from "./modelmenu";
 import { ModelGroupChips } from "./ModelGroupChips";
 import { useModelHealth } from "./modelhealth";
 import { effortMenu, effortReading, effortShort, effortsFor, forcesThinkingFor, routeEffortPick } from "./effort";
@@ -110,6 +110,11 @@ export function Composer({ port, status, running, queued = false, quote, restore
   // has no model of its own — or one still sitting on the machine's default —
   // starts on it; a session that named a model keeps it.
   const [modelNote, setModelNote] = useState<ModelNote | null>(null);
+  // The kernel's answer when it refuses a model switch. The menu is open over
+  // the corner a toast would land in, so the refusal is said where the reader
+  // is looking instead of where the menu covers it.
+  const [modelRefusal, setModelRefusal] = useState("");
+  const refusalNote = useRef<HTMLDivElement>(null);
   const worktree = useWorktreeSetup(port, fresh && !!git?.repo, status?.workspaceRoot ?? "", onChanged, onTreeChanged, status?.sessionPath ?? "");
   const [setupDraft, setSetupDraft] = useState<{ text: string; files: string[] }>({ text: "", files: [] });
   const setupPhase = worktree.stage?.phase ?? null;
@@ -475,15 +480,27 @@ export function Composer({ port, status, running, queued = false, quote, restore
   // land at once. Each click needs its own pending state: greying the whole
   // shelf says nothing can change while only one control waits on the kernel.
   const busyRef = useRef(new Set<string>());
-  const change = (key: string, call: () => Promise<void>) => {
+  // onFailure is for the one control whose failure has to be told where the
+  // failure happened: the model menu covers the corner a toast lands in. Every
+  // other control keeps the toast.
+  const change = (key: string, call: () => Promise<void>, onFailure?: (e: unknown) => void) => {
     if (busyRef.current.has(key)) return;
     busyRef.current.add(key);
     setBusy((b) => ({ ...b, [key]: true }));
-    void Promise.resolve().then(call).then(onChanged).catch(onError).finally(() => {
+    void Promise.resolve().then(call).then(onChanged).catch((e: unknown) => {
+      if (onFailure) onFailure(e);
+      else onError(e);
+    }).finally(() => {
       busyRef.current.delete(key);
       setBusy((b) => ({ ...b, [key]: false }));
     });
   };
+  // The refusal sits at the top of a menu that may be scrolled: the reader is
+  // shown it rather than left to find it.
+  useEffect(() => {
+    if (!modelRefusal) return;
+    refusalNote.current?.scrollIntoView?.({ block: "nearest" });
+  }, [modelRefusal]);
 
   const adding = shots.some((c) => c.k === "attachment" && c.state === "adding");
   const failed = shots.some((c) => c.k === "attachment" && c.state === "failed");
@@ -751,21 +768,39 @@ export function Composer({ port, status, running, queued = false, quote, restore
             title={modelTooltip(models, status?.modelRef, modelLb, status && declared ? effortReading(status.effort, status.modes) : undefined)}
             current={status?.modelRef}
             items={narrowToGroups(menuItems, chosenModelGroups)}
-            head={<ModelGroupChips headings={groupHeadings(menuItems)} chosen={chosenModelGroups} onChange={writeModelFilter} />}
+            head={
+              <>
+                {/* The refusal is said in the menu: the menu is open over the
+                    corner the toast would have landed in. */}
+                {modelRefusal && (
+                  <div className="studio-policy-note" role="alert" ref={refusalNote}>
+                    {modelRefusal}
+                  </div>
+                )}
+                <ModelGroupChips headings={groupHeadings(menuItems)} chosen={chosenModelGroups} onChange={writeModelFilter} />
+              </>
+            }
             menuClassName="studio-model-menu composer-menu"
             searchAlways
             searchPlaceholder={t("composer.search_models_or_providers")}
             menuTitle={<><b>{t("composer.choose_model")}</b><small>{t("composer.for_future_tasks")}</small></>}
-            onOpen={() => { setModelNote(null); void modelHealth.check(loadModels()); }}
+            onOpen={() => { setModelNote(null); setModelRefusal(""); void modelHealth.check(loadModels()); }}
             pending={busy["model"] || busy["effort"] || busy["mode"]}
             asideClassName="studio-effort-menu"
             stayOpen={(ref) => ref !== "__manage-models"}
             onPick={(ref) => {
               setModelNote(null);
+              setModelRefusal("");
               if (ref === "__manage-models") { onSettings("providers"); return; }
               // A pick is not what the next window should open on: only a turn
               // that ran on it says so.
-              change("model", () => port.setModel(ref));
+              change("model", () => port.setModel(ref), (e) => {
+                // The kernel says "not now" rather than failing: the reason
+                // belongs in the menu the reader is looking at.
+                const said = modelRefusalText(e);
+                if (said) { setModelRefusal(said); return; }
+                onError(e);
+              });
             }}
             aside={status ? (close) => (
               <EffortColumn
