@@ -2,6 +2,7 @@ package projectwiki
 
 import (
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"reasonix/internal/base/testenv"
@@ -66,7 +67,7 @@ func TestScanDoesNotLookPastARootThatAnswered(t *testing.T) {
 func TestScanCountsEveryDirectoryWithABudgetOfItsOwn(t *testing.T) {
 	root := testenv.TempDir(t)
 	// A deep tree: many files, all past the depth the scan reads.
-	for i := 0; i < 200; i++ {
+	for range 200 {
 		write(t, filepath.Join(root, "vendor", "deep", "pkg", "file.ts"), "export const x = 1;\n")
 	}
 	// A shallow project beside it, with few files and a different language.
@@ -84,10 +85,5 @@ func TestScanCountsEveryDirectoryWithABudgetOfItsOwn(t *testing.T) {
 
 // has reports whether a list holds a value.
 func has(list []string, want string) bool {
-	for _, v := range list {
-		if v == want {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(list, want)
 }

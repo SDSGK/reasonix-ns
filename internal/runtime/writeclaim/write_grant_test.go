@@ -130,6 +130,9 @@ func TestGrantAddRecordsAPathOutsideTheDeclaredSet(t *testing.T) {
 	}
 }
 
+// Add stores the path the link resolves to, not the spelling it arrived as: a
+// declared root is stored resolved, so a link kept as written would match
+// nothing that reaches it resolved.
 func TestGrantAddKeepsAGeneratedPathThatResolves(t *testing.T) {
 	root := testenv.TempDir(t)
 	real := filepath.Join(root, "real.md")
@@ -140,11 +143,21 @@ func TestGrantAddKeepsAGeneratedPathThatResolves(t *testing.T) {
 	if err := os.Symlink(real, link); err != nil {
 		t.Skipf("symlink unsupported: %v", err)
 	}
-	declared := WritePathSet{Paths: []string{real}}
-	grant := NewWriteGrant(declared)
+	// Declared something else, so the link is outside it on every platform: where
+	// the temp root is itself a symlink, the resolved path may already be what a
+	// declared real.md stored, and the case would prove nothing.
+	grant := NewWriteGrant(WritePathSet{Paths: []string{filepath.Join(root, "declared-only.md")}})
 	grant.Add(link)
-	if len(grant.Granted()) != 1 {
-		t.Fatalf("granted = %v, want the resolved path", grant.Granted())
+	granted := grant.Granted()
+	if len(granted) != 1 {
+		t.Fatalf("granted = %v, want the resolved path", granted)
+	}
+	resolved, err := filepath.EvalSymlinks(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if granted[0] != resolved {
+		t.Fatalf("granted = %q, want the resolved path %q", granted[0], resolved)
 	}
 }
 

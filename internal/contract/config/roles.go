@@ -70,7 +70,7 @@ func (c *Config) RoleRefs() []RoleRef {
 	named := c.namedRoleModelRefs()
 	out := make([]RoleRef, 0, len(named))
 	for _, r := range named {
-		out = append(out, RoleRef{Role: r.Role, Ref: r.Ref})
+		out = append(out, RoleRef(r))
 	}
 	return out
 }

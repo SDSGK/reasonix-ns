@@ -2,6 +2,7 @@ package usecap
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 
 	"reasonix/internal/contract/tool"
@@ -28,8 +29,6 @@ func DeferredIndexTools() []string { return slices.Clone(deferredIndexTools) }
 
 func DeferredIndexExceptions() map[string]string {
 	out := make(map[string]string, len(deferredIndexExceptions))
-	for name, reason := range deferredIndexExceptions {
-		out[name] = reason
-	}
+	maps.Copy(out, deferredIndexExceptions)
 	return out
 }
