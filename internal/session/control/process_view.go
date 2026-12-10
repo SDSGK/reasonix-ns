@@ -28,7 +28,7 @@ func (c *Controller) Processes() ([]process.Process, error) {
 		return out, err
 	}
 	for _, r := range runs {
-		class, ok := r.State.ProcessClass()
+		class, ok := r.State.ProcessClassWithCause(r.WaitCause)
 		if !ok || class.State.Terminal() {
 			continue
 		}

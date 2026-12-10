@@ -25,8 +25,9 @@ const (
 // spawnPendingNote rides beside the references so a model that reads the
 // result as an answer is told, in the result itself, that none exists yet.
 const spawnPendingNote = "Every sub-agent above is still running; none of their answers are ready. " +
-	"Keep working on what does not depend on them, and call " + spawnReadToolRef +
-	" with a ref once its run reports completed. Do not conclude from a pending result."
+	"Keep working on what does not depend on them, then read each answer with " + spawnReadToolRef +
+	" — pass wait_seconds so the call waits for the run instead of reading it again in a loop. " +
+	"Do not conclude from a pending result."
 
 type Spawner struct {
 	runner *Runner
@@ -40,7 +41,7 @@ func NewSpawner(runner *Runner) *Spawner { return &Spawner{runner: runner} }
 func (*Spawner) Name() string { return SpawnToolName }
 
 func (*Spawner) Description() string {
-	return "Start independent tasks in the background, each in its own fresh session that does not see this conversation, and return at once. A sub-agent has three tools: read_file, write_file and bash; in plan mode it can only read. Pass a JSON array of {title, task} objects — a map of named entries is not a list — each with a short title and a self-contained task. Optionally pass a context brief: what you already know and the sub-agent cannot see; every task in the call gets it. You get back a title, a reference and status \"running\" per task: no answer comes back here. Each sub-agent reports how it is doing and how it ended, and archives its full answer; read it later with " + spawnReadToolRef + " using the reference. Do not conclude from a pending result — keep working on what does not depend on the sub-agents. Do not delegate reading a file you are about to edit: read it yourself. Use sub-agents for broad searches, for questions that need only a conclusion, and for independent work that can run at the same time. Sub-agents cannot start sub-agents."
+	return "Start independent tasks in the background, each in its own fresh session that does not see this conversation, and return at once. A sub-agent has three tools: read_file, write_file and bash; in plan mode it can only read. Pass a JSON array of {title, task} objects — a map of named entries is not a list — each with a short title and a self-contained task. Optionally pass a context brief: what you already know and the sub-agent cannot see; every task in the call gets it. You get back a title, a reference and status \"running\" per task: no answer comes back here. Each sub-agent reports how it is doing and how it ended, and archives its full answer; read it later with " + spawnReadToolRef + " using the reference — pass wait_seconds so that call waits for the run to finish instead of reading it again in a loop. Do not conclude from a pending result — keep working on what does not depend on the sub-agents. Do not delegate reading a file you are about to edit: read it yourself. Use sub-agents for broad searches, for questions that need only a conclusion, and for independent work that can run at the same time. Sub-agents cannot start sub-agents."
 }
 
 func (*Spawner) Schema() json.RawMessage {

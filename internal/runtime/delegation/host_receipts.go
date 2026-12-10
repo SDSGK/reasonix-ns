@@ -25,5 +25,11 @@ func (s *SubagentStore) saveTerminal(run *SubagentRun, status sessionstore.Subag
 	meta.Status, meta.TerminalReason = status, reason
 	meta.UpdatedAt = time.Now().UTC()
 	run.Meta = meta
-	return errors.Join(branchErr, sessionErr, s.saveMeta(meta))
+	if err := errors.Join(branchErr, sessionErr, s.saveMeta(meta)); err != nil {
+		return err
+	}
+	// The run is over, failed or cancelled: a waiter for its answer is
+	// released, and the refusal that follows names what happened.
+	s.markDone(run.Ref)
+	return nil
 }

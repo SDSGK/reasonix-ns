@@ -164,6 +164,35 @@ func TestARecordedFinishedRunIsNotLiveWhileItsOwnerHasNotLetGo(t *testing.T) {
 	}
 }
 
+// A run that waits is not working, and what waits it is part of what a reader
+// is told: "no slot left" and "another writer holds the workspace" call for
+// different patience, and one word for both tells them nothing.
+func TestARunThatWaitsReadsAsQueuedAndSaysWhatWaitsIt(t *testing.T) {
+	store, spec := viewFixture(t)
+	run := startedRun(t, store, spec, said(provider.RoleUser, "a"))
+	defer run.Release()
+
+	store.MarkQueued(run.Ref, "slots")
+	runs, err := store.Runs(spec.ParentSession, spec.WorkspaceRoot)
+	if err != nil || len(runs) != 1 {
+		t.Fatalf("runs = %+v err=%v", runs, err)
+	}
+	if runs[0].State != RunQueued || runs[0].WaitCause != "slots" {
+		t.Fatalf("waiting run = %+v, want queued and the cause that waits it", runs[0])
+	}
+
+	// The slot is free now, so the run is working rather than waiting, and
+	// the reason it waited is gone with it.
+	store.ClearQueued(run.Ref)
+	runs, err = store.Runs(spec.ParentSession, spec.WorkspaceRoot)
+	if err != nil || len(runs) != 1 {
+		t.Fatalf("runs = %+v err=%v", runs, err)
+	}
+	if runs[0].State != RunRunning || runs[0].WaitCause != "" {
+		t.Fatalf("run with a slot = %+v, want running and no cause", runs[0])
+	}
+}
+
 func TestARunNamesTheToolCallThatSpawnedIt(t *testing.T) {
 	store, spec := viewFixture(t)
 	spec.ParentToolCallID = "call_task_7"

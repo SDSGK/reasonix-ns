@@ -29,7 +29,11 @@ var (
 type RunState string
 
 const (
-	RunRunning     RunState = "running"
+	RunRunning RunState = "running"
+	// RunQueued is a run that is opened but has no slot yet: it is waiting, and
+	// saying it is running is what makes a batch look like one that works and
+	// the rest that stopped.
+	RunQueued      RunState = "queued"
 	RunCompleted   RunState = "completed"
 	RunFailed      RunState = "failed"
 	RunCancelled   RunState = "cancelled"
@@ -48,11 +52,14 @@ type RunInfo struct {
 	Label string
 	// Task is the task the parent handed over, word for word. It is what the
 	// run was given, and it is what a reader of the run's panel should see.
-	Task          string
-	Kind          string
-	Model         string
-	Effort        string
-	State         RunState
+	Task   string
+	Kind   string
+	Model  string
+	Effort string
+	State  RunState
+	// WaitCause names what a queued run waits for: a slot, a writer slot, or
+	// another run's write claim. Empty when the run is not waiting.
+	WaitCause     string
 	ParentSession string
 	// ParentToolCallID is the call in the parent's transcript that spawned the
 	// run; it is how a reader pairs a task card with its run.
@@ -124,9 +131,16 @@ func (s *SubagentStore) infoOf(meta sessionstore.SubagentMeta) RunInfo {
 	if meta.Status == sessionstore.SubagentRunning && !s.held(meta.Ref) {
 		state = RunInterrupted
 	}
+	// A run that is opened but has no slot yet is waiting, not working. The
+	// record says running because that is when it was opened; what the
+	// scheduler holds says which is true now.
+	if cause := s.QueuedCause(meta.Ref); cause != "" {
+		state = RunQueued
+	}
 	return RunInfo{
 		Ref: meta.Ref, Name: meta.Name, Label: meta.Label, Task: meta.Task, Kind: meta.Kind, Model: meta.Model, Effort: meta.Effort,
-		State: state, ParentSession: meta.ParentSession, ParentToolCallID: meta.ParentToolCallID, ParentTurn: meta.ParentTurn,
+		State: state, WaitCause: s.QueuedCause(meta.Ref),
+		ParentSession: meta.ParentSession, ParentToolCallID: meta.ParentToolCallID, ParentTurn: meta.ParentTurn,
 		StartedAt: meta.CreatedAt, UpdatedAt: meta.UpdatedAt, Tokens: meta.Tokens,
 	}
 }

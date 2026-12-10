@@ -105,6 +105,15 @@ type SubagentStore struct {
 
 	mu     sync.Mutex
 	locked map[string]bool
+	// queued holds what each run this process is holding back waits for, by
+	// reference. A run is marked running when it is opened, which is before it
+	// has a slot: without this, a run waiting for one reads as working, and a
+	// batch of four looks like one that works and three that stopped.
+	queued map[string]string
+	// done is closed when a run reaches a terminal state, so a reader waiting
+	// for its answer is released the moment the answer exists. A run that
+	// finished in another process is seen through its record instead.
+	done map[string]chan struct{}
 	// live holds the conversation of every run this process is executing, so a
 	// reader sees a child while it works: its file is written only at the end.
 	live map[string]*liveRun
@@ -118,7 +127,115 @@ func NewSubagentStore(dir string) *SubagentStore {
 		return nil
 	}
 	return &SubagentStore{dir: dir, locked: map[string]bool{}, live: map[string]*liveRun{},
-		flushers: map[string]*transcriptFlusher{}}
+		queued: map[string]string{}, done: map[string]chan struct{}{}, flushers: map[string]*transcriptFlusher{}}
+}
+
+// markDone releases whoever waits for this run's answer. The record is written
+// first, so a waiter that wakes reads a finished run.
+func (s *SubagentStore) markDone(ref string) {
+	if s == nil || ref == "" {
+		return
+	}
+	s.mu.Lock()
+	ch, ok := s.done[ref]
+	delete(s.done, ref)
+	s.mu.Unlock()
+	if ok {
+		close(ch)
+	}
+}
+
+// doneChan returns the signal closed when the run finishes, creating it when
+// this is the first waiter.
+func (s *SubagentStore) doneChan(ref string) <-chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.done == nil {
+		s.done = map[string]chan struct{}{}
+	}
+	ch, ok := s.done[ref]
+	if !ok {
+		ch = make(chan struct{})
+		s.done[ref] = ch
+	}
+	return ch
+}
+
+// WaitForResult blocks until the run named by ref reaches a terminal state, so
+// a caller that wants an answer waits for it instead of polling for it.
+//
+// A run this process is executing releases the wait through its own signal; a
+// run that finished elsewhere is seen through its record. The wait is bounded
+// by the caller's timeout either way, and guidance arriving while it holds
+// releases it too: a turn that cannot be steered is a turn that cannot be
+// interrupted.
+func (s *SubagentStore) WaitForResult(ctx context.Context, ref string, timeout time.Duration, wake <-chan struct{}) (sessionstore.SubagentStatus, error) {
+	if s == nil {
+		return "", fmt.Errorf("subagent result storage is not available")
+	}
+	ref = strings.TrimSpace(ref)
+	if ref == "" {
+		return "", fmt.Errorf("subagent reference is required")
+	}
+	deadline := time.Now().Add(timeout)
+	for {
+		meta, err := s.LoadMeta(ref)
+		if err != nil {
+			return "", err
+		}
+		if meta.Status != sessionstore.SubagentRunning {
+			return meta.Status, nil
+		}
+		if timeout <= 0 || !time.Now().Before(deadline) {
+			return meta.Status, nil
+		}
+		ch := s.doneChan(ref)
+		timer := time.NewTimer(200 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return sessionstore.SubagentRunning, ctx.Err()
+		case <-wake:
+			timer.Stop()
+			return sessionstore.SubagentRunning, fmt.Errorf("waiting for subagent reference %q was interrupted by guidance", ref)
+		case <-ch:
+			timer.Stop()
+		case <-timer.C:
+		}
+	}
+}
+
+// MarkQueued records that a run is waiting, and what waits it.
+func (s *SubagentStore) MarkQueued(ref, cause string) {
+	if s == nil || strings.TrimSpace(ref) == "" {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.queued == nil {
+		s.queued = map[string]string{}
+	}
+	s.queued[ref] = cause
+}
+
+// ClearQueued records that a run stopped waiting: it has its slot now.
+func (s *SubagentStore) ClearQueued(ref string) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.queued, ref)
+}
+
+// QueuedCause names what a run waits for, or empty when it is not waiting.
+func (s *SubagentStore) QueuedCause(ref string) string {
+	if s == nil {
+		return ""
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.queued[ref]
 }
 
 // WithDestroyedChecker makes saves for destroyed parent sessions no-op. This is
@@ -462,7 +579,12 @@ func (s *SubagentStore) SaveCompleted(run *SubagentRun) error {
 	// record of its cost that outlives the process.
 	meta.Tokens = runTokens(run.Session.Snapshot())
 	run.Meta = meta
-	return s.saveMeta(meta)
+	if err := s.saveMeta(meta); err != nil {
+		return err
+	}
+	// The answer exists now, so whoever waits for it may stop waiting.
+	s.markDone(run.Ref)
+	return nil
 }
 
 func (s *SubagentStore) SaveFailed(run *SubagentRun) error {

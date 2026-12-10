@@ -27,9 +27,11 @@ const (
 // The phases the parent's frontend reads. They are the ones the contract
 // names; a phase outside this set is not one the parent can place.
 const (
-	// A dispatched run waits for a slot before it works, and says so: the
-	// parent would otherwise read the silence before the first phase as a run
-	// that never started.
+	// A dispatched run says so before it works: the parent would otherwise read
+	// the silence before the first phase as a run that never started. It is not
+	// yet waiting for anything — the slot may be free — so it is named apart
+	// from a run that is actually queued.
+	childPhaseDispatched = "dispatched"
 	childPhaseQueued     = "queued"
 	childPhaseRunning    = "running"
 	childPhaseReasoning  = "reasoning"
@@ -39,6 +41,15 @@ const (
 	childPhaseCompleted  = "completed"
 	childPhaseFailed     = "failed"
 	childPhaseCancelled  = "cancelled"
+)
+
+// The phases a waiting run names its wait by. A run that waits says which
+// bound held it, so a reader can tell "no slot left" from "another writer has
+// the workspace" instead of seeing one undifferentiated queue.
+const (
+	childPhaseQueuedSlots   = "queued:slots"
+	childPhaseQueuedWriters = "queued:writers"
+	childPhaseQueuedClaim   = "queued:claim"
 )
 
 // childProgress is one child's live preview: the phase it is in, and the

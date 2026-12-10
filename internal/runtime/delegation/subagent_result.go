@@ -9,9 +9,11 @@ import (
 	"reasonix/internal/state/sessionstore"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"reasonix/internal/contract/provider"
+	"reasonix/internal/contract/tool"
 )
 
 const (
@@ -21,6 +23,10 @@ const (
 	subagentAggregateBudgetBytes = agent.MaxToolOutputBytes - 512
 	subagentResultDefaultBytes   = 12 * 1024
 	subagentResultMaxBytes       = 24 * 1024
+	// subagentResultWaitCeilingSeconds caps one wait for a running child. A
+	// wait that never returns is indistinguishable from a hung session, so the
+	// ceiling is reported rather than applied silently.
+	subagentResultWaitCeilingSeconds = 300
 )
 
 // SubagentResultTool pages through the final answer of a completed persisted
@@ -38,11 +44,13 @@ func NewSubagentResultTool(store *SubagentStore, workspaceRoot string) *Subagent
 func (*SubagentResultTool) Name() string { return "read_subagent_result" }
 
 func (*SubagentResultTool) Description() string {
-	return "Read a completed sub-agent's full final answer by the Subagent reference returned from spawn_agents. Results are scoped to the current conversation lineage and paged by UTF-8 byte offset so large answers remain lossless without overflowing one tool result."
+	return "Read a completed sub-agent's full final answer by the Subagent reference returned from spawn_agents. " +
+		"Pass wait_seconds to block until the run finishes instead of polling for it: one call then returns the answer when it is ready. " +
+		"Results are scoped to the current conversation lineage and paged by UTF-8 byte offset so large answers remain lossless without overflowing one tool result."
 }
 
 func (*SubagentResultTool) Schema() json.RawMessage {
-	return json.RawMessage(`{"type":"object","properties":{"ref":{"type":"string","description":"The sa_... value from a Subagent reference line."},"offset_bytes":{"type":"integer","description":"UTF-8 byte offset to start reading from. Omit for the beginning; use next_offset_bytes from the previous page.","minimum":0},"limit_bytes":{"type":"integer","description":"Maximum UTF-8 bytes to return. Defaults to 12288 and is capped at 24576.","minimum":1,"maximum":24576}},"required":["ref"]}`)
+	return json.RawMessage(`{"type":"object","properties":{"ref":{"type":"string","description":"The sa_... value from a Subagent reference line."},"wait_seconds":{"type":"integer","description":"Seconds to wait for the run to finish before reading its answer. Use it rather than calling again in a loop: one call then returns the answer when it is ready. Capped at 300; omit it to read an answer that is already there.","minimum":0,"maximum":300},"offset_bytes":{"type":"integer","description":"UTF-8 byte offset to start reading from. Omit for the beginning; use next_offset_bytes from the previous page.","minimum":0},"limit_bytes":{"type":"integer","description":"Maximum UTF-8 bytes to return. Defaults to 12288 and is capped at 24576.","minimum":1,"maximum":24576}},"required":["ref"]}`)
 }
 
 func (*SubagentResultTool) ReadOnly() bool { return true }
@@ -56,6 +64,7 @@ func (*SubagentResultTool) Paged() bool { return true }
 func (t *SubagentResultTool) Execute(ctx context.Context, args json.RawMessage) (string, error) {
 	var p struct {
 		Ref         string `json:"ref"`
+		WaitSeconds int    `json:"wait_seconds"`
 		OffsetBytes int    `json:"offset_bytes"`
 		LimitBytes  int    `json:"limit_bytes"`
 	}
@@ -67,6 +76,12 @@ func (t *SubagentResultTool) Execute(ctx context.Context, args json.RawMessage) 
 	p.Ref = strings.TrimSpace(p.Ref)
 	if p.Ref == "" {
 		return "", fmt.Errorf("ref is required")
+	}
+	if p.WaitSeconds < 0 {
+		return "", fmt.Errorf("wait_seconds must be non-negative")
+	}
+	if p.WaitSeconds > subagentResultWaitCeilingSeconds {
+		p.WaitSeconds = subagentResultWaitCeilingSeconds
 	}
 	if p.OffsetBytes < 0 {
 		return "", fmt.Errorf("offset_bytes must be non-negative")
@@ -83,6 +98,22 @@ func (t *SubagentResultTool) Execute(ctx context.Context, args json.RawMessage) 
 	parentSession := agent.ParentSession(ctx)
 	if parentSession == "" {
 		return "", fmt.Errorf("subagent result retrieval requires a persisted parent session")
+	}
+
+	// A run that is still working has no answer yet. Waiting for it is one
+	// call that ends with the answer, where polling is many calls that end
+	// with the same refusal: a turn that keeps re-reading a running run
+	// brings nothing back, and that is what the progress watch counts as a
+	// round without progress.
+	if p.WaitSeconds > 0 {
+		wake := tool.SteerWakeFrom(ctx).Current()
+		status, err := t.store.WaitForResult(ctx, p.Ref, time.Duration(p.WaitSeconds)*time.Second, wake)
+		if err != nil {
+			return "", err
+		}
+		if status == sessionstore.SubagentRunning {
+			return "", fmt.Errorf("subagent reference %q is still running after %ds; wait again for it rather than reading it in a loop", p.Ref, p.WaitSeconds)
+		}
 	}
 
 	answer, status, err := t.store.ReadResult(p.Ref, parentSession, t.workspaceRoot)

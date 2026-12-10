@@ -35,6 +35,9 @@ type subagentRunView struct {
 	Model  string `json:"model"`
 	Effort string `json:"effort,omitempty"`
 	State  string `json:"state"`
+	// WaitCause names what a queued run waits for, so a reader can tell a run
+	// that has no slot from one another writer holds the workspace.
+	WaitCause string `json:"waitCause,omitempty"`
 	// ParentCall is the transcript tool call that spawned the run.
 	ParentCall string `json:"parentCall,omitempty"`
 	StartedAt  int64  `json:"startedAt"` // unix milliseconds
@@ -70,7 +73,7 @@ type subagentContinueView struct {
 
 func subagentRunOf(r delegation.RunInfo) subagentRunView {
 	return subagentRunView{
-		Ref: r.Ref, Name: r.Name, Label: r.Label, Task: r.Task, Kind: r.Kind, Model: r.Model, Effort: r.Effort, State: string(r.State), ParentCall: r.ParentToolCallID,
+		Ref: r.Ref, Name: r.Name, Label: r.Label, Task: r.Task, Kind: r.Kind, Model: r.Model, Effort: r.Effort, State: string(r.State), WaitCause: r.WaitCause, ParentCall: r.ParentToolCallID,
 		StartedAt: r.StartedAt.UnixMilli(), UpdatedAt: r.UpdatedAt.UnixMilli(), Tokens: r.Tokens,
 	}
 }
