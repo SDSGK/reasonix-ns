@@ -19,11 +19,35 @@ export interface TrajRow {
   // Seconds from sending a model round's request to its first output, as the
   // host measured it; absent when it did not.
   ttft?: number;
+  // The user turn this row belongs to. The kernel stamps authoredTurn on
+  // turn_started but not on the frames that follow it, so reduceTraj carries
+  // the last seen turn forward rather than dumping them all in turn 0.
+  turn?: number;
+  // Full, untruncated text. The payload is a display summary; copying an
+  // instruction has to use the original, which is why these live beside it.
+  userText?: string;
+  assistantText?: string;
+  assistantReasoning?: string;
+  // A tool's instruction and answer are on the wire (Tool.args / Tool.output),
+  // but were never kept by the trajectory. Showing "kernel not sent" is
+  // honest; showing an empty value would look like a call with no arguments.
+  toolArgs?: string;
+  toolOutput?: string;
+  // Unix milliseconds reported by the kernel, not browser arrival time.
+  startedAt?: number;
+  endedAt?: number;
+  // Observed usage for this round: sum of totalTokens across its usage frames
+  // and the largest single request. No separate peak field exists on the wire.
+  totalTokens?: number;
+  peakTokens?: number;
 }
 
 export interface TrajState {
   rows: TrajRow[];
   t0: number;
+  // Last authoredTurn (or msgIndex) seen, so frames without a turn stamp still
+  // land on the conversation turn that produced them.
+  currentTurn: number;
   // Activities still running, by the id the kernel gave them. A row is opened
   // when one starts and settled when it ends — the two halves are one line, not
   // two, and until the second half lands the line is the thing in flight.
@@ -39,7 +63,7 @@ export interface TrajState {
   availability?: TrajectoryAvailability;
 }
 
-export const initialTraj: TrajState = { rows: [], t0: 0, open: {}, rounds: {} };
+export const initialTraj: TrajState = { rows: [], t0: 0, currentTurn: 0, open: {}, rounds: {} };
 
 
 interface Made {
@@ -50,6 +74,19 @@ interface Made {
   tool?: string;
   out?: number;
   ttft?: number;
+  turn?: number;
+  userText?: string;
+  assistantText?: string;
+  assistantReasoning?: string;
+  toolArgs?: string;
+  toolOutput?: string;
+  startedAt?: number;
+  endedAt?: number;
+  totalTokens?: number;
+  peakTokens?: number;
+  // Assistant text arrives without an attempt id: it belongs to the latest
+  // model_round of this turn, which reduceTraj looks up by this marker.
+  replyToRound?: boolean;
   // The key this record opens an activity under, settles, or adds to.
   open?: string;
   close?: string;
@@ -67,12 +104,26 @@ interface Made {
 function record(ev: WireEvent): Made | null {
   switch (ev.kind) {
     case "turn_started":
-      return { kind: "turn_started", payload: [{ t: "run begin" }] };
+      // The instruction itself is the thing a reader wants to copy and rerun.
+      // Keep it verbatim beside the one-line display payload.
+      return {
+        kind: "turn_started",
+        payload: [{ t: "run begin · " }, { b: ev.text ?? "" }],
+        userText: ev.text,
+      };
 
     case "message":
       return ev.itemId === "user"
-        ? { kind: "event", payload: [{ t: "user_message" }] }
-        : { kind: "event", payload: [{ t: "assistant_text" }] };
+        ? { kind: "event", payload: [{ t: "user_message" }], userText: ev.text }
+        // The wire has text/reasoning but no attempt id on a message, so the
+        // round it answers is resolved by reduceTraj against the same turn.
+        : {
+            kind: "event",
+            payload: [{ t: "assistant_text" }],
+            assistantText: ev.text,
+            assistantReasoning: ev.reasoning,
+            replyToRound: true,
+          };
 
     case "tool_dispatch": {
       const tool = ev.tool;
@@ -81,7 +132,15 @@ function record(ev: WireEvent): Made | null {
       if (!tool || tool.partial) return null;
       const head: Span[] = [{ t: "tool " }, { b: tool.resolvedName || tool.name }];
       if (tool.parentId) head.push({ t: " ↳ " }, { b: tool.parentId });
-      return { kind: "tool", payload: head, tool: tool.resolvedName || tool.name, open: tool.id };
+      return {
+        kind: "tool",
+        payload: head,
+        tool: tool.resolvedName || tool.name,
+        toolArgs: tool.args,
+        startedAt: tool.startedAt,
+        endedAt: tool.endedAt,
+        open: tool.id,
+      };
     }
 
     // Progress is the same call still running, so it lands on the line the call
@@ -104,6 +163,9 @@ function record(ev: WireEvent): Made | null {
         kind: tool.err ? "protocol_recovery" : "tool",
         payload: tail,
         tool: tool.resolvedName || tool.name,
+        toolOutput: tool.output,
+        startedAt: tool.startedAt,
+        endedAt: tool.endedAt,
         dur: tool.durationMs != null ? tool.durationMs / 1000 : undefined,
         close: tool.id,
       };
@@ -132,6 +194,8 @@ function record(ev: WireEvent): Made | null {
         kind: "event",
         round: u.attemptId,
         out: u.completionTokens,
+        totalTokens: u.totalTokens,
+        peakTokens: u.totalTokens,
         standalone: [{ t: "usage" }],
         payload: [
           { t: " · hit " },
@@ -270,16 +334,40 @@ export function reduceTraj(
 ): TrajState {
   if (ev.kind === "__clear") return initialTraj;
   if (ev.kind === "__coverage") return { ...s, availability: ev.availability };
+
+  // The kernel stamps authoredTurn on turn_started only; the frames that follow
+  // carry no turn. Carrying the last one forward keeps a usage or a message on
+  // the turn that produced it instead of dumping every late frame into turn 0.
+  const wire = ev.kind === "__user" ? undefined : (ev as WireEvent);
+  const turn = wire?.authoredTurn ?? wire?.msgIndex ?? s.currentTurn;
+  const currentTurn = wire?.kind === "turn_started" ? turn : s.currentTurn;
   // The kernel emits no event for your own turn, so the row that opens every
   // trajectory has to be written here or it is missing entirely.
   const r: Made | null =
     ev.kind === "__user"
-      ? { kind: "event", payload: [{ t: "user_message · " }, { b: ev.text.slice(0, 60) }] }
-      : record(ev as WireEvent);
-  if (!r) return s;
+      ? { kind: "event", payload: [{ t: "user_message · " }, { b: ev.text.slice(0, 60) }], userText: ev.text }
+      : record(wire!);
+  if (!r) return { ...s, currentTurn };
   const now = Date.now();
   const t0 = s.t0 || now;
   const at = (now - t0) / 1000;
+
+  // A message carries text and reasoning but no attempt id. The round it
+  // answers is the newest model_round on the same turn, which is still on the
+  // page because stream_attempt.begin opened it before the text arrived.
+  if (r.replyToRound) {
+    for (let i = s.rows.length - 1; i >= 0; i -= 1) {
+      const row = s.rows[i];
+      if (row.kind !== "model_round" || (row.turn ?? 0) !== turn) continue;
+      const rows = s.rows.slice();
+      rows[i] = {
+        ...row,
+        assistantText: [row.assistantText, r.assistantText].filter(Boolean).join(""),
+        assistantReasoning: [row.assistantReasoning, r.assistantReasoning].filter(Boolean).join(""),
+      };
+      return { ...s, rows, currentTurn };
+    }
+  }
 
   // Settling or adding to a line already on the page: the activity is one row
   // from the moment it starts, so its end is an edit, not another entry.
@@ -301,24 +389,57 @@ export function reduceTraj(
         tool: row.tool ?? r.tool,
         out: (row.out ?? 0) + (r.out ?? 0),
         ttft: row.ttft ?? r.ttft,
+        turn: row.turn ?? turn,
+        userText: row.userText ?? r.userText,
+        assistantText: row.assistantText ?? r.assistantText,
+        assistantReasoning: row.assistantReasoning ?? r.assistantReasoning,
+        toolArgs: row.toolArgs ?? r.toolArgs,
+        toolOutput: row.toolOutput ?? r.toolOutput,
+        startedAt: row.startedAt ?? r.startedAt,
+        endedAt: row.endedAt ?? r.endedAt,
+        totalTokens: row.totalTokens != null || r.totalTokens != null
+          ? (row.totalTokens ?? 0) + (r.totalTokens ?? 0) : undefined,
+        peakTokens: Math.max(row.peakTokens ?? 0, r.peakTokens ?? 0) || undefined,
       };
-      if (!r.close) return { ...s, rows };
+      if (!r.close) return { ...s, rows, currentTurn };
       const open = { ...s.open };
       delete open[key];
-      return { ...s, rows, open };
+      return { ...s, rows, open, currentTurn };
     }
     // Settling or growing something never opened is a frame missing its other
     // half, not a new activity. A record naming a round is different: the round
     // may be off the page, and the record still has something to report.
-    if (r.close ?? r.touch) return s;
+    if (r.close ?? r.touch) return { ...s, currentTurn };
   }
 
   const payload = r.standalone ? [...r.standalone, ...r.payload] : r.payload;
-  const rows = [
-    ...s.rows,
-    { seq: s.rows.length + 1, at, kind: r.kind, payload, subs: r.subs ?? [], dur: r.dur, tool: r.tool, out: r.out, ttft: r.ttft },
-  ];
-  const next: TrajState = { ...s, t0, rows };
+  const rows = [...s.rows];
+  // The client-minted user row lands before the kernel tells us the turn
+  // number. Move that same instruction onto the turn when turn_started names
+  // it, so a live session does not grow a stray turn-0 question.
+  if (wire?.kind === "turn_started" && ev.text) {
+    for (let i = rows.length - 1; i >= 0; i -= 1) {
+      if (rows[i].userText === ev.text && rows[i].turn !== turn) {
+        rows[i] = { ...rows[i], turn };
+        break;
+      }
+    }
+  }
+  rows.push({
+    seq: s.rows.length + 1, at, kind: r.kind, payload, subs: r.subs ?? [],
+    dur: r.dur, tool: r.tool, out: r.out, ttft: r.ttft,
+    turn,
+    userText: r.userText,
+    assistantText: r.assistantText,
+    assistantReasoning: r.assistantReasoning,
+    toolArgs: r.toolArgs,
+    toolOutput: r.toolOutput,
+    startedAt: r.startedAt,
+    endedAt: r.endedAt,
+    totalTokens: r.totalTokens,
+    peakTokens: r.peakTokens,
+  });
+  const next: TrajState = { ...s, t0, rows, currentTurn };
   if (r.open) {
     next.open = { ...s.open, [r.open]: rows.length - 1 };
     // Kept past the close: this is the row a late usage report has to find.

@@ -12,8 +12,9 @@ import (
 )
 
 // markRunning puts a record back to work, so a test can ask what a
-// continuation of a run that is still going does. A run that has finished
-// cannot be continued at all, and that is the rule these tests hold.
+// continuation of a run that is still going does. A finished run can be
+// continued too (27.7 G-3); this helper is for the cases that need a live
+// record specifically.
 func markRunning(t *testing.T, store *SubagentStore, ref string) {
 	t.Helper()
 	meta, err := store.LoadMeta(ref)
@@ -40,48 +41,68 @@ func continuationRunner(t *testing.T, store *SubagentStore, prov *scriptedProvid
 	})
 }
 
-// A run that has ended cannot be talked to: its transcript is closed, and a
-// message sent to it now would have nowhere to land.
-func TestAFinishedRunCannotBeContinued(t *testing.T) {
+// A run that has ended can be talked to again: 27.7 G-3 opens a finished run
+// for another round on the same transcript. The parent can correct it once it
+// has read the first answer.
+func TestAFinishedRunCanBeContinued(t *testing.T) {
 	store := NewSubagentStore(testenv.TempDir(t))
-	runner := continuationRunner(t, store, &scriptedProvider{answers: []string{"first answer"}})
+	runner := continuationRunner(t, store, &scriptedProvider{answers: []string{"first answer", "second answer"}})
 	ctx := agent.WithParentSession(context.Background(), "parent-session")
 
 	first, err := runner.Run(ctx, RunSpec{Task: "first task", Tools: []string{"read_file"}})
 	if err != nil {
 		t.Fatalf("first round: %v", err)
 	}
-	if _, err := runner.Run(ctx, RunSpec{Task: "one more thing", Ref: first.Ref}); !errors.Is(err, ErrSubagentFinished) {
-		t.Fatalf("continuing a finished run: %v, want ErrSubagentFinished", err)
+	// The record really says completed: this is a continuation of a run that
+	// ended, not one that was still working.
+	meta, err := store.LoadMeta(first.Ref)
+	if err != nil || meta.Status != sessionstore.SubagentCompleted {
+		t.Fatalf("first run status = %q, want completed (err %v)", meta.Status, err)
 	}
-	if _, err := store.PrepareContinuation(first.Ref, "parent-session", runner.WorkspaceRoot); !errors.Is(err, ErrSubagentFinished) {
-		t.Fatalf("reopening a finished run: %v, want ErrSubagentFinished", err)
+	second, err := runner.Run(ctx, RunSpec{Task: "one more thing", Ref: first.Ref})
+	if err != nil {
+		t.Fatalf("continuing a finished run: %v", err)
+	}
+	if second.Ref != first.Ref || second.Answer != "second answer" {
+		t.Fatalf("continuation = %+v, want ref %q with the second answer", second, first.Ref)
+	}
+	if reopened, err := store.PrepareContinuation(first.Ref, "parent-session", runner.WorkspaceRoot); err != nil {
+		t.Fatalf("reopening a finished run: %v", err)
+	} else {
+		reopened.Release()
 	}
 }
 
-// The same refusal for a run that failed or was interrupted: what ended is
-// not only the round that answered.
-func TestARunThatEndedWithoutAnAnswerCannotBeContinued(t *testing.T) {
-	store := NewSubagentStore(testenv.TempDir(t))
-	runner := continuationRunner(t, store, &scriptedProvider{})
-	ctx := agent.WithParentSession(context.Background(), "parent-session")
-
-	first, err := runner.Run(ctx, RunSpec{Task: "first task", Tools: []string{"read_file"}})
-	if err != nil {
-		t.Fatalf("first round: %v", err)
-	}
+// The same opening for a run that failed or was interrupted: what ended is
+// not only the round that answered, but the transcript is still there to add
+// to, so a parent can send the child another turn.
+func TestARunThatEndedWithoutAnAnswerCanBeContinued(t *testing.T) {
 	for _, status := range []sessionstore.SubagentStatus{sessionstore.SubagentFailed, sessionstore.SubagentCancelled, sessionstore.SubagentInterrupted} {
-		meta, err := store.LoadMeta(first.Ref)
-		if err != nil {
-			t.Fatalf("load the record: %v", err)
-		}
-		meta.Status = status
-		if err := store.saveMeta(meta); err != nil {
-			t.Fatalf("save the record: %v", err)
-		}
-		if _, err := runner.Run(ctx, RunSpec{Task: "one more thing", Ref: first.Ref}); !errors.Is(err, ErrSubagentFinished) {
-			t.Fatalf("continuing a %s run: %v, want ErrSubagentFinished", status, err)
-		}
+		t.Run(string(status), func(t *testing.T) {
+			store := NewSubagentStore(testenv.TempDir(t))
+			runner := continuationRunner(t, store, &scriptedProvider{answers: []string{"first answer", "second answer"}})
+			ctx := agent.WithParentSession(context.Background(), "parent-session")
+
+			first, err := runner.Run(ctx, RunSpec{Task: "first task", Tools: []string{"read_file"}})
+			if err != nil {
+				t.Fatalf("first round: %v", err)
+			}
+			meta, err := store.LoadMeta(first.Ref)
+			if err != nil {
+				t.Fatalf("load the record: %v", err)
+			}
+			meta.Status = status
+			if err := store.saveMeta(meta); err != nil {
+				t.Fatalf("save the record: %v", err)
+			}
+			second, err := runner.Run(ctx, RunSpec{Task: "one more thing", Ref: first.Ref})
+			if err != nil {
+				t.Fatalf("continuing a %s run: %v", status, err)
+			}
+			if second.Ref != first.Ref || second.Answer != "second answer" {
+				t.Fatalf("continuation = %+v, want ref %q with the second answer", second, first.Ref)
+			}
+		})
 	}
 }
 

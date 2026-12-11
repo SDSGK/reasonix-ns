@@ -104,6 +104,8 @@ export const APP: Messages = {
   "app.search_conversations_tools_settings": { zh: "搜索会话、工具、设置…", en: "Search conversations, tools, settings…" },
   "app.send_no_thinking_parameter": { zh: "不发思考参数", en: "Send no thinking parameter" },
   "app.session_panes": { zh: "会话面板", en: "Session panes" },
+  "app.needs_your_confirmation": { zh: "需要你确认", en: "Needs your confirmation" },
+  "app.task_failed": { zh: "任务失败", en: "Task failed" },
   "app.show_the_workspace_rail": { zh: "展开工作区栏", en: "Show the workspace rail" },
   "app.session_list": { zh: "会话列表", en: "Sessions" },
   "app.sign_in": { zh: "重新登录", en: "Sign in" },

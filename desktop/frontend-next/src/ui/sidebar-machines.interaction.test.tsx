@@ -43,12 +43,17 @@ it("without the icon rail has one way into the remote settings, and it opens tha
   expect(onSettings).toHaveBeenCalledWith("remote");
 });
 
-it("shows the shortcut of new session and search beside their label", () => {
+it("keeps the shortcuts in tooltips while search collapses to an icon", () => {
   draw(false);
-  expect(document.querySelector(".studio-new-task kbd")?.textContent).toBe("Alt N");
-  expect(document.querySelector(".studio-search kbd")?.textContent).toBe("Ctrl K");
-  expect(document.querySelector(".studio-new-task")?.getAttribute("title")).toBe("Alt N");
-  expect(document.querySelector(".studio-search")?.getAttribute("title")).toBe("Ctrl K");
+  expect(document.querySelector(".studio-new-task")?.getAttribute("title")).toContain("Alt N");
+  const search = document.querySelector(".studio-search")!;
+  expect(search.getAttribute("title")).toContain("Ctrl K");
+  expect(search.getAttribute("aria-label")).toBe("搜索会话与操作");
+  // The search button is icon-only: no visible label, no kbd chip.
+  expect(search.querySelector(".studio-label")).toBeNull();
+  expect(search.querySelector("kbd")).toBeNull();
+  // New session and search now share one action row.
+  expect(search.closest(".studio-actions")).toBeTruthy();
 });
 
 it("says how many remote machines are online beside the remote entry, and nothing when none is", () => {

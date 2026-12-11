@@ -28,6 +28,9 @@ func (f *fakeSubagentRunner) Continue(ctx context.Context, ref, task string) (Su
 	return f.turn, nil
 }
 
+// These tests drive the continuation path, so no live child takes the message.
+func (f *fakeSubagentRunner) Steer(ref, text string) bool { return false }
+
 func newChatController(t *testing.T, runner SubagentRunner) *Controller {
 	t.Helper()
 	return New(Options{

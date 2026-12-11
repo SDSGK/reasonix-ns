@@ -38,7 +38,9 @@ import { SessionTail } from "./SessionAge";
 import { SessionArchiveAction, SessionMoreAction, SessionPinAction } from "./SessionRowActions";
 import { useSessionMutation, type SessionMutation } from "./useSessionMutation";
 import { projectColorCss, useProjectIcons } from "./projectIcon";
+import { useProjectAliases } from "./projectAlias";
 import { ProjectIconPanel } from "./workspaces_projecticon";
+import { ProjectAliasPanel } from "./workspaces_projectalias";
 
 const parentOf = (root: string) => root.replace(/[/\\]+$/, "").split(/[/\\]/).slice(-2, -1)[0] ?? "";
 
@@ -59,7 +61,11 @@ interface Props {
   paging?: TreePaging;
   previewLimit?: number;
   onToggleAll?: () => void;
-  onRecent?: () => void;
+  /** Which side of the projects/recent tabs is showing. */
+  view?: "projects" | "recent";
+  onView?: (view: "projects" | "recent") => void;
+  /** The recent-sessions list, mounted only while that tab is active. */
+  recentPane?: ReactNode;
   allFolded?: boolean;
   canFold?: boolean;
   // The session path being opened, or empty. The row shows it selected and busy
@@ -94,7 +100,7 @@ interface Props {
 const rowLabel = (session: TreeSession) =>
   session.title || (session.runtimeId && !session.turns ? t("common.new_session") : session.name);
 
-function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active, folded, reload, retry, paging = NO_PAGING, previewLimit = Infinity, onFold, onToggleAll, onRecent, allFolded, canFold, opening = "", onOpen, onFocus, onClose, liveIds, listedIds = liveIds, runs, scope = "all", pinned = new Set(), onPin = () => {}, onPause = () => {}, onBranch, onArchive = async () => {}, onRename, onError, adder, children, hasOtherRows }: Props) {
+function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active, folded, reload, retry, paging = NO_PAGING, previewLimit = Infinity, onFold, onToggleAll, view = "projects", onView, recentPane, allFolded, canFold, opening = "", onOpen, onFocus, onClose, liveIds, listedIds = liveIds, runs, scope = "all", pinned = new Set(), onPin = () => {}, onPause = () => {}, onBranch, onArchive = async () => {}, onRename, onError, adder, children, hasOtherRows }: Props) {
   const [busy, setBusy] = useState("");
   const outcome = useSessionOutcome(hub);
   const [confirm, setConfirm] = useState("");
@@ -112,6 +118,9 @@ function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active
   const needle = useRailQuery();
   // Every project's own mark, read from this machine's store.
   const marks = useProjectIcons();
+  // Display aliases, keyed by the same root; an alias is never the disk name.
+  const aliases = useProjectAliases();
+  const label = (ws: TreeWorkspace) => aliases[ws.root] || ws.name;
   useEffect(() => { setSelection((current) => current === null ? null : new Set()); }, [needle, scope]);
   const toggleSelection = (path: string) => setSelection((current) => {
     if (!current) return current;
@@ -410,7 +419,10 @@ function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active
         onExit={() => document.querySelector<HTMLElement>(`[data-action="workspace.menu"][data-target="${CSS.escape(selectFrom.current)}"]`)?.focus()}
         onBusy={(pending) => { setBusy(pending ? "batch" : ""); if (pending) { setSessionMenu(""); setEditing(""); setConfirm(""); } }}
         onClose={onClose} onArchive={onArchive} liveIds={liveIds} reload={reload} onError={onError} />
-      <ProjectsHeader adder={adder} onRecent={onRecent} onToggleAll={onToggleAll} allFolded={needle ? false : allFolded} canFold={canFold} searching={!!needle} />
+      <ProjectsHeader adder={adder} view={view} onView={onView} onToggleAll={onToggleAll} allFolded={needle ? false : allFolded} canFold={canFold} searching={!!needle} />
+      {view === "recent" ? (
+        <div className="scroll">{recentPane}</div>
+      ) : (
       <div className="scroll">
         <div role="tree" aria-label={t("session.projects_and_conversations")} aria-multiselectable={selection !== null} inert={busy === "batch"} data-action-keydown="tree.navigate" ref={treeKeys.ref} onKeyDown={treeKeys.onKeyDown}
           onFocus={(ev) => { focused.current = ev.target as HTMLElement; }}>
@@ -429,7 +441,7 @@ function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active
               <div className="wsnode" key={ws.root} data-current={panesOf(ws.root).includes(active) ? "" : undefined} data-missing={ws.missing ? "" : undefined}>
                 {confirm === ws.root ? (
                   <Confirm
-                    what={gone === ws.root ? t("session.folder_gone_remove_from_list", { name: ws.name }) : t("session.remove_name_from_the_list", { name: ws.name })}
+                    what={gone === ws.root ? t("session.folder_gone_remove_from_list", { name: label(ws) }) : t("session.remove_name_from_the_list", { name: label(ws) })}
                     hint={removeHint(doomed.length, busyPanes)}
                     go={t("common.remove")}
                     danger={busyPanes > 0}
@@ -476,8 +488,8 @@ function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active
                     }}
                   >
                     <WsMark open={hasChildren ? !shut : undefined} icon={mark?.icon} color={projectColorCss(mark?.color)} />
-                    <span className="wsname ds-title" title={ws.root}>
-                      {ws.name}
+                    <span className="wsname ds-title" title={`${label(ws)} — ${ws.root}`}>
+                      {label(ws)}
                     </span>
                     {/* A tag is this project's identity, so it takes a second line and the name keeps the row. */}
                     {(ws.isolated || twice.has(ws.name)) && (
@@ -494,8 +506,8 @@ function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active
                         className="wsadd"
                         data-busy={busy === "new:" + ws.root ? "" : undefined}
                         disabled={ws.missing}
-                        title={t("common.start_a_new_session_in", { name: ws.name })}
-                        aria-label={t("common.start_a_new_session_in", { name: ws.name })}
+                        title={t("common.start_a_new_session_in", { name: label(ws) })}
+                        aria-label={t("common.start_a_new_session_in", { name: label(ws) })}
                         onClick={(ev) => {
                           ev.stopPropagation();
                           void startSession(ws);
@@ -508,7 +520,7 @@ function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active
                         data-action="workspace.menu"
                         data-target={ws.root}
                         title={t("common.more_actions")}
-                        aria-label={t("common.project_actions_name", { name: ws.name })}
+                        aria-label={t("common.project_actions_name", { name: label(ws) })}
                         aria-expanded={sessionMenu === ws.root}
                         aria-haspopup="menu"
                         onClick={(ev) => {
@@ -525,7 +537,7 @@ function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active
                     {sessionMenu === ws.root && createPortal(
                       <div ref={sessionMenuPortal} className="session-pop" role="menu" aria-label={t("common.project_actions")} data-action-keydown="workspace.menu" data-target={ws.root} onKeyDown={workspaceMenuKeys} onClick={(ev) => ev.stopPropagation()}>
                         <div className="session-pop-head">
-                          <b>{ws.name}</b>
+                          <b>{label(ws)}</b>
                           <small className="session-pop-path" title={ws.root}>{ws.root}</small>
                         </div>
                         <WorkspaceReveal ws={ws} hub={hub} dismiss={dismissMenu} onError={onError} />
@@ -533,6 +545,7 @@ function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active
                           hub={hub} reload={reload} dismiss={dismissMenu} onError={onError} />}
                         <ProjectMenuExtras canSelect={displayed.length > 0} selecting={selection !== null} onSelect={() => { selectFrom.current = ws.root; setSelection(new Set()); }} dismiss={dismissMenu} />
                         <ProjectWikiAction ws={ws} hub={hub} dismiss={dismissMenu} onError={onError} />
+                        {ws.remembered && <ProjectAliasPanel root={ws.root} folderName={ws.name} alias={aliases[ws.root]} />}
                         <ProjectIconPanel root={ws.root} mark={mark} iconPanel={iconPanel} setIconPanel={setIconPanel} />
                         <div className="session-pop-group">
                           <button className="danger" role="menuitem" data-action="workspace.remove" onClick={() => { setConfirm(ws.root); dismissMenu(); }}>
@@ -806,6 +819,7 @@ function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active
           {children}
         </div>
       </div>
+      )}
     </>
   );
 }

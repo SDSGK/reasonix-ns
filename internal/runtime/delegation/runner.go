@@ -47,9 +47,41 @@ type RunnerOptions struct {
 	OptimisticClaims bool
 }
 
-type Runner struct{ RunnerOptions }
+type Runner struct {
+	RunnerOptions
+	// observerMu guards completionObserver: a runtime switch can replace the
+	// serving controller while a background run is finishing, and the hand-off
+	// must not race the notification.
+	observerMu         sync.Mutex
+	completionObserver CompletionObserver
+	// steerers holds the live children this process is running, keyed by the
+	// ref a parent uses to correct them (27.7 G-1). A run registers its child
+	// when it starts and unregisters it when it ends.
+	steerers *steererRegistry
+}
 
-func NewRunner(opts RunnerOptions) *Runner { return &Runner{opts} }
+func NewRunner(opts RunnerOptions) *Runner {
+	return &Runner{RunnerOptions: opts, steerers: newSteererRegistry()}
+}
+
+// Steer corrects the live child named ref at its next tool boundary. It
+// reports whether the message was taken: false means nothing is running under
+// that ref right now, so the caller delivers another way (a new round). The
+// guidance is never a cancel — the child keeps its run and its transcript.
+func (r *Runner) Steer(ref, text string) bool {
+	ref = strings.TrimSpace(ref)
+	if r == nil || r.steerers == nil || ref == "" {
+		return false
+	}
+	return r.steererRegistry().steer(ref, text)
+}
+
+func (r *Runner) steererRegistry() *steererRegistry {
+	if r.steerers == nil {
+		r.steerers = newSteererRegistry()
+	}
+	return r.steerers
+}
 
 func (r *Runner) SetCapabilityRuntime(rt *usecap.MCPCapabilityRuntime) {
 	if r != nil {
@@ -141,6 +173,10 @@ type StartedRun struct {
 	// call, plan mode, images, root budget — and none of its cancellation.
 	ctx     context.Context
 	release sync.Once
+	// steerSlot is the live-child handle bound when the run was opened. It is
+	// unbound exactly once in Release, whether the run reached the provider or
+	// was abandoned before it started.
+	steerSlot *steerSlot
 }
 
 // Ref is the reference the parent reads the answer from.
@@ -159,6 +195,9 @@ func (s *StartedRun) Release() {
 	s.release.Do(func() {
 		if s.run != nil {
 			s.run.Release()
+		}
+		if s.steerSlot != nil && s.runner != nil {
+			s.runner.steererRegistry().unbind(s.Ref(), s.steerSlot)
 		}
 	})
 }
@@ -259,6 +298,23 @@ func (r *Runner) Begin(ctx context.Context, spec RunSpec) (*StartedRun, error) {
 	if r.Identity != nil {
 		opts.ModelRef, _ = r.Identity(modelRef, effortRef)
 	}
+	// A parent holding this run's ref can correct it while it works. Bind the
+	// slot now that the ref is settled, and wrap OnStart so that when the child
+	// is built its live Steerer lands in the slot. Any OnStart the run options
+	// already carried still runs; the guidance rides the child's next tool
+	// boundary, its existing steer semantics — no cancellation is involved.
+	// An ephemeral run has no ref a parent could name, so it gets no slot.
+	if ref := run.Ref; ref != "" {
+		slot := r.steererRegistry().bind(ref)
+		started.steerSlot = slot
+		priorOnStart := opts.OnStart
+		opts.OnStart = func(st agent.Steerer) {
+			slot.set(st)
+			if priorOnStart != nil {
+				priorOnStart(st)
+			}
+		}
+	}
 	started.opts = opts
 	// The child's live preview: the parent sees the phase it is in and the
 	// thinking it produces, and how it ended when it ends.
@@ -346,10 +402,14 @@ func (r *Runner) RunInBackground(run *StartedRun) {
 	defer release()
 	// It has its slot now, so it is working rather than waiting.
 	r.Store.ClearQueued(run.Ref())
-	// Nobody is waiting on this one: the run records its own outcome and
-	// failure in the store, which is where a reader finds it. The error is
-	// therefore dropped on purpose, not overlooked.
-	_, _ = run.Run(ctx)
+	// The run records its own outcome and failure in the store, which is where
+	// a reader finds it. But a run that outlives its turn must also tell the
+	// parent it finished, so the host can wake the right conversation — a
+	// refused switch mid-turn means the user would otherwise never learn the
+	// work is done. The observer is optional; with none the old behaviour
+	// (store only, no wake) is preserved.
+	_, runErr := run.Run(ctx)
+	r.observeCompletion(run, runErr, ctx)
 }
 
 // queuedPhase names what a waiting run waits for. The reason is what a reader

@@ -1,0 +1,151 @@
+/* The four phase animations live on the sidebar conversation row, not on the
+   pane tab. A pane usually shows a single tab, so an animation there is
+   invisible; the row under each project is always on screen. The state is
+   already on the row: data-run="running" (generating), data-outcome=
+   "awaiting" (needs an answer), "failed", "completed". The pseudo-element
+   layers leave the title, dot and action buttons above the wash. */
+@property --sessrow-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+.sessrow { isolation: isolate; }
+.sessrow > * { position: relative; z-index: 3; }
+.sessrow::before,
+.sessrow::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+/* The row you are actually on needs to be unmistakable. Its lead dot stops
+ * being a status dot and becomes a filled green triangle pointing at the
+ * title, nudging left and right slowly. The shape is an SVG mask with rounded
+ * joins — a CSS border triangle has hard corners — while the fill still comes
+ * from --ok so it tracks the theme. This sits unlayered so it wins over
+ * rows.css, which paints the status colours on that same dot. */
+.sessrow[data-on] .ds-lead .ds-dot {
+  --sessrow-current-tri: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M3.5 2.5 L11.5 7 L3.5 11.5 Z' fill='black' stroke='black' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E");
+  display: block;
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 0;
+  border-radius: 0;
+  background: var(--ok);
+  -webkit-mask: var(--sessrow-current-tri) center / contain no-repeat;
+  mask: var(--sessrow-current-tri) center / contain no-repeat;
+  box-shadow: none;
+  animation: sessrow-current-nudge 2.6s ease-in-out infinite;
+}
+@keyframes sessrow-current-nudge {
+  0%, 100% { transform: translateX(-2px); }
+  50% { transform: translateX(2px); }
+}
+
+/* The moving border is a conic gradient seen only through a 2px ring.
+   Masking the padding box away keeps the sweep on the edge: the title never
+   inherits the light and the row keeps its hit area. */
+.sessrow[data-run="running"]::before,
+.sessrow[data-outcome="awaiting"]::before {
+  z-index: 2;
+  padding: 2px;
+  background: conic-gradient(from var(--sessrow-angle),
+    transparent 0deg 242deg,
+    color-mix(in srgb, var(--net) 92%, white) 276deg,
+    transparent 316deg 360deg);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: sessrow-border-spin 3s linear infinite;
+}
+
+/* One soft bar crossing now and then, not a dense grid that never rests: the
+   reader should notice the state without being hurried by it. A single bar
+   crosses in the first second, then rests for a full second before the next
+   pass. The wash stays translucent so the title keeps its contrast. */
+.sessrow[data-outcome="awaiting"]::after,
+.sessrow[data-outcome="completed"]::after {
+  z-index: 1;
+  background-image: linear-gradient(135deg,
+    transparent 47%,
+    color-mix(in srgb, var(--sessrow-grid) 30%, transparent) 50%,
+    transparent 53%);
+  background-size: 220% 100%;
+  background-repeat: no-repeat;
+  animation: sessrow-grid-slide 2s linear infinite;
+}
+
+.sessrow[data-outcome="awaiting"] {
+  --sessrow-grid: var(--warn-ink);
+  color: var(--text);
+  background: color-mix(in srgb, var(--warn) 18%, var(--overlay));
+}
+.sessrow[data-outcome="awaiting"]::after {
+  background-color: color-mix(in srgb, var(--warn) 12%, transparent);
+}
+
+/* A failed row used to be a solid saturated red with only a static inset
+ * frame — no motion at all, and far too loud. It now reads like the other
+ * states: a soft red wash, a single crossing bar, and a thin red seat. */
+.sessrow[data-outcome="failed"] {
+  --sessrow-grid: var(--err-ink);
+  color: var(--err-ink);
+  background: color-mix(in srgb, var(--err) 18%, var(--overlay));
+}
+.sessrow[data-outcome="failed"]::after {
+  z-index: 1;
+  background-image: linear-gradient(135deg,
+    transparent 47%,
+    color-mix(in srgb, var(--sessrow-grid) 30%, transparent) 50%,
+    transparent 53%);
+  background-size: 220% 100%;
+  background-repeat: no-repeat;
+  animation: sessrow-grid-slide 2s linear infinite;
+}
+.sessrow[data-outcome="failed"]::before {
+  z-index: 2;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--err-ink) 45%, transparent);
+}
+
+.sessrow[data-outcome="completed"] {
+  --sessrow-grid: var(--ok-ink);
+  color: var(--ok-ink);
+  background: color-mix(in srgb, var(--ok) 24%, var(--overlay));
+}
+
+/* A row that will not move still has to say what it is: a steady highlight
+   and a stopped grid, never a half-lit sweep frozen mid-animation. */
+@media (prefers-reduced-motion: reduce) {
+  .sessrow[data-run="running"]::before,
+  .sessrow[data-outcome="awaiting"]::before {
+    animation: none;
+    background: var(--net);
+  }
+  .sessrow[data-outcome="awaiting"]::after,
+  .sessrow[data-outcome="completed"]::after,
+  .sessrow[data-outcome="failed"]::after {
+    animation: none;
+    background-image: none;
+  }
+  /* The current-row triangle stays, but holds still. */
+  .sessrow[data-on] .ds-lead .ds-dot {
+    animation: none;
+    transform: none;
+  }
+}
+
+@keyframes sessrow-border-spin {
+  to { --sessrow-angle: 360deg; }
+}
+/* One crossing in the first second, then a full second of rest. The bar sits
+   outside the row at both ends (110% and -10% of its width), so the reset at
+   100%→0% happens off-screen and never reads as a flash. */
+@keyframes sessrow-grid-slide {
+  0% { background-position: 0% 0; }
+  50%, 100% { background-position: 100% 0; }
+}

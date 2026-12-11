@@ -1,0 +1,101 @@
+/* Run analysis is read turn by turn: the question at the top, its cost beside
+ * it, and the calls that spent that cost underneath. These rules only style
+ * that new layout; the shared run-* palette stays in studio.css. */
+
+.run-budget-turns { display: grid; gap: 8px; }
+/* One bar for the whole run, cut into one segment per turn. Segments never
+ * wrap: the turn label is clipped on narrow ones and the hover title carries
+ * the full breakdown. */
+.run-budget-turns-bar { height: 26px; }
+.run-budget-turns-bar .run-budget-turn { position: relative; display: flex; min-width: 3px; overflow: hidden; border-right: 1px solid color-mix(in srgb, var(--surface) 72%, transparent); }
+.run-budget-turns-bar .run-budget-turn:last-child { border-right: 0; }
+.run-budget-turns-bar .run-budget-turn > i { display: block; min-width: 0; height: 100%; background: var(--ra-color); }
+.run-budget-turns-bar .run-budget-turn > span {
+  position: absolute; inset: 0; display: grid; place-items: center; padding: 0 5px;
+  color: var(--float); font: var(--w-med) var(--fs-micro)/1 var(--mono); white-space: nowrap;
+  text-shadow: 0 1px color-mix(in srgb, var(--text) 46%, transparent); pointer-events: none;
+}
+.run-budget-turns > .run-legend { margin-top: 0; }
+
+.run-turns { margin-top: 14px; padding: 14px 15px; border: 1px solid var(--hair); border-radius: var(--r-md); background: color-mix(in srgb, var(--raised) 82%, transparent); }
+.run-turns ol { list-style: none; margin: 0; padding: 0; }
+.run-turn { border-bottom: 1px solid var(--hair); overflow-anchor: none; }
+.run-turn:last-child { border-bottom: 0; }
+.run-turn-summary {
+  display: grid;
+  grid-template-columns: 92px 190px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 14px;
+  width: 100%;
+  padding: 11px 8px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text);
+  font: var(--w-reg) var(--fs-meta)/1.45 var(--ui);
+  text-align: left;
+  cursor: pointer;
+}
+.run-turn-summary:hover { background: var(--overlay); }
+.run-turn[data-open] > .run-turn-summary { background: color-mix(in srgb, var(--text) 4%, transparent); box-shadow: inset 2px 0 var(--muted); }
+.run-turn-id { font: var(--w-med) var(--fs-micro) var(--mono); color: var(--muted); white-space: nowrap; }
+.run-turn-metrics { font: var(--w-reg) var(--fs-micro) var(--mono); color: var(--faint); white-space: nowrap; }
+.run-turn-question { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The expanded panel sticks to the top of the scrolling pane so the fold
+ * control never runs away when a turn has many calls to inspect. */
+.run-turn-body {
+  max-height: 0;
+  opacity: 0;
+  overflow: hidden;
+  transition: max-height 260ms ease, opacity 180ms ease;
+}
+.run-turn-body[data-open] { max-height: 2400px; opacity: 1; padding-bottom: 12px; }
+.run-turn-sticky { position: sticky; top: 0; z-index: 3; display: grid; gap: 12px; padding: 10px 8px; background: color-mix(in srgb, var(--surface) 94%, transparent); border: 1px solid var(--hair); border-radius: var(--r-sm); }
+.run-turn-prompt { display: grid; grid-template-columns: 1fr auto; align-items: start; gap: 8px 12px; }
+.run-turn-prompt small { grid-column: 1 / -1; color: var(--faint); font: var(--w-reg) var(--fs-micro) var(--ui); }
+.run-turn-prompt pre { margin: 0; padding: 9px 10px; border-radius: var(--r-sm); background: var(--overlay); color: var(--text); font: var(--w-reg) var(--fs-micro)/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow: auto; }
+.run-turn-prompt button { align-self: start; }
+
+.run-turn-activity > .run-section-head { margin-bottom: 4px; }
+.run-turn-activity li { border-bottom: 1px solid var(--hair); }
+.run-turn-activity li:last-child { border-bottom: 0; }
+.run-turn-activity li > button {
+  display: grid;
+  grid-template-columns: 34px 116px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 6px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text);
+  font: var(--w-reg) var(--fs-micro)/1.4 var(--ui);
+  text-align: left;
+  cursor: pointer;
+}
+.run-turn-activity li > button:hover { background: var(--overlay); }
+.run-turn-activity li[data-on] > button { background: color-mix(in srgb, var(--text) 4%, transparent); }
+.run-round-kind { color: var(--ra-color, var(--faint)); font-family: var(--mono); }
+.run-turn-activity .run-round-copy { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-width: 0; }
+.run-turn-activity .run-round-copy b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-turn-activity .run-round-copy small { color: var(--faint); font-family: var(--mono); white-space: nowrap; }
+.run-turn-activity .run-inspect { margin: 4px 6px 10px; }
+.run-inspect [data-missing] { color: var(--faint); font-style: normal; font-weight: var(--w-reg); }
+/* A model round carries two distinct texts; name each so a reader can tell the
+   reply from the reasoning without reading the data attribute. */
+.run-assistant-label { display: block; margin-bottom: 3px; color: var(--ra-color, var(--muted)); font: var(--w-med) var(--fs-micro)/1.4 var(--ui); }
+.run-inspect [data-assistant-text], .run-inspect [data-assistant-reasoning] { margin: 8px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.run-raw { margin-top: 14px; }
+.run-raw > summary { padding: 8px 10px; border: 1px solid var(--hair); border-radius: var(--r-sm); color: var(--muted); font: var(--w-reg) var(--fs-micro)/1.4 var(--ui); cursor: pointer; }
+.run-raw > summary:hover { background: var(--overlay); color: var(--text); }
+
+@media (max-width: 720px) {
+  .run-turn-summary { grid-template-columns: 78px minmax(0, 1fr); }
+  .run-turn-metrics { grid-column: 2; }
+  .run-turn-question { grid-column: 1 / -1; }
+  .run-turn-activity li > button { grid-template-columns: 28px minmax(0, 1fr); }
+  .run-round-kind { grid-column: 2; }
+}

@@ -74,7 +74,9 @@ it("discovers a finished conversation outside All's loaded window and locates it
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "最近的会话" })).toBeNull());
   const located = await screen.findByRole("treeitem", { name: "Finished release" });
   expect(located.closest(".wsnode")?.getAttribute("data-current")).toBe("");
-  expect(project.getAttribute("aria-expanded")).toBe("true");
+  // Switching back to the projects tab remounts the tree; re-query the row.
+  const reopened = await screen.findByRole("treeitem", { name: /my-website/ });
+  expect(reopened.getAttribute("aria-expanded")).toBe("true");
   expect(located.getAttribute("aria-selected")).toBe("true");
   expect(document.activeElement).toBe(located);
 });

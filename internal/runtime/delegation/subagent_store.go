@@ -472,8 +472,11 @@ var processStarted = time.Now().UTC()
 // PrepareContinuation reopens a run for another round: the same reference,
 // the same transcript file, and the identity the first round left behind.
 // Only the round is new — the parent session still reads the answer from the
-// reference it holds. Only a working run may be reopened: an ended run is
-// refused, its transcript closed, and a message sent to it now has nowhere to land.
+// reference it holds. Any state may be reopened (27.7 G-3): a finished run's
+// transcript is intact and a later correction is another round on it. The one
+// run that stays refused is one this process is still working on, which the
+// reference lock below catches — that child takes guidance through its
+// Steerer instead of opening a second round.
 func (s *SubagentStore) PrepareContinuation(ref, parentSession, workspaceRoot string) (*SubagentRun, error) {
 	if s == nil {
 		return nil, fmt.Errorf("subagent transcript store is required")
@@ -493,12 +496,10 @@ func (s *SubagentStore) PrepareContinuation(ref, parentSession, workspaceRoot st
 	if err := s.checkOwner(ref, meta, parentSession, workspaceRoot); err != nil {
 		return nil, err
 	}
-	// The record says whether the run is still working. A run this process
-	// executes now says running; a finished one says so, and a run whose owner
-	// was lost says interrupted — none of which can take another round.
-	if meta.Status != sessionstore.SubagentRunning {
-		return nil, fmt.Errorf("%w: subagent run %q is %s", ErrSubagentFinished, ref, meta.Status)
-	}
+	// The record's state no longer gates reopening: completed, failed,
+	// cancelled and interrupted runs all keep the transcript a correction
+	// lands on. What still gates it is the reference lock: a run this process
+	// is executing holds its own ref, so a second round cannot open here.
 	release, err := s.lock(ref)
 	if err != nil {
 		return nil, err

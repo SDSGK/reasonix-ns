@@ -53,3 +53,18 @@
 .recent-sessions .pickact { flex-wrap: wrap; }
 .recent-page { order: -1; flex-basis: 100%; text-align: center; white-space: nowrap; color: var(--muted); font: var(--w-reg) var(--fs-meta)/1.4 var(--ui); }
 .recent-keys { margin: 8px 0 0; color: var(--faint); font: var(--w-reg) var(--fs-micro)/1.4 var(--ui); }
+
+/* The inline Recent tab reuses the dialog's row classes so the two stay visually
+   identical, but sits directly in the rail's scroll column with no search box. */
+.recent-inline { display: flex; flex-direction: column; min-height: 0; }
+.recent-inline-head { padding: 4px 0 2px; }
+.recent-inline-head .recent-machine { width: 100%; max-width: none; }
+.recent-inline-list { flex: 1; min-height: 120px; }
+.recent-inline-list[aria-busy="true"] { opacity: .7; }
+.recent-inline .recent-group { padding-inline: 8px; }
+.recent-inline .recent-session { min-height: 46px; }
+.recent-inline-pages { display: flex; align-items: center; gap: 6px; padding: 8px 0 2px; flex-wrap: wrap; }
+.recent-inline-pages > button { flex: 1; min-width: 84px; padding: 5px 8px; border: 1px solid var(--border); border-radius: var(--r-xs); background: var(--raised); color: var(--muted); font: var(--w-reg) var(--fs-meta) var(--ui); cursor: pointer; }
+.recent-inline-pages > button:hover:not(:disabled) { color: var(--text); border-color: var(--accent); }
+.recent-inline-pages > button:disabled { opacity: .4; cursor: default; }
+.recent-inline-pages .recent-page { order: 0; flex: none; }

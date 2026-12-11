@@ -131,6 +131,8 @@ func phaseLabel(phase string) string {
 		return i18n.M.TurnPhaseVerifying
 	case "reviewing":
 		return i18n.M.TurnPhaseReviewing
+	case "waiting":
+		return i18n.M.TurnPhaseWaiting
 	}
 	return ""
 }

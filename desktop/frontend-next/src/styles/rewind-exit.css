@@ -1,0 +1,33 @@
+/* t04 — the reverse of the entrance. A rewind marks the rows it is about to
+   remove with data-exit and a bottom-relative --i; the bottommost collapses
+   first and the shrink climbs the transcript. Only transform and opacity
+   change, so nothing reflows and the scroll does not jump.
+
+   No named animation is defined on purpose: a transition keeps this out of
+   the registry keyframes.test.ts owns, and the --i ladder mirrors the
+   entrance's stepping without a second set of keyframes to keep in sync. The
+   pane's JS timer is the authority for when the commit may proceed; if a
+   browser skips paint, the commit still happens on time. */
+
+.enterbox[data-exit] > *,
+.enterbox[data-exit][data-enter] > * {
+  /* The entrance's fill mode also claims transform/opacity, and this file is
+     imported by whoever owns legacy.css — !important keeps the exit state in
+     charge whatever the two rules' source order turns out to be. */
+  opacity: 0 !important;
+  transform: scale(.86) translateY(-6px) !important;
+  transform-origin: center top;
+  transition: opacity var(--t-line) ease-in, transform var(--t-line) ease-in;
+  transition-delay: calc(min(var(--i, 0), 7) * 24ms);
+  pointer-events: none;
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .enterbox[data-exit] > *,
+  .enterbox[data-exit][data-enter] > * {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none;
+  }
+}

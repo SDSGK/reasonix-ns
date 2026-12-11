@@ -81,9 +81,16 @@ func (a *Agent) settleProgressRound(ctx context.Context, state *turnRuntime, mar
 		if w.effects == nil {
 			w.effects = evidence.NewEffectWatch()
 		}
-		effect := w.effects.RoundHadEffect(a.task.ledger.ReceiptsSince(mark.receipts))
+		roundReceipts := a.task.ledger.ReceiptsSince(mark.receipts)
+		effect := w.effects.RoundHadEffect(roundReceipts)
 		if effect || a.task.todoRevs.progress != mark.todo {
 			w.idle, w.promptAtEffect = 0, state.budget.latestPromptTokens
+		} else if evidence.HadBlockingWait(roundReceipts) {
+			// A genuine blocking wait is not an idle round — the model is
+			// waiting for work it started, not spinning. But it is not an
+			// effect either: promptAtEffect stays put, so a loop of waits
+			// still grows newInput and hits the token_multiple backstop.
+			w.idle = 0
 		} else if cfg.Rounds > 0 {
 			w.idle++
 		}

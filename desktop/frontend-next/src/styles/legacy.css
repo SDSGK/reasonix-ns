@@ -68,3 +68,14 @@
 @import "./modelusage.css" layer(legacy);
 @import "./editdelta.css" layer(legacy);
 @import "./addworkspace.css" layer(legacy);
+/* Four interaction/view additions (2026-12-11). Last in the layer so their
+   state-scoped rules win over the older .ptab/.compose/.run-* definitions. */
+@import "./sessiontab-motion.css" layer(legacy);
+@import "./composer-expand.css" layer(legacy);
+@import "./runanalysis-turns.css" layer(legacy);
+@import "./rewind-exit.css" layer(legacy);
+/* The phase animations live on the sidebar conversation rows, not the pane
+   tabs: a pane usually has one tab, so tab-level motion is never seen.
+   Unlayered on purpose: the row's base look comes from design.css, which main.tsx
+   loads as an unlayered stylesheet, and unlayered rules always beat layered ones. */
+@import "./sessrow-motion.css";

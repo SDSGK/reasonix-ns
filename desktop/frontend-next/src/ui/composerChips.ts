@@ -49,3 +49,77 @@ export function releaseChip(c: Chip) {
 
 let chipSeq = 0;
 export const chipId = () => `c${++chipSeq}`;
+
+// 发出后的折叠段走「正文里的标记」，而不是给 wire 加字段：useSubmit 把
+// onSubmit 的 text 原文 dispatch 成 user item，历史重读也只保留 text。
+// 标记像已有的 <skill-pin> 一样随正文走，渲染层认得它，模型仍能读到全文。
+// id 是一次发送的 nonce，chars 是正文长度：解析时先按 chars 取正文，再认
+// 结束标记，所以正文里出现同样的标记也不会提前闭合。
+export type HeldKind = "paste" | "quote";
+export interface HeldSegment {
+  kind: HeldKind;
+  id: string;
+  body: string;
+  lines: number;
+}
+
+const HEAD = "<!--reasonix:held ";
+const END = "<!--reasonix:held-end ";
+let heldSeq = 0;
+const heldId = () => `h${Date.now().toString(36)}${(++heldSeq).toString(36)}`;
+
+export function wrapHeld(kind: HeldKind, body: string, id = heldId()): string {
+  return `${HEAD}${kind} ${id} ${body.length}-->\n${body}\n${END}${id}-->`;
+}
+
+// 引用在正文里保留 kernel 的 [Quoting…] 头和 ">" 行，模型读到的和以前一样；
+// 展开给人看时去掉这两层，展示的是被选中的原文。
+export function heldDisplayBody(seg: HeldSegment): string {
+  if (seg.kind !== "quote") return seg.body;
+  return seg.body.split("\n")
+    .filter((line, i) => !(i === 0 && line.startsWith("[Quoting")))
+    .map((line) => line.replace(/^> ?/, ""))
+    .join("\n");
+}
+
+export function plainHeldText(text: string): string {
+  return splitHeld(text).map((part) => typeof part === "string" ? part : heldDisplayBody(part)).join("");
+}
+
+// 只认完整的首尾对；残缺的标记（用户手打、旧版本留下）按普通正文字面呈现。
+export function splitHeld(text: string): Array<string | HeldSegment> {
+  const parts: Array<string | HeldSegment> = [];
+  let at = 0;
+  const pushPlain = (s: string) => {
+    if (!s) return;
+    const last = parts[parts.length - 1];
+    if (typeof last === "string") parts[parts.length - 1] = last + s;
+    else parts.push(s);
+  };
+  while (at < text.length) {
+    const head = text.indexOf(HEAD, at);
+    if (head < 0) { pushPlain(text.slice(at)); break; }
+    const headEnd = text.indexOf("-->", head + HEAD.length);
+    if (headEnd < 0) { pushPlain(text.slice(at)); break; }
+    const meta = text.slice(head + HEAD.length, headEnd).split(" ");
+    const [kind, id, size] = meta;
+    if ((kind !== "paste" && kind !== "quote") || !id || !/^\d+$/.test(size ?? "")) {
+      pushPlain(text.slice(at, headEnd + 3));
+      at = headEnd + 3;
+      continue;
+    }
+    const bodyAt = headEnd + 4; // 头标记后的那个换行
+    if (text[headEnd + 3] !== "\n") { pushPlain(text.slice(at, headEnd + 3)); at = headEnd + 3; continue; }
+    const body = text.slice(bodyAt, bodyAt + Number(size));
+    const tail = `${END}${id}-->`;
+    if (body.length !== Number(size) || text.slice(bodyAt + body.length, bodyAt + body.length + 1) !== "\n" || text.slice(bodyAt + body.length + 1, bodyAt + body.length + 1 + tail.length) !== tail) {
+      pushPlain(text.slice(at, headEnd + 3));
+      at = headEnd + 3;
+      continue;
+    }
+    pushPlain(text.slice(at, head));
+    parts.push({ kind, id, body, lines: body === "" ? 0 : body.split("\n").length });
+    at = bodyAt + body.length + 1 + tail.length;
+  }
+  return parts.length ? parts : [text];
+}

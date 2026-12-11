@@ -86,8 +86,12 @@ type Controller struct {
 	providerHealth        providerhealth.Checker
 	composition           *compositionControl
 	compositionMutationMu sync.Mutex
-	idleObserver          func()
-	surfacePublications   liveSurfacePublications
+	// subagentMu serialises folding concurrent sub-agent completion reports
+	// into one queued turn: several runs ending together must not each see
+	// "no pending report" and open separate notifications.
+	subagentMu          sync.Mutex
+	idleObserver        func()
+	surfacePublications liveSurfacePublications
 	controllerDeps
 
 	guardianPath string // persisted guardian session file ("" when disabled)

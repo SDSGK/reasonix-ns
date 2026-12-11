@@ -1,0 +1,160 @@
+/* Session-tab phases live entirely on data-phase. The animation layers are
+   pseudo-elements so the tab's children — title, unread pip, close button —
+   keep their meaning and stay above the wash. No DOM shape is added here. */
+
+@property --ptab-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+.ptab[data-phase] {
+  isolation: isolate;
+}
+
+.ptab[data-phase] > * {
+  position: relative;
+  z-index: 3;
+}
+
+.ptab[data-phase]::before,
+.ptab[data-phase]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+/* The moving border is a conic gradient seen only through a 2px ring. Masking
+   the padding box away keeps the sweep on the edge: the title never inherits
+   the light, and the tab keeps the same hit area as before. */
+.ptab[data-phase="generating"]::before,
+.ptab[data-phase="need-confirm"]::before {
+  z-index: 2;
+  padding: 2px;
+  background: conic-gradient(from var(--ptab-angle),
+    transparent 0deg 242deg,
+    color-mix(in srgb, var(--net) 92%, white) 276deg,
+    transparent 316deg 360deg);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: ptab-border-spin 3s linear infinite;
+}
+
+/* One soft bar crossing now and then, not a dense grid that never rests. A
+   single bar crosses in the first second, then rests for a full second before
+   the next pass. It is a translucent layer, not element opacity, so the label
+   keeps the same contrast as any other tab. */
+.ptab[data-phase="need-confirm"]::after,
+.ptab[data-phase="done"]::after {
+  z-index: 1;
+  background-image: linear-gradient(135deg,
+    transparent 47%,
+    color-mix(in srgb, var(--ptab-grid) 30%, transparent) 50%,
+    transparent 53%);
+  background-size: 220% 100%;
+  background-repeat: no-repeat;
+  animation: ptab-grid-slide 2s linear infinite;
+}
+
+.ptab[data-phase="need-confirm"] {
+  --ptab-grid: var(--warn-ink);
+  color: var(--text);
+  background: color-mix(in srgb, var(--warn) 18%, var(--surface));
+}
+.ptab[data-phase="need-confirm"]::after {
+  background-color: color-mix(in srgb, var(--warn) 12%, transparent);
+}
+
+.ptab[data-phase="failed"] {
+  color: var(--err-fg);
+  background: var(--err);
+}
+.ptab[data-phase="failed"]::before {
+  z-index: 2;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--err-fg) 45%, transparent);
+}
+
+.ptab[data-phase="done"] {
+  --ptab-grid: var(--ok-ink);
+  color: var(--ok-ink);
+  background: color-mix(in srgb, var(--ok) 24%, var(--surface));
+}
+
+/* The selected pane has to be unmistakable. Its pip stops being a state dot
+ * and becomes a filled green triangle pointing at the title, nudging left and
+ * right slowly so the eye can find which window it is on. Rounded joins keep
+ * the corners soft; the fill still comes from --ok so it tracks the theme.
+ * The tab itself picks up a faint green wash and a green seat. */
+.ptab[aria-selected="true"] {
+  background: color-mix(in srgb, var(--ok) 9%, var(--surface));
+  box-shadow: inset 0 1px 0 var(--border), inset 0 -2px 0 var(--ok);
+}
+.ptab[aria-selected="true"] .pip,
+.ptab[aria-selected="true"] .pip[data-unread] {
+  --ptab-current-tri: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M3.5 2.5 L11.5 7 L3.5 11.5 Z' fill='black' stroke='black' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E");
+  display: block;
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 0;
+  border-radius: 0;
+  background: var(--ok);
+  -webkit-mask: var(--ptab-current-tri) center / contain no-repeat;
+  mask: var(--ptab-current-tri) center / contain no-repeat;
+  box-shadow: none;
+  animation: ptab-current-nudge 2.6s ease-in-out infinite;
+}
+
+.ptab-phase-hint {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 6em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--w-med) var(--fs-micro) var(--ui);
+  color: currentColor;
+  opacity: .82;
+}
+.ptab[data-phase="failed"] .ptab-phase-hint { opacity: 1 }
+
+@keyframes ptab-border-spin {
+  to { --ptab-angle: 360deg; }
+}
+
+/* Shift the whole cycle to 2s with the bar parked outside at both ends, so a
+   reset never flashes. The first second crosses, the second second is rest. */
+@keyframes ptab-grid-slide {
+  0% { background-position: 0% 0; }
+  50%, 100% { background-position: 100% 0; }
+}
+/* A slow left-right nudge — present, not frantic. */
+@keyframes ptab-current-nudge {
+  0%, 100% { transform: translateX(-2px); }
+  50% { transform: translateX(2px); }
+}
+
+/* A tab that will not move still has to say what it is. The ring becomes a
+   steady highlight and the grid stops, instead of leaving a half-lit sweep
+   frozen at whatever frame the preference changed on. */
+@media (prefers-reduced-motion: reduce) {
+  .ptab[data-phase="generating"]::before,
+  .ptab[data-phase="need-confirm"]::before {
+    animation: none;
+    background: var(--net);
+  }
+  .ptab[data-phase="need-confirm"]::after,
+  .ptab[data-phase="done"]::after {
+    animation: none;
+    background-image: none;
+  }
+  /* The selected triangle stays, but holds still instead of nudging. */
+  .ptab[aria-selected="true"] .pip {
+    animation: none;
+    transform: none;
+  }
+}

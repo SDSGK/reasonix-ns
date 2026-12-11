@@ -1,0 +1,183 @@
+/* t02 对话框展开编辑与折叠展示。全部新样式集中在这里，由主线程统一
+   在 legacy.css 里 @import；不复用会改写的 app.css/studio.css。 */
+
+/* 展开入口贴在输入框左侧、与文字保留距离；纯图标，文字只在 hover/focus
+   时由 TooltipButton 的 tooltip 显示。它不参与输入流，主输入框和 chip 原位不动。 */
+.compose .fmain { position: relative; }
+.composer-expand-toggle {
+  position: absolute;
+  z-index: 2;
+  top: 3px;
+  left: 0;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--page);
+  color: var(--muted, var(--text));
+  cursor: pointer;
+  opacity: 0.75;
+}
+.composer-expand-toggle .studio-icon { width: 13px; height: 13px; }
+.composer-expand-toggle:hover,
+.composer-expand-toggle:focus-visible { opacity: 1; }
+/* Leave room so the first line of text never runs under the icon. */
+.fmain:has(> .composer-expand-toggle) textarea { padding-left: 26px; }
+
+.composer-expand-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: color-mix(in srgb, var(--page, #000) 72%, transparent);
+}
+.composer-expand-panel,
+.composer-held-panel,
+.composer-edit-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-sizing: border-box;
+  width: min(860px, calc(100vw - 48px));
+  max-height: calc(100vh - 48px);
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md, var(--r-sm));
+  background: var(--page);
+  color: var(--text);
+  box-shadow: 0 16px 48px color-mix(in srgb, var(--page, #000) 40%, transparent);
+}
+.composer-held-panel,
+.composer-edit-panel { width: min(720px, calc(100vw - 48px)); }
+.composer-expand-head {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font: var(--w-semibold, var(--w-reg)) var(--fs-ui) var(--ui);
+}
+.composer-expand-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+.composer-expand-close:hover { border-color: var(--border); }
+.composer-expand-textarea,
+.composer-edit-textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 160px;
+  max-height: calc(100vh - 200px);
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--bg, var(--page));
+  color: var(--text);
+  font: var(--w-reg) var(--fs-ui)/1.6 var(--ui);
+  resize: vertical;
+  overflow: auto;
+}
+.composer-expand-shots {
+  flex: 0 1 auto;
+  max-height: 28vh;
+  overflow: auto;
+}
+.composer-shot-edits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 0;
+}
+.composer-shot-edit {
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text);
+  font: var(--w-reg) var(--fs-meta)/1.5 var(--ui);
+  cursor: pointer;
+}
+.composer-shot-edit:hover { border-color: var(--accent, var(--text)); }
+.composer-edit-ft { display: flex; align-items: center; gap: 8px; }
+.composer-held-body {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 10px;
+  max-height: calc(100vh - 180px);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: var(--w-reg) var(--fs-ui)/1.6 var(--ui);
+}
+
+/* Paste/quote card actions: edit, put back, save — all icons in one row inside
+   each card. Hover/focus reveals the label via TooltipButton. */
+.shotacts {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  align-self: center;
+}
+.shotact {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color var(--m-line), background var(--m-line), border-color var(--m-line);
+}
+.shotact .studio-icon { width: 13px; height: 13px; }
+.shotact:hover { color: var(--accent-ink); background: var(--overlay); border-color: var(--border); }
+.shotact-saved { color: var(--ok-ink); cursor: default; }
+.shotact-saved:hover { color: var(--ok-ink); background: transparent; border-color: transparent; }
+.shotwhy {
+  max-width: 34ch;
+  font: var(--w-reg) var(--fs-micro)/1.45 var(--ui);
+  color: var(--err-ink);
+  overflow-wrap: anywhere;
+}
+
+/* The remove control is a square icon button; keep the glyph centred in its
+   own box and in the card row. */
+.shot > .x { align-self: center; }
+.shot > .x .studio-icon { display: block; margin: auto; }
+
+/* The card row should start at the same edge as the input box above it. The
+   2px inset in app.css is what makes it look misaligned. */
+.shots { padding-left: 0; padding-right: 0; }
+
+/* 发出后的折叠锚点：下划线表示「点开看原文」，不是普通正文。 */
+.composer-held-plain { white-space: inherit; }
+.composer-held-anchor {
+  display: inline;
+  padding: 0 1px;
+  border: 0;
+  background: transparent;
+  color: var(--link, var(--text));
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.composer-held-anchor:hover { text-decoration-thickness: 2px; }

@@ -349,19 +349,24 @@ describe("composer run controls", () => {
     const { box } = draw({ port, running: true, onSubmit,
       st: status({ running: true, decisions: asking ? [{ id: "ask-1", kind: "ask" }] : [] }),
     });
-    expect((screen.getByRole("button", { name: "插话" }) as HTMLButtonElement).disabled).toBe(true);
+    // An empty draft makes the one go button Stop — never a disabled Steer.
     expect((screen.getByRole("button", { name: "停下" }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByRole("button", { name: "插话" })).toBeNull();
     fireEvent.change(box, { target: { value: "   " } });
-    expect((screen.getByRole("button", { name: "插话" }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(box, { target: { value: "Check" } });
-    expect((screen.getByRole("button", { name: "插话" }) as HTMLButtonElement).disabled).toBe(false);
+    // Whitespace alone is still an empty draft.
     expect(screen.getByRole("button", { name: "停下" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "插话" })).toBeNull();
+    fireEvent.change(box, { target: { value: "Check" } });
+    // Content flips the same control to an enabled Steer.
+    expect((screen.getByRole("button", { name: "插话" }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByRole("button", { name: "停下" })).toBeNull();
     fireEvent.change(box, { target: { value: "" } });
-    expect((screen.getByRole("button", { name: "插话" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole("button", { name: "停下" })).toBeTruthy();
     fireEvent.change(box, { target: { value: "先检查日志", selectionStart: 5 } });
     fireEvent.click(screen.getByRole("button", { name: "插话" }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalledWith("先检查日志"));
-    await waitFor(() => expect((screen.getByRole("button", { name: "插话" }) as HTMLButtonElement).disabled).toBe(true));
+    // Sending clears the draft, so the control returns to Stop.
+    await waitFor(() => expect(screen.getByRole("button", { name: "停下" })).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: "停下" }));
     await waitFor(() => expect(cancel).toHaveBeenCalledTimes(1));
   });
@@ -374,7 +379,7 @@ describe("composer run controls", () => {
     fireEvent.change(input, { target: { files: [new File(["note"], "note.txt", { type: "text/plain" })] } });
     const send = await screen.findByRole("button", { name: "插话" });
     expect((send as HTMLButtonElement).disabled).toBe(false);
-    expect(screen.getByRole("button", { name: "停下" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "停下" })).toBeNull();
     fireEvent.click(send);
     await waitFor(() => expect(onSubmit).toHaveBeenCalledWith("@note.txt"));
   });
@@ -404,7 +409,9 @@ describe("composer run controls", () => {
     expect((pending as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(pending);
     expect(cancel).toHaveBeenCalledTimes(1);
-    expect((screen.getByRole("button", { name: "插话" }) as HTMLButtonElement).disabled).toBe(true);
+    // The single control stays pending; with an empty draft there is no Steer state.
+    expect(screen.queryByRole("button", { name: "插话" })).toBeNull();
+    expect(screen.getByRole("button", { name: "正在停止…" })).toBeTruthy();
     view.rerender(<Composer {...props} running={false} />);
     await waitFor(() => expect(screen.queryByRole("button", { name: "正在停止…" })).toBeNull());
   });

@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { ArrowUp } from "lucide-react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { ArrowUp, Square } from "lucide-react";
 import { useFolded } from "./usefold";
-import { StopButton } from "./StopButton";
 import { createPortal } from "react-dom";
 import { t } from "../i18n";
 import { reason } from "../i18n/kernel";
 import { keepPasteAsFile, type PasteChip } from "./pastekeep";
+import { TooltipButton } from "./TooltipButton";
 import type { AgentPort, ChipCall, SessionStatus, WorkspaceGit, WorkspaceInfo } from "../port/port";
 import { Picker } from "./Menu";
 import { BranchChip } from "./BranchChip";
@@ -41,8 +41,9 @@ import { useModelFilter, writeModelFilter } from "../state/modelfilter";
 import { useDraft } from "./useDraft";
 import type { Submitted } from "./usesubmit";
 import { touchKeyboard } from "./touchKeyboard";
-import { chipId, chipName, isPicture, quoteBlock, releaseChip, type Chip } from "./composerChips";
+import { chipId, chipName, isPicture, quoteBlock, releaseChip, wrapHeld, type Chip } from "./composerChips";
 import { ComposerShots } from "./composer_shots";
+import { ComposerExpandDialog, HeldEditDialog } from "./ComposerExpandDialog";
 import { readRememberedModel, type ModelMemoryScope } from "./modelMemory";
 import { UNCONFIGURED_REF } from "./ConnectNote";
 
@@ -131,6 +132,11 @@ export function Composer({ port, status, running, queued = false, quote, restore
   const [stopping, setStopping] = useState(false);
   const phone = useFolded("phone");
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  // Layout, not a value typed in a box: ref测量后只在结论翻转时 render 一次。
+  const [canExpand, setCanExpand] = useState(false);
+  const [editingChip, setEditingChip] = useState<string | null>(null);
+  const [editBody, setEditBody] = useState("");
   const submittingRef = useRef(false);
   const stoppingRef = useRef(false);
   const picker = useRef<HTMLInputElement>(null);
@@ -257,6 +263,18 @@ export function Composer({ port, status, running, queued = false, quote, restore
     pending.current = null;
   }, []);
   useFitHeight(box, text, placeCaret);
+  // useFitHeight 会把主输入框撑到内容高度，只有在 short fold 之类的高度上限
+  // 下才会溢出；占位 shot 本身也是「内容多到写不进框」的一种，同样给入口。
+  const measureOverflow = useCallback(() => {
+    const el = box.current;
+    const next = !!el && (el.scrollHeight > el.clientHeight + 1 || shots.length > 0);
+    setCanExpand((prev) => prev === next ? prev : next);
+  }, [shots.length]);
+  useLayoutEffect(measureOverflow, [measureOverflow, text]);
+  useEffect(() => {
+    window.addEventListener("resize", measureOverflow);
+    return () => window.removeEventListener("resize", measureOverflow);
+  }, [measureOverflow]);
   const showHint = useSyncExternalStore(onComposerHintChange, showsComposerHint, showsComposerHint);
   const fittedPlaceholder = usePlaceholderFit(box, queued ? [t("composer.keep_typing_to_queue_further"), t("composer.keep_typing"), "…"] : running ? [t("composer.you_can_keep_typing_while"), t("composer.keep_typing"), "…"] : [t("composer.describe_a_task_question_or"), t("composer.describe_a_task"), "…"]);
   const typedPlaceholder = useTypedPlaceholder(fittedPlaceholder, text.length > 0);
@@ -275,14 +293,18 @@ export function Composer({ port, status, running, queued = false, quote, restore
     // The note said where the model came from; a message on its way has
     // answered it.
     setModelNote(null);
+    setExpanded(false);
+    setEditingChip(null);
     const refs = shots.flatMap((c) => (c.k === "attachment" && c.a ? [c.a.ref] : c.k === "session" ? ["@session:" + c.session] : []));
-    const pastes = shots.flatMap((c) => (c.k === "paste" ? [c.saved ? c.saved.pointer.trim() : c.body] : []));
+    // 未存文件的粘贴和引用仍整段送给模型，只在外面包一层渲染层认得的标记：
+    // 消息渲染时收成下划线锚点，不必给 wire 加分段字段，历史重读也认得。
+    const pastes = shots.flatMap((c) => (c.k === "paste" ? [c.saved ? c.saved.pointer.trim() : wrapHeld("paste", c.body)] : []));
     // A quote is what the question is about, so it leads; a held-back paste is
     // the material the answer needs and follows what was typed.
-    const quotes = shots.flatMap((c) => (c.k === "quote" ? [quoteBlock(c)] : []));
+    const quotes = shots.flatMap((c) => (c.k === "quote" ? [wrapHeld("quote", quoteBlock(c))] : []));
     const compose = (t: string) => [...quotes, [...refs, t.trim()].filter(Boolean).join(" "), ...pastes].filter(Boolean).join("\n\n");
     const line = compose(v);
-    const call = chips.call(compose);
+    const call = chips.call(() => line);
     const draft = { text, shots, caret: caretRef.current, chips: chips.held() };
     if (worktree.selection || worktree.stage) setSetupDraft({ text: v, files: shots.map(chipName) });
     const restoreDraft = (select = false) => {
@@ -500,6 +522,23 @@ export function Composer({ port, status, running, queued = false, quote, restore
   const warnPictures = status?.vision === false && shots.some((c) => c.k === "attachment" && c.state === "ready" && isPicture(c));
 
   const setupPage = worktree.stage && <WorktreeSetupPage stage={worktree.stage} task={setupDraft.text} files={setupDraft.files} busy={submitting} onRetry={send} onCancel={() => void worktree.cancel()} onEdit={worktree.dismiss}/>;
+  // composer_shots.tsx 不在本任务写域，编辑入口做成紧贴 chip 行的一排小按钮；
+  // 展开弹窗里也放同一排，两级都能单独编辑同一段 shot。
+  const editableShots = shots.filter((c): c is Extract<Chip, { k: "paste" | "quote" }> => c.k === "paste" || c.k === "quote");
+  const editingShot = editableShots.find((c) => c.id === editingChip);
+  const saveEdit = () => {
+    if (!editingShot) return;
+    const next = editBody;
+    setShots((prev) => prev.map((c) => c.id === editingShot.id && (c.k === "paste" || c.k === "quote") ? { ...c, body: next, lines: countLines(next) } as Chip : c));
+    setEditingChip(null);
+  };
+  // Editing is now an icon inside each paste/quote card itself, not a
+  // separate row below the chips.
+  const openShotEdit = useCallback((c: Chip) => {
+    if (c.k !== "paste" && c.k !== "quote") return;
+    setEditingChip(c.id);
+    setEditBody(c.body);
+  }, []);
   const stop = () => {
     if (stoppingRef.current) return;
     stoppingRef.current = true;
@@ -548,7 +587,7 @@ export function Composer({ port, status, running, queued = false, quote, restore
       )}
       {refine.card}
       {shots.length > 0 && (
-        <ComposerShots shots={shots} setShots={setShots} discard={discard} insert={insert} onUpload={upload} keepPaste={keepPaste} />
+        <ComposerShots shots={shots} setShots={setShots} discard={discard} insert={insert} onUpload={upload} keepPaste={keepPaste} onEdit={openShotEdit} />
       )}
       {/* A warning cannot be the last horizontally scrolling attachment: that
           is exactly where it disappears when there are enough files to matter. */}
@@ -561,6 +600,19 @@ export function Composer({ port, status, running, queued = false, quote, restore
       )}
       {queueStrip}
       <div className="fmain">
+        {canExpand && (
+          <TooltipButton
+            className="composer-expand-toggle"
+            data-action="composer.expand"
+            title={t(expanded ? "composer.collapse_input" : "composer.expand_input")}
+            aria-label={t(expanded ? "composer.collapse_input" : "composer.expand_input")}
+            aria-expanded={expanded}
+            onClick={() => setExpanded((on) => !on)}
+          >
+            <StudioIcon name={expanded ? "collapseAll" : "expand"} />
+            <span className="sr-only">{t(expanded ? "composer.collapse_input" : "composer.expand_input")}</span>
+          </TooltipButton>
+        )}
         <textarea
           data-action-keydown="session.send" data-window-keys=""
           ref={box}
@@ -790,29 +842,70 @@ export function Composer({ port, status, running, queued = false, quote, restore
         )}
         </div>
         <span className="go">
-          {running && <StopButton stopping={stopping} onStop={stop} />}
-          {/* The prompt glyph sits beside the send button rather than in the
-              box, so it cannot be dragged into a selection of what was typed. */}
+          {/* While a turn runs the single go button is two states of one
+              control: an empty draft turns it into Stop (cancel the whole
+              turn), a typed draft turns it into Steer (join the next tool
+              boundary). The two acts are different and must never be mixed —
+              only the shape is shared. The prompt glyph sits beside the button
+              rather than in the box, so it cannot be dragged into a selection. */}
           <span className="prompt" aria-hidden="true">
             <StudioIcon name="chevron" />
           </span>
-          <button
-            className="btn send"
-            aria-label={t(submitting ? "common.sending" : running ? runningIntent === "followup" ? "composer.queue" : "common.steer" : "common.send")}
-            data-primary={running ? undefined : ""}
-            data-action="session.send"
-            data-running={running ? "" : undefined}
-            disabled={sendDisabled}
-            aria-busy={submitting}
-            onClick={send}
-          >
-            <span className="ic" aria-hidden="true">
-              <ArrowUp />
-            </span>
-            <span>{t(submitting ? "common.sending" : running ? runningIntent === "followup" ? "composer.queue" : "common.steer" : "common.send")}</span>
-          </button>
+          {running && !hasDraft ? (
+            <button
+              className="btn stop"
+              data-primary
+              data-action="session.stop"
+              data-pending={stopping ? "" : undefined}
+              aria-label={t(stopping ? "composer.stopping" : "composer.stop")}
+              disabled={stopping}
+              aria-busy={stopping}
+              onClick={stop}
+            >
+              <span className="ic" aria-hidden="true">
+                <Square fill="currentColor" strokeWidth={0} />
+              </span>
+              <span>{t(stopping ? "composer.stopping" : "composer.stop")}</span>
+            </button>
+          ) : (
+            <button
+              className="btn send"
+              aria-label={t(submitting ? "common.sending" : running ? runningIntent === "followup" ? "composer.queue" : "common.steer" : "common.send")}
+              data-primary={running ? undefined : ""}
+              data-action="session.send"
+              data-running={running ? "" : undefined}
+              disabled={sendDisabled}
+              aria-busy={submitting}
+              onClick={send}
+            >
+              <span className="ic" aria-hidden="true">
+                <ArrowUp />
+              </span>
+              <span>{t(submitting ? "common.sending" : running ? runningIntent === "followup" ? "composer.queue" : "common.steer" : "common.send")}</span>
+            </button>
+          )}
         </span>
       </div>
-    </div></>
-  );
+    </div>
+    <ComposerExpandDialog
+      open={expanded}
+      value={text}
+      onChange={type}
+      onClose={() => setExpanded(false)}
+    >
+      <div className="composer-expand-shots">
+        {shots.length > 0 && (
+          <ComposerShots shots={shots} setShots={setShots} discard={discard} insert={insert} onUpload={upload} keepPaste={keepPaste} onEdit={openShotEdit} />
+        )}
+      </div>
+    </ComposerExpandDialog>
+    <HeldEditDialog
+      open={!!editingShot}
+      kind={editingShot?.k === "quote" ? "quote" : "paste"}
+      body={editBody}
+      onChange={setEditBody}
+      onSave={saveEdit}
+      onClose={() => setEditingChip(null)}
+    />
+  </>);
 }

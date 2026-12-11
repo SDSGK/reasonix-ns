@@ -33,6 +33,11 @@ func (a *Agent) recordToolReceipts(ctx context.Context, plan *toolCallPlan, resu
 		a.task.ledger.Record(rec)
 	default:
 		rec := evidence.ReceiptFromToolCall(call.Name, args, err == nil, plan.facts())
+		// A wait that genuinely held the turn is progress even though it wrote
+		// nothing: the host saw it block, and the no-progress watch must not
+		// count it as an idle round. The wait tool marks the sink while running;
+		// bash_output and other non-blocking reads never do.
+		rec.Waiting = plan.blockingWait.Waited()
 		// A named-path write that reached the disk stays a write when tool.after
 		// reports it failed: the extension rules on content, not on what landed.
 		if rec.Write && plan.ranClean {

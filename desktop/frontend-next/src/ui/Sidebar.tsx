@@ -1,7 +1,7 @@
 import { FEEDBACK_RETIRED } from "../feedbackchannel";
 import { SidebarTools } from "./SidebarTools";
 import { FeedbackBadge, feedbackEntryTab } from "./feedbackentry";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { t } from "../i18n";
 import logoWordmark from "../assets/logo-wordmark.svg";
 import type { ApprovalMode } from "../port/port";
@@ -25,7 +25,7 @@ import { OpenProject } from "./OpenProject";
 import type { TreePaging, TreeView } from "./treewindow";
 import { useFileDrop } from "./filedrop";
 import type { PaneView } from "../state/paneview";
-import { RecentSessions } from "./RecentSessions";
+import { RecentSessionList } from "./RecentSessionList";
 import { sessionRuntime, type SessionScope } from "./sessionScope";
 import { RailFilterContext } from "./railfilter";
 import { SessionFilter } from "./SessionFilter";
@@ -89,7 +89,9 @@ interface Props {
  *  is signed in. It owns only what nothing outside it reads — which scope the
  *  session filter is on, whether the switcher is open, and which workspaces are
  *  folded. Everything else belongs to the window and arrives as a prop. */
-export function Sidebar({
+export const Sidebar = memo(SidebarView);
+
+function SidebarView({
   hub,
   collapsed,
   navShown,
@@ -139,7 +141,7 @@ export function Sidebar({
 
   const [palette, setPalette] = useState(false);
   const [projectPicker, setProjectPicker] = useState(false);
-  const [recent, setRecent] = useState(false);
+  const [view, setView] = useState<"projects" | "recent">("projects");
   const [located, setLocated] = useState<{ target: string } | null>(null);
   const locatedOnce = useRef<typeof located>(null);
   const [folded, setFolded] = useSidebarFolds();
@@ -231,23 +233,30 @@ export function Sidebar({
     [newSessionRoot, onNew, onOpen, onOpenRemote, runtimes, active, onFiles, onView, onSettings, onFeedback, feedbackUnread, onFind, onError],
   );
 
-  const onFold = (root: string, shut: boolean) => {
+  // Workspaces is memo'd: every prop below that crosses into it must keep its
+  // identity while the workbench opens and closes. The window re-renders this
+  // column whenever a pane's dock state changes, with tree/runtimes/folded all
+  // untouched; an inline closure here would look "new" to memo and repaint the
+  // whole project tree (the 780ms long task seen in the trace). Bind each of
+  // them to the data it actually reads, so an unrelated re-render is a no-op.
+  const onFold = useCallback((root: string, shut: boolean) => {
     const next = new Set(folded);
     if (shut) next.add(root);
     else next.delete(root);
     setFolded(next);
-  };
-  const foldable = [
+  }, [folded, setFolded]);
+  const foldable = useMemo(() => [
     ...tree.filter((ws) => ws.sessions.length || ws.remaining).map((ws) => ws.root),
     ...shownRemotes.flatMap((host) => remoteWorkspaces(host, remoteTrees[host.name], runtimes)
       .filter((ws) => ws.sessions.length || ws.total || !remoteTrees[host.name] || runtimes.some((rt) => rt.host === host.name && workspaceContains(ws, rt.root)))
       .map((ws) => remoteProjectKey(host.name, ws.root))),
-  ];
+  ], [tree, shownRemotes, remoteTrees, runtimes]);
   const allFolded = foldable.length > 0 && foldable.every((key) => folded.has(key));
-  const toggleAll = () => setFolded(allFolded
-    ? new Set([...folded].filter((key) => !foldable.includes(key))) : new Set([...folded, ...foldable]));
+  const toggleAll = useCallback(() => setFolded(allFolded
+    ? new Set([...folded].filter((key) => !foldable.includes(key))) : new Set([...folded, ...foldable])),
+  [allFolded, folded, foldable, setFolded]);
 
-  const pickRecent = async (host: string, workspace: TreeWorkspace, session: TreeSession) => {
+  const pickRecent = useCallback(async (host: string, workspace: TreeWorkspace, session: TreeSession) => {
     const held = sessionRuntime(session, runtimes, host);
     if (held) onFocusPane(held.id);
     else if (host) {
@@ -257,20 +266,59 @@ export function Sidebar({
     setRailScope("all");
     onFold(host ? remoteProjectKey(host, workspace.root) : workspace.root, false);
     setLocated({ target: host ? remoteProjectKey(host, workspace.root) + ":" + session.path : session.path });
-  };
+    // Opening a conversation returns to the project tree so the row can be
+    // focused there; the recent list keeps its own place when we come back.
+    setView("projects");
+  }, [runtimes, onFocusPane, onOpenRemote, readRemoteTree, onOpen, onError]);
+
+  // Each node handed to Workspaces below is bound to its own inputs. An inline
+  // value here would defeat memo on every unrelated window re-render.
+  const recentPane = useMemo(() => view === "recent"
+    ? <RecentSessionList hub={hub} hosts={shownRemotes} runs={runs} onPick={pickRecent} />
+    : null, [view, hub, shownRemotes, runs, pickRecent]);
+  const hasOtherRows = useCallback((needle: string, hideLegacy: boolean) =>
+    shownRemotes.some((host) => remoteProjects(host, remoteTrees[host.name],
+      runtimes, railScope, needle, listedIds, hideLegacy).length > 0),
+  [shownRemotes, remoteTrees, runtimes, railScope, listedIds]);
+  const retry = useMemo(() => retryTree ? () => void retryTree() : undefined, [retryTree]);
+  const onPauseRow = useCallback((runtimeId: string) => onPause(runtimeId), [onPause]);
+  const railAdder = useMemo(() => ({ ...adder, add: () => shownRemotes.length ? setProjectPicker(true) : adder.add() }),
+    [adder, shownRemotes.length]);
+  const remoteRows = useMemo(() => shownRemotes.some((host) => remoteWorkspaces(host, remoteTrees[host.name]).length > 0 || runtimes.some((rt) => rt.host === host.name)) ? (
+    <RemoteHosts
+      hub={hub}
+      hosts={shownRemotes}
+      runtimes={runtimes}
+      active={active}
+      onOpen={onOpenRemote}
+      onFocus={onFocusPane}
+      reload={reloadRemotes}
+      trees={remoteTrees}
+      reloadTrees={reloadRemoteTrees}
+      readTree={readRemoteTree}
+      onClose={onClosePanes}
+      liveIds={liveIds}
+      listedIds={listedIds}
+      scope={railScope}
+      previewLimit={5}
+      folded={folded}
+      onFold={onFold}
+      onError={onError}
+    />
+  ) : null, [shownRemotes, remoteTrees, runtimes, hub, active, onOpenRemote, onFocusPane, reloadRemotes,
+    reloadRemoteTrees, readRemoteTree, onClosePanes, liveIds, listedIds, railScope, folded, onFold, onError]);
   useEffect(() => {
-    if (!located || recent || locatedOnce.current === located) return;
+    if (!located || view !== "projects" || locatedOnce.current === located) return;
     const row = [...document.querySelectorAll<HTMLElement>('.rail [role="treeitem"]')]
       .find((element) => element.dataset.target === located.target);
     if (!row) return;
     row.scrollIntoView?.({ block: "nearest" });
     row.focus({ preventScroll: true });
     locatedOnce.current = located;
-  }, [located, recent, tree, remoteTrees]);
+  }, [located, view, tree, remoteTrees]);
 
   return (
     <>
-    {recent && <RecentSessions hub={hub} hosts={shownRemotes} runs={runs} onPick={pickRecent} onClose={() => setRecent(false)} />}
     {projectPicker && <OpenProject hub={hub} adder={adder} hosts={shownRemotes}
       onClose={() => setProjectPicker(false)} onError={onError} onOpen={async (host, root) => {
         await onOpenRemote(host, root);
@@ -305,17 +353,22 @@ export function Sidebar({
             <StudioIcon name="panel" />
           </button>
         </div>
-        <button
-          className="studio-new-task"
-          data-action="session.new"
-          title="Alt N"
-          onClick={() => void startConversation().catch(onError)}
-        >
-          <span aria-hidden="true"><StudioIcon name="plus" /></span><b className="studio-label">{t("common.start_a_new_session")}</b><kbd>Alt N</kbd>
-        </button>
-        <button className="studio-search" data-action="workspace.search" title="Ctrl K" onClick={() => setPalette(true)}>
-          <span aria-hidden="true"><StudioIcon name="search" /></span><b className="studio-label">{t("session.search_sessions_and_actions")}</b><kbd>Ctrl K</kbd>
-        </button>
+        <div className="studio-actions">
+          <button
+            className="studio-new-task"
+            data-action="session.new"
+            title={`${t("common.start_a_new_session")}  (Alt N)`}
+            aria-label={t("common.start_a_new_session")}
+            onClick={() => void startConversation().catch(onError)}
+          >
+            <span aria-hidden="true"><StudioIcon name="plus" /></span><b className="studio-label">{t("common.start_a_new_session")}</b>
+          </button>
+          <button className="studio-search studio-search-icon" data-action="workspace.search"
+            title={`${t("session.search_sessions_and_actions")}  (Ctrl K)`}
+            aria-label={t("session.search_sessions_and_actions")} onClick={() => setPalette(true)}>
+            <span aria-hidden="true"><StudioIcon name="search" /></span>
+          </button>
+        </div>
       </div>
       <RailFilterContext.Provider value={<SessionFilter scope={railScope} counts={scopeCounts} onScope={setRailScope} />}>
       <RailSearch resetKey={located}>
@@ -330,15 +383,16 @@ export function Sidebar({
         folded={folded}
         onToggleAll={toggleAll}
         allFolded={allFolded}
-        onRecent={() => setRecent(true)}
+        view={view}
+        onView={setView}
+        recentPane={recentPane}
         canFold={foldable.length > 0}
         onFold={onFold}
         reload={reloadTree}
-        retry={retryTree ? () => void retryTree() : undefined}
+        retry={retry}
         paging={paging}
         previewLimit={5}
-        hasOtherRows={(needle, hideLegacy) => shownRemotes.some((host) => remoteProjects(host, remoteTrees[host.name],
-          runtimes, railScope, needle, listedIds, hideLegacy).length > 0)}
+        hasOtherRows={hasOtherRows}
         opening={opening}
         onOpen={onOpen}
         onFocus={onFocusPane}
@@ -349,35 +403,14 @@ export function Sidebar({
         scope={railScope}
         pinned={pinned}
         onPin={onPin}
-        onPause={(runtimeId) => onPause(runtimeId)}
+        onPause={onPauseRow}
         onBranch={onBranch}
         onArchive={onArchive}
         onRename={onRename}
         onError={onError}
-        adder={{ ...adder, add: () => shownRemotes.length ? setProjectPicker(true) : adder.add() }}
+        adder={railAdder}
       >
-        {shownRemotes.some((host) => remoteWorkspaces(host, remoteTrees[host.name]).length > 0 || runtimes.some((rt) => rt.host === host.name)) ? (
-          <RemoteHosts
-            hub={hub}
-            hosts={shownRemotes}
-            runtimes={runtimes}
-            active={active}
-            onOpen={onOpenRemote}
-            onFocus={onFocusPane}
-            reload={reloadRemotes}
-            trees={remoteTrees}
-            reloadTrees={reloadRemoteTrees}
-            readTree={readRemoteTree}
-            onClose={onClosePanes}
-            liveIds={liveIds}
-            listedIds={listedIds}
-            scope={railScope}
-            previewLimit={5}
-            folded={folded}
-            onFold={onFold}
-            onError={onError}
-          />
-        ) : null}
+        {remoteRows}
       </Workspaces>
       </RailSearch>
       </RailFilterContext.Provider>

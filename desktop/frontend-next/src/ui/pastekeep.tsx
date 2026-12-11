@@ -2,6 +2,8 @@ import type { Dispatch, SetStateAction } from "react";
 import { t } from "../i18n";
 import { reason } from "../i18n/kernel";
 import type { AgentPort, KeptText } from "../port/port";
+import { StudioIcon } from "./StudioIcon";
+import { TooltipButton } from "./TooltipButton";
 
 // A long paste held beside the box. saved is set once a person has had the host
 // keep the text as a file; what the message carries from then on is its pointer.
@@ -29,17 +31,40 @@ export function keepPasteAsFile<T extends Held>(port: AgentPort, chip: PasteChip
   );
 }
 
+// The save action sits with the card's other two actions as an icon. Its label
+// stays in the DOM (visually hidden) so assistive tech and the existing
+// accessible-name / find-by-text contracts keep working.
 export function PasteKeep({ chip, onKeep }: { chip: PasteChip; onKeep: (chip: PasteChip) => void }) {
+  if (chip.saved) {
+    const label = t("composer.saved_as_a_file_the");
+    return (
+      <TooltipButton
+        className="shotact shotact-saved"
+        data-action="paste.saved"
+        title={label}
+        aria-label={label}
+        disabled
+      >
+        <StudioIcon name="check" />
+        <span className="sr-only" title={chip.saved.path}>{label}</span>
+      </TooltipButton>
+    );
+  }
+  const label = chip.saving ? t("common.saving_2") : t("composer.save_as_file");
   return (
     <>
-      {chip.saved ? (
-        <span className="sz" title={chip.saved.path}>{t("composer.saved_as_a_file_the")}</span>
-      ) : (
-        <button className="save" data-action="paste.save" disabled={chip.saving} onClick={() => onKeep(chip)}>
-          {chip.saving ? t("common.saving_2") : t("composer.save_as_file")}
-        </button>
-      )}
-      {chip.error && <span className="why" role="alert" title={chip.error}>{chip.error}</span>}
+      <TooltipButton
+        className="shotact"
+        data-action="paste.save"
+        title={label}
+        aria-label={t("composer.save_as_file")}
+        disabled={chip.saving}
+        onClick={() => onKeep(chip)}
+      >
+        <StudioIcon name={chip.saving ? "loading" : "fileCode"} />
+        <span className="sr-only">{label}</span>
+      </TooltipButton>
+      {chip.error && <span className="shotwhy" role="alert" title={chip.error}>{chip.error}</span>}
     </>
   );
 }

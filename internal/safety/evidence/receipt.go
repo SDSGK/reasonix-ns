@@ -32,11 +32,17 @@ type Receipt struct {
 	// CriteriaRewritten names existing tests this call rewrote or removed
 	// (see RewrittenTestCriteria). Editing a check is legitimate; doing it
 	// silently while reporting the suite as green is not.
-	CriteriaRewritten []string   `json:"criteria_rewritten,omitempty"`
-	Read              bool       `json:"read,omitempty"`
-	Write             bool       `json:"write,omitempty"`
-	Mutation          bool       `json:"mutation,omitempty"`
-	Todos             []TodoItem `json:"todos,omitempty"`
+	CriteriaRewritten []string `json:"criteria_rewritten,omitempty"`
+	Read              bool     `json:"read,omitempty"`
+	Write             bool     `json:"write,omitempty"`
+	Mutation          bool     `json:"mutation,omitempty"`
+	// Waiting marks a tool call that genuinely held the turn blocked waiting
+	// on background work (the wait tool, on a real block). It is host-observed,
+	// not taken from model arguments. A waiting receipt counts as observable
+	// progress so the no-progress watch does not pause a run that is waiting
+	// for work it started.
+	Waiting bool       `json:"waiting,omitempty"`
+	Todos   []TodoItem `json:"todos,omitempty"`
 	// OutputBytes is the host-observed length of the tool's (redacted, trimmed)
 	// output. Content-evidence checks require it to be non-zero so a command
 	// that printed nothing (head -n 0, >/dev/null) can never count as reading.

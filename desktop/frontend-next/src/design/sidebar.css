@@ -32,9 +32,19 @@
 .rail .scroll { padding-inline: 10px; }
 .rail .kids { margin: 0; padding-left: 0; border-left: 0; }
 .rail .studio-rail-head { padding-top: 12px; }
-.rail .studio-brand { height: 32px; }
-[data-titlebar="app"][data-platform="darwin"] .rail .studio-rail-head { padding-top: 0; }
-[data-titlebar="app"][data-platform="darwin"] .rail .studio-brand { height: var(--chrome-h); }
-[data-titlebar="app"][data-platform="darwin"] .rail .studio-brand-lockup { margin-left: calc(var(--lights-w) - 10px); }
+.rail .studio-brand { height: auto; }
+/* The title-bar row is left as drag space for the window lights; the brand is
+   no longer pinned to it, so it can grow and animate in the content column. */
+[data-titlebar="app"][data-platform="darwin"] .rail .studio-rail-head { padding-top: var(--lights-h); }
+[data-titlebar="app"][data-platform="darwin"] .rail .studio-brand { height: auto; }
+[data-titlebar="app"][data-platform="darwin"] .rail .studio-brand-lockup { margin-left: 0; }
 @container (max-width: 300px) { [data-titlebar="app"][data-platform="darwin"] .rail .studio-brand-sub { display: none; } }
 .rail .wsnode { padding: 0; }
+
+/* New session and search share one row: the new-session button fills it, the
+   search collapses to a square icon whose tooltip keeps the full wording. */
+.rail .studio-actions { display: flex; align-items: stretch; gap: 6px; margin-top: 6px; }
+.rail .studio-actions .studio-new-task { flex: 1; min-width: 0; margin-top: 0; margin-inline: 0; }
+.rail .studio-actions .studio-label { flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rail .studio-actions .studio-search-icon { flex: none; width: 32px; height: 32px; margin: 0; padding: 0; display: inline-grid; place-items: center; box-sizing: border-box; }
+.rail .studio-actions .studio-search-icon .studio-icon { width: 15px; height: 15px; }

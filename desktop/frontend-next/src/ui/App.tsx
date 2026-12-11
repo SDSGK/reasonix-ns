@@ -1,6 +1,6 @@
 import { useBranchSession } from "./useBranchSession";
 import { CompositionNewContext } from "./CompositionNewContext";
-import { keepSame } from "./stable";
+import { keepSame, useStableFor } from "./stable";
 import { usePaneCallbacks } from "./usePaneCallbacks";
 import { watchTreeWake } from "./treewake";
 import { usePinnedSessions } from "./usePinnedSessions";
@@ -68,6 +68,8 @@ import { markSettled } from "../boot/gate";
 import type { PaneView } from "../state/paneview";
 import { usePaneSessionRefs } from "./usePaneSessionRefs";
 import { PanesEmpty, usePaneTabs } from "./app_panes";
+import { withWorkbenchOpen, workbenchIsOpen, type WorkbenchOpen } from "./showview";
+import { hasPendingDecision } from "./decisions";
 
 // Start fetching the settings chunk with the shell instead of waiting for the
 // first click. It remains a separate chunk (and keeps its failure boundary),
@@ -128,7 +130,8 @@ export function App({ hub }: { hub: HubPort }) {
   // 窄到放不下工作区栏时它是收起的，而不是消失的：栏一旦从 DOM 里拿掉，把手也
   // 跟着没了，剩下的入口只有一个没人知道的快捷键。
   const [rail, setRail] = useState(() => !roomGaveUp("rail"));
-  const [pinnedSessions, togglePinnedSession, unpinSession] = usePinnedSessions(hub, tree, treeRead, (e) => setError(reason(e)));
+  const reportPinFailure = useCallback((e: unknown) => setError(reason(e)), []);
+  const [pinnedSessions, togglePinnedSession, unpinSession] = usePinnedSessions(hub, tree, treeRead, reportPinFailure);
   const [railW, setRailW] = useState(() => widthOf(RAIL));
   const [dockW, setDockW] = useState(() => widthOf(DOCK));
   const [dockLimit, setDockLimit] = useState(() => dockMax(document.body.clientWidth));
@@ -136,7 +139,11 @@ export function App({ hub }: { hub: HubPort }) {
   const [filesRequests, setFilesRequests] = useState<Record<string, number>>({});
   const [terminalRequests, setTerminalRequests] = useState<Record<string, number>>({});
   const [viewRequests, setViewRequests] = useState<Record<string, { to: PaneView; n: number }>>({});
-  const [sessionRefs, referenceSession] = usePaneSessionRefs(active, (id) => panePorts.has(id));
+  // A stable predicate for usePaneSessionRefs: reading through a ref keeps the
+  // callback identity fixed even though panePorts is built further down.
+  const panePortsRef = useRef(new Map<string, AgentPort>());
+  const hasPanePort = useCallback((id: string) => panePortsRef.current.has(id), []);
+  const [sessionRefs, referenceSession] = usePaneSessionRefs(active, hasPanePort);
   const [error, setError] = useState("");
   const [renaming, setRenaming] = useState<{ path: string; title: string } | null>(null);
   // false = closed, true = open at its last section, a string = open there.
@@ -144,7 +151,15 @@ export function App({ hub }: { hub: HubPort }) {
   const find = useFindAsk(settings, setSettings);
   const [feedback, setFeedback] = useState<FeedbackTab | null>(null);
   const [feedbackUnread, setFeedbackUnread] = useState(0);
-  const [browser, setBrowser] = useState(false);
+  // The workbench toggle belongs to a window (a pane), not to Studio as a
+  // whole. One boolean here made a workbench opened in A pop open in B as soon
+  // as B became active, so keep the open flag keyed by pane id instead.
+  const [browsers, setBrowsers] = useState<WorkbenchOpen>({});
+  const browser = workbenchIsOpen(browsers, active);
+  // One stable callback per pane id: an inline closure here would defeat Pane's
+  // memo and redraw every transcript whenever any pane becomes active.
+  const setBrowserFor = useStableFor((id: string, open: boolean) =>
+    setBrowsers((v) => withWorkbenchOpen(v, id, open)));
   const [setup, setSetup] = useState<ProviderSetup | null | undefined>(undefined);
   // undefined until asked; false means the opening sequence is still owed.
   const [welcomed, setWelcomed] = useState<boolean | undefined>(undefined);
@@ -158,6 +173,11 @@ export function App({ hub }: { hub: HubPort }) {
   // is still working. Read through a ref by the report handler, which must stay
   // stable or each frame would re-render every pane.
   const [runs, setRuns] = useState<Record<string, { run: string; live: boolean }>>({});
+  // One-shot terminal notices for the tab strip. Only a report crossing from
+  // running to a settled run writes one, and focusing the pane clears it;
+  // generating and need-confirm stay derived from the report itself.
+  const [tabNotices, setTabNotices] = useState<Record<string, "failed" | "done">>({});
+  const [tabBlocked, setTabBlocked] = useState<Record<string, boolean>>({});
   const sw = useSessionSwitch();
   const activeRef = useRef("");
   activeRef.current = active;
@@ -179,9 +199,29 @@ export function App({ hub }: { hub: HubPort }) {
 
   const onReport = useCallback((id: string, next: PaneReport) => {
     noteReport(id, next.live);
+    const blocked = hasPendingDecision(next.status);
     setRuns((prev) =>
       prev[id]?.run === next.run && prev[id]?.live === next.live ? prev : { ...prev, [id]: { run: next.run, live: next.live } },
     );
+    // The tab strip needs the fact, not the run label: halt means both "waiting
+    // on you" and "ended badly", so keep blocked beside the run rather than
+    // guessing it back from the collapsed state later.
+    setTabBlocked((prev) => (prev[id] ?? false) === blocked ? prev : { ...prev, [id]: blocked });
+    // A turn that leaves running without waiting on anyone has ended; only that
+    // edge writes a one-shot notice. A new turn or a fresh decision clears the
+    // last notice so it cannot be painted over a state that is still changing.
+    const wasRunning = reportsRef.current[id]?.run === "running";
+    if (next.run === "running" || blocked) {
+      setTabNotices((prev) => {
+        if (!(id in prev)) return prev;
+        const rest = { ...prev };
+        delete rest[id];
+        return rest;
+      });
+    } else if (wasRunning && next.run !== "running" && !next.live) {
+      const notice = next.run === "done" ? "done" : "failed";
+      setTabNotices((prev) => prev[id] === notice ? prev : { ...prev, [id]: notice });
+    }
     // Every pane's last report, kept in a ref so a background pane's usage
     // round does not re-render the window — and so switching tabs has
     // something to read. Rendering from state here is the same figure at the
@@ -284,6 +324,14 @@ export function App({ hub }: { hub: HubPort }) {
     for (const rt of runtimes) map.set(rt.id, hub.portFor(rt));
     return map;
   }, [hub, runtimes]);
+  panePortsRef.current = panePorts;
+  // Sidebar is memo'd. These cross into it, so keep their references stable:
+  // an inline closure here would repaint the whole project tree (thousands of
+  // rows with a large workspace) on every unrelated window render — notably
+  // each workbench open/close, which only changes `browsers`.
+  const sidebarPause = useCallback((runtimeId: string) => void panePorts.get(runtimeId)?.cancel(), [panePorts]);
+  const sidebarCollapse = useCallback(() => setRail(false), []);
+  const sidebarFeedback = useCallback((tab?: "send" | "mine") => setFeedback(tab ?? "send"), []);
   const activePort = panePorts.get(active) ?? panePorts.values().next().value ?? null;
   // The opening scene is a cover over the room, not a room of its own: the
   // window underneath is already live while it plays, so the hand-off from one
@@ -347,6 +395,14 @@ export function App({ hub }: { hub: HubPort }) {
       sw.cancel();
       setActive(id);
       viewed.view(id);
+      // failed/done are notices, not facts about the session: seeing the pane
+      // is the acknowledgement. Continuous states have no entry here.
+      setTabNotices((prev) => {
+        if (!(id in prev)) return prev;
+        const rest = { ...prev };
+        delete rest[id];
+        return rest;
+      });
     },
     [sw.cancel, viewed.view],
   );
@@ -402,7 +458,8 @@ export function App({ hub }: { hub: HubPort }) {
   const openPeerSession = useCallback((path: string) => void openPane({ sessionPath: path }).catch(fail), [openPane, fail]);
 
   const openFromSidebar = useSidebarOpen<PaneView>(runtimes, openPane, setActive, setViewRequests, "flow");
-  const adder = useAddWorkspace(hub, reloadTree, fail, (workspace) => openPane({ root: workspace.root }));
+  const openAddedWorkspace = useCallback((workspace: { root: string }) => openPane({ root: workspace.root }), [openPane]);
+  const adder = useAddWorkspace(hub, reloadTree, fail, openAddedWorkspace);
   // 每个窗口都有一个根 —— 没选过项目时那是它碰巧启动的地方。两者读起来一样，
   // 于是「从哪加项目」这句问题永远问不出口；只有内核说的 remembered 分得开。
   const [claimed, setClaimed] = useState(() => localStorage.getItem("rx-claim") === "off");
@@ -420,7 +477,11 @@ export function App({ hub }: { hub: HubPort }) {
   const onRailW = useCallback((w: number) => { setRailW(w); keepWidth(RAIL, w); }, []);
   const onDockW = useCallback((w: number) => { setDockW(w); keepWidth(DOCK, w); }, []);
 
-  useLinkRouting(activePort, useCallback(() => setBrowser(true), []), fail);
+  useLinkRouting(
+    activePort,
+    useCallback(() => setBrowsers((v) => withWorkbenchOpen(v, activeRef.current, true)), []),
+    fail,
+  );
 
   // The window's shortcuts, named by the action each one performs — the same
   // identity the control on screen carries, because they are the same thing
@@ -440,7 +501,7 @@ export function App({ hub }: { hub: HubPort }) {
     ],
     [showPrefs, find.open, showView, openTerminal, zoomKeys],
   );
-  const closeBrowser = useCallback(() => setBrowser(false), []);
+  const closeBrowser = useCallback(() => setBrowsers((v) => withWorkbenchOpen(v, activeRef.current, false)), []);
   const stopTurn = useCallback(() => activePort?.cancel(), [activePort]);
   const escMode = useEscStop();
   const [stopArmed, setStopArmed] = useState(false);
@@ -463,6 +524,12 @@ export function App({ hub }: { hub: HubPort }) {
   }, [activePort, reloadAccount, reloadPanes]);
 
   const { tabs, manyRoots } = usePaneTabs({ runtimes, runs, tree, seenTree: viewed.tree, remote: viewed.remote });
+  // Only PaneTabs needs the phase fields; add them here rather than widening
+  // usePaneTabs, whose tabs are also the pane titles and tree lookups.
+  const phaseTabs = useMemo(
+    () => tabs.map((tab) => ({ ...tab, blocked: tabBlocked[tab.rt.id] ?? false, phase: tabNotices[tab.rt.id] })),
+    [tabs, tabBlocked, tabNotices],
+  );
   const activeRuntime = runtimes.find((rt) => rt.id === active);
   // A failed request floats above the composer of the pane in front, where the
   // eye already is; with no pane on screen it takes the main area's corner.
@@ -610,18 +677,18 @@ export function App({ hub }: { hub: HubPort }) {
           onOpenRemote={openRemotePane}
           onFocusPane={focusPane}
           onClosePanes={closePanes}
-          onPause={(runtimeId) => void panePorts.get(runtimeId)?.cancel()}
+          onPause={sidebarPause}
           onBranch={branchSession}
           onArchive={archiveSession}
           onRename={renameSession}
-          onCollapse={() => setRail(false)}
+          onCollapse={sidebarCollapse}
           wallet={report.wallet}
           approval={report.status?.toolApprovalMode}
           onSettings={showPrefs}
           onFiles={openFiles}
           onView={showView}
           onReferenceSession={panePorts.has(active) ? referenceSession : undefined}
-          onFeedback={(tab) => setFeedback(tab ?? "send")}
+          onFeedback={sidebarFeedback}
           feedbackUnread={feedbackUnread}
           onFind={find.open}
           onError={fail}
@@ -642,7 +709,7 @@ export function App({ hub }: { hub: HubPort }) {
               belonged to which run; the ones behind keep streaming either way. */}
           {sessionTabs && tabs.length > 1 && (
             <PaneTabs
-              tabs={tabs}
+              tabs={phaseTabs}
               active={active}
               showRoot={manyRoots}
               onFocus={focusPane}
@@ -692,8 +759,8 @@ export function App({ hub }: { hub: HubPort }) {
                   dockW={shownDockW}
                   dockMax={dockLimit}
                   onDockW={onDockW}
-                  manualBrowser={rt.id === active && browser}
-                  onManualBrowser={setBrowser}
+                  manualBrowser={workbenchIsOpen(browsers, rt.id)}
+                  onManualBrowser={setBrowserFor(rt.id)}
                 />
               ) : null;
             })}

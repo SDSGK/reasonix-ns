@@ -8,6 +8,8 @@ export const SESSION: Messages = {
   "session.addws_extra": { zh: "额外", en: "Extra" },
   "session.addws_main": { zh: "主要", en: "Main" },
   "session.addws_mark": { zh: "外观", en: "Appearance" },
+  "session.addws_name": { zh: "显示名称（留空则用文件夹名）", en: "Display name (blank uses the folder name)" },
+  "session.project_rename": { zh: "修改显示名称", en: "Rename display name" },
   "session.addws_sources": { zh: "这个项目包含的文件夹", en: "Folders this project spans" },
   "session.after_a_removal_panes_that": { zh: "移除后，已经打开的窗格要等重建后才会收窄可写范围。", en: "After a removal, panes that are already open narrow their writable area only when they are rebuilt." },
   "session.allow_everything_only_decides_whether": { zh: "「完全放行」只决定是否询问，不会扩大可写范围；要让 agent 修改另一个文件夹，请在这里添加。", en: "\"Allow everything\" only decides whether to ask; it does not widen where writes can land. To let the agent change another folder, add it here." },

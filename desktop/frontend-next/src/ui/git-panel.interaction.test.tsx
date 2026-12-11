@@ -274,4 +274,15 @@ describe("a commit opens into its files and each diff", () => {
     await waitFor(() => expect(diff).toHaveBeenCalledWith("a1", "internal/provider/retry.go", undefined));
     expect(await screen.findByText(/time\.Sleep/)).toBeTruthy();
   });
+
+  it("opens a commit file's difference in the workbench diff window", async () => {
+    const port = mock();
+    const onOpenDiff = vi.fn();
+    render(<WorkbenchGit port={port as unknown as AgentPort} changes={[]} repos={[row("")]} wrote={0} current="" onOpen={() => {}} onOpenDiff={onOpenDiff} onChanged={() => {}} remote={false} />);
+    await userEvent.click(screen.getByText("提交历史"));
+    await userEvent.click(await screen.findByRole("button", { name: /show the commit graph/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /retry\.go/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "打开差异" }));
+    expect(onOpenDiff).toHaveBeenCalledWith("internal/provider/retry.go");
+  });
 });

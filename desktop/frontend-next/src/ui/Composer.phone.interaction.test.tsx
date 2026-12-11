@@ -62,14 +62,16 @@ describe("the composer's tool row on a phone", () => {
   });
 });
 
-describe("the stop button", () => {
-  it.each(["", PHONE])("keeps the same stop and send symbols when the layout is %s", (fold) => {
+describe("the go button while a turn runs", () => {
+  it.each(["", PHONE])("is a single Stop with an empty draft in every layout %s", (fold) => {
     document.documentElement.dataset.fold = fold;
     const box = draw(true);
     const stop = screen.getByRole("button", { name: "停下" });
     expect(stop.getAttribute("data-action")).toBe("session.stop");
     expect(stop.querySelectorAll("svg")).toHaveLength(1);
     expect(stop.querySelector(".lucide-square")).not.toBeNull();
-    expect(box.querySelector('.btn.send .lucide-arrow-up')).not.toBeNull();
+    // Steering is the other state of this same control, reached by typing;
+    // no second send button sits beside Stop any more.
+    expect(box.querySelector('.btn.send')).toBeNull();
   });
 });

@@ -67,12 +67,12 @@ describe("the task the main session handed over", () => {
 });
 
 describe("talking to a sub-agent that has ended", () => {
-  it("offers no box, and says why", async () => {
+  it("still offers the box for a run that has ended, and says it takes a correction", async () => {
     const { port } = reader([page([said("first", 1)], 0, { live: false, run: run({ state: "completed" }) })]);
     render(<AgentRunView port={port} run={{ ref: "sa_1", name: "audit" }} shown />);
     await screen.findByText(/first/);
-    expect(screen.queryByRole("textbox")).toBeNull();
-    expect(screen.getByText(/已经结束/)).toBeTruthy();
+    expect(screen.getByRole("textbox")).toBeTruthy();
+    expect(screen.getByText(/仍可继续纠正它/)).toBeTruthy();
   });
 
   it("keeps the box for a run that is still working", async () => {

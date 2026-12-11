@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 
 const KEY = "rx-sidebar-folds";
 
@@ -13,13 +13,16 @@ function read(): Set<string> {
 
 export function useSidebarFolds(): [Set<string>, (next: Set<string>) => void] {
   const [folded, setFolded] = useState(read);
-  const save = (next: Set<string>) => {
+  // A stable setter matters beyond this hook: the sidebar passes fold handlers
+  // into a memo'd tree, and a fresh closure here would repaint that tree on
+  // every unrelated window render.
+  const save = useCallback((next: Set<string>) => {
     setFolded(next);
     try {
       localStorage.setItem(KEY, JSON.stringify([...next]));
     } catch {
       // Folding remains available when this window cannot persist its choices.
     }
-  };
+  }, []);
   return [folded, save];
 }

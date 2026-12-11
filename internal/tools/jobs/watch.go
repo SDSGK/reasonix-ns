@@ -27,6 +27,12 @@ type WaitOptions struct {
 	// Interrupt releases the wait early without touching the work it watches:
 	// the caller stops waiting and the job keeps running.
 	Interrupt <-chan struct{}
+	// OnBlock fires once when the wait will actually park on a job that is
+	// still running; OnUnblock fires once when it returns. A wait over jobs
+	// that are already done fires neither. A host uses the pair to show a
+	// "waiting on background work" phase for exactly the block's lifetime.
+	OnBlock   func()
+	OnUnblock func()
 }
 
 // WaitOutcome says why a wait ended. A job still running means one thing after
@@ -135,6 +141,19 @@ func (m *Manager) WaitForSession(ctx context.Context, parentSession string, ids 
 	if len(targets) == 0 {
 		return nil, WaitFinished
 	}
+	// Announce a real block only when at least one target is still running.
+	// A wait over finished jobs returns from the loop without parking, so it
+	// must not flip the host's phase. Check once up front: the pair brackets
+	// the call, and a job finishing between here and the loop only makes the
+	// phase shorter, never wrong.
+	if anyRunning(targets) {
+		if opts.OnBlock != nil {
+			opts.OnBlock()
+		}
+		if opts.OnUnblock != nil {
+			defer opts.OnUnblock()
+		}
+	}
 	before := make(map[string]int64, len(targets))
 	beforeSteps := make(map[string]int64, len(targets))
 	for _, j := range targets {
@@ -207,4 +226,18 @@ func maxInt64(a, b int64) int64 {
 		return a
 	}
 	return b
+}
+
+// anyRunning reports whether at least one target's done channel is still
+// open, which is what decides whether a wait will actually park. A closed
+// done means the job's goroutine has ended and its result is already there.
+func anyRunning(targets []*Job) bool {
+	for _, j := range targets {
+		select {
+		case <-j.done:
+		default:
+			return true
+		}
+	}
+	return false
 }

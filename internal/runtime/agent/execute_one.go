@@ -45,6 +45,11 @@ type toolCallPlan struct {
 
 	admission *planmode.State
 
+	// blockingWait records whether this call genuinely held the turn waiting
+	// on background work, so its receipt can exempt the round from the
+	// no-progress watch. Only the wait tool marks it.
+	blockingWait *tool.BlockingWaitSink
+
 	mutates                   bool
 	verification              bool
 	planTransition            bool

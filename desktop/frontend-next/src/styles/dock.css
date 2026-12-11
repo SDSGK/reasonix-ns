@@ -3,6 +3,9 @@
   .app[data-browser="on"] .pane:has(> .pbody[data-dock]) > .scroll[data-pane="browser"] { grid-area: 2 / 1 / 4 / 3; border-left: 0 }
   .app[data-browser="on"] .pane:has(> .pbody[data-dock]) > :is(.pbody, .compose, .gutter-r) { display: none }
 }
-.pane:has(> .pbody[data-dock]) { --dock-w: var(--dock-open); transition: --dock-w var(--t-panel) cubic-bezier(.32, .72, 0, 1) }
+/* The dock snaps open. Tweening --dock-w makes the reading column's width
+   change every frame, so the prose reflows continuously and reads like a
+   zoom/re-render. Narrowing once is the intended behaviour. */
+.pane:has(> .pbody[data-dock]) { --dock-w: var(--dock-open) }
 .app[data-browser="off"] .pane:has(> .pbody[data-dock]) { --dock-w: 0px }
 .app[data-drag] .pane:has(> .pbody[data-dock]) { transition: none }

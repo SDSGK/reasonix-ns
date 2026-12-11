@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState, type ReactNode } from "react";
 import type { HostCapabilities, HubPort, TreeWorkspace } from "../port/hub";
 import { AddWorkspaceDialog } from "./AddWorkspaceDialog";
 import { setProjectIcon, type ProjectColorId } from "./projectIcon";
+import { setProjectAlias } from "./projectAlias";
 import type { StudioIconName } from "./StudioIcon";
 
 export interface Adder {
@@ -19,6 +20,13 @@ export interface Adder {
   /** The mark the new project wears. */
   icon: StudioIconName;
   color: ProjectColorId;
+  /** The display name typed in the form, and its setter. */
+  nameDraft: string;
+  setNameDraft: (name: string) => void;
+  /** Whether the kernel has a native folder picker. When it does not, the
+   *  form still opens — folders are typed in instead of chosen — so a browser
+   *  gets the same name/icon/folders form the desktop shell does. */
+  canPickFolder: boolean;
   /** Adds a folder to the form: the native picker, or a path the person typed. */
   pickFolder: () => void;
   addSource: (path: string) => void;
@@ -46,6 +54,8 @@ export function useAddWorkspace(
   const [sources, setSources] = useState<string[]>([]);
   const [icon, setIcon] = useState<StudioIconName>("folder");
   const [color, setColor] = useState<ProjectColorId>("default");
+  const [nameDraft, setNameDraft] = useState("");
+  const [canPickFolder, setCanPickFolder] = useState(true);
 
   const add = useCallback(
     () => {
@@ -58,17 +68,16 @@ export function useAddWorkspace(
           if (!capabilities.addWorkspace) {
             throw new Error(t("app.this_kernel_does_not_support"));
           }
-          if (!capabilities.pickFolder) {
-            // A kernel with no picker of its own asks for a path: the form is
-            // the only way in.
-            setPathOpen(true);
-            return;
-          }
-          // The way in is a form, not a file dialog: a project spans folders,
-          // carries a name, and wears a mark.
+          // One form for every kernel. A kernel with a native picker offers
+          // the choose-folder button; a browser without one types paths into
+          // the same form. Either way the person still gets the name, icon and
+          // colour controls — a missing picker must not strip the form down to
+          // a bare path field.
+          setCanPickFolder(capabilities.pickFolder);
           setSources([]);
           setIcon("folder");
           setColor("default");
+          setNameDraft("");
           setDialogOpen(true);
         })
         .catch(onError)
@@ -114,6 +123,10 @@ export function useAddWorkspace(
         .then(async (workspace) => {
           await reload();
           setProjectIcon(workspace.root, icon, color);
+          // Remember the typed display name only when it differs from the
+          // folder name; otherwise the sidebar falls back to the folder name.
+          const typed = nameDraft.trim();
+          if (typed && typed !== workspaceName(primary)) setProjectAlias(workspace.root, typed);
           await onAdded?.(workspace);
           await grantExtraSources(hub, workspace.root, sources.slice(1));
         })
@@ -128,7 +141,7 @@ export function useAddWorkspace(
         })
         .finally(() => setBusy(false));
     },
-    [busy, hub, reload, onError, onAdded, sources, icon, color],
+    [busy, hub, reload, onError, onAdded, sources, icon, color, nameDraft],
   );
 
   const closeDialog = useCallback(() => {
@@ -168,6 +181,9 @@ export function useAddWorkspace(
       icon={icon}
       color={color}
       name={workspaceName(sources[0] ?? "")}
+      nameDraft={nameDraft}
+      onName={setNameDraft}
+      canPickFolder={canPickFolder}
       onPickFolder={pickFolder}
       onAddSource={addSource}
       onRemoveSource={removeSource}
@@ -189,6 +205,9 @@ export function useAddWorkspace(
       sources,
       icon,
       color,
+      nameDraft,
+      setNameDraft,
+      canPickFolder,
       pickFolder,
       addSource,
       removeSource,
@@ -196,7 +215,7 @@ export function useAddWorkspace(
       setColor,
       create,
     }),
-    [add, busy, pathOpen, addPath, closePath, dialog, sources, icon, color, pickFolder, addSource, removeSource, create],
+    [add, busy, pathOpen, addPath, closePath, dialog, sources, icon, color, nameDraft, canPickFolder, pickFolder, addSource, removeSource, create],
   );
 }
 

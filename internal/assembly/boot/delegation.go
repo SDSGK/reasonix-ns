@@ -117,6 +117,17 @@ func skillSubagentRole(ctx context.Context) string {
 	return "subagent"
 }
 
+// Steer delivers a parent's correction to a still-working child at its next
+// tool boundary. delegationRunner is declared in build_adapters.go; the method
+// lives here beside the wiring so the control layer's SubagentRunner interface
+// stays satisfied without reaching for delegation's registry directly.
+func (d delegationRunner) Steer(ref, text string) bool {
+	if d.runner == nil {
+		return false
+	}
+	return d.runner.Steer(ref, text)
+}
+
 // skillProfile names the model and effort a skill's sub-agent overrides, or
 // nil when it inherits both.
 func skillProfile(cfg *config.Config, inheritedFor func(string) string) skill.ProfileResolver {

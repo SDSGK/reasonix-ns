@@ -5,6 +5,7 @@ import { ImagePreview } from "./ImagePreview";
 import { PasteKeep, type PasteChip } from "./pastekeep";
 import { chipName, isPicture, quoteBlock, type Chip } from "./composerChips";
 import { StudioIcon } from "./StudioIcon";
+import { TooltipButton } from "./TooltipButton";
 
 // The material riding along with the turn, listed above the box. It lives in
 // its own file because the composer is about the box and the row of controls;
@@ -16,9 +17,10 @@ interface Props {
   insert: (snippet: string) => void;
   onUpload: (id: string, blob: File) => void;
   keepPaste: (chip: PasteChip) => void;
+  onEdit: (c: Chip) => void;
 }
 
-export function ComposerShots({ shots, setShots, discard, insert, onUpload, keepPaste }: Props) {
+export function ComposerShots({ shots, setShots, discard, insert, onUpload, keepPaste, onEdit }: Props) {
   return (
     <ul className="shots">
       {shots.map((c, i) => (
@@ -72,15 +74,36 @@ export function ComposerShots({ shots, setShots, discard, insert, onUpload, keep
               <span className="glyph" aria-hidden="true"><StudioIcon name={c.k === "quote" ? "quote" : "file"} /></span>
               <span className="meta">
                 <span className="nm" title={c.body}>{chipName(c)}</span>
-                <button
-                  className="undo"
+              </span>
+              {/* Per-card actions, all icon-only. Hover/focus reveals the label.
+                  The sr-only text keeps each control's accessible name and the
+                  existing action contracts intact. */}
+              <span className="shotacts" data-kind={c.k}>
+                <TooltipButton
+                  className="shotact"
+                  data-action="composer.held.edit"
+                  data-target={c.id}
+                  title={t(c.k === "quote" ? "composer.edit_quoted_text" : "composer.edit_held_paste")}
+                  aria-label={t(c.k === "quote" ? "composer.edit_quoted_text" : "composer.edit_held_paste")}
+                  onClick={() => onEdit(c)}
+                >
+                  <StudioIcon name="edit" />
+                  <span className="sr-only">{t(c.k === "quote" ? "composer.edit_quoted_text" : "composer.edit_held_paste")}</span>
+                </TooltipButton>
+                <TooltipButton
+                  className="shotact"
+                  data-action="composer.held.putback"
+                  data-target={c.id}
+                  title={t("composer.n_lines_put_it_back", { n: c.lines })}
+                  aria-label={t("composer.n_lines_put_it_back", { n: c.lines })}
                   onClick={() => {
                     discard(c);
                     insert(c.k === "quote" ? quoteBlock(c) : c.body);
                   }}
                 >
-                  {t("composer.n_lines_put_it_back", { n: c.lines })}
-                </button>
+                  <StudioIcon name="arrow" />
+                  <span className="sr-only">{t("composer.n_lines_put_it_back", { n: c.lines })}</span>
+                </TooltipButton>
                 {c.k === "paste" && <PasteKeep chip={c} onKeep={keepPaste} />}
               </span>
             </>

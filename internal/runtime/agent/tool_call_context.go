@@ -22,6 +22,14 @@ import (
 func (a *Agent) toolCallContext(ctx context.Context, plan *toolCallPlan) context.Context {
 	cctx, spawned := tool.WithProvenanceSink(ctx)
 	plan.spawned = spawned
+	cctx, blockingWait := tool.WithBlockingWaitSink(cctx)
+	plan.blockingWait = blockingWait
+	// A wait that really parks moves the turn into the "waiting" phase for as
+	// long as it holds, then back to "working". The phase is host-side and
+	// content-free; a client shows it without reading any message.
+	cctx = tool.WithWaitPhaseReporter(cctx,
+		func() { a.emitTurnPhase(event.TurnPhaseWaiting) },
+		func() { a.emitTurnPhase(event.TurnPhaseWorking) })
 	cctx = tool.WithContextCompressor(WithCallContext(cctx, plan.call.ID, a.svc.sink, a.svc.asker, a.PlanningPhase()), a)
 	cctx = tool.WithContextRecaller(cctx, a)
 	cctx = tool.WithContextBudgetReporter(cctx, a)

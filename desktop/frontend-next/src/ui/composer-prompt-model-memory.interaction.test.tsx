@@ -102,7 +102,7 @@ describe("the prompt glyph", () => {
     expect(glyph?.getAttribute("aria-hidden")).toBe("true");
   });
 
-  it("comes before the send button, and after the stop button when a turn runs", () => {
+  it("comes before the one go button in every state", () => {
     const { container, rerender } = draw();
     const go = container.querySelector(".go") as HTMLElement;
     const order = () => [...go.children].map((el) => el.className);
@@ -121,8 +121,10 @@ describe("the prompt glyph", () => {
     );
     const running = container.querySelector(".go") as HTMLElement;
     const runningOrder = [...running.children].map((el) => el.className);
-    expect(runningOrder.indexOf("prompt")).toBeGreaterThan(runningOrder.findIndex((c) => c.includes("btn stop")));
-    expect(runningOrder.indexOf("prompt")).toBeLessThan(runningOrder.findIndex((c) => c.includes("btn send")));
+    // While a turn runs with an empty draft the single control is Stop; the
+    // prompt glyph still precedes it rather than sitting between two buttons.
+    expect(runningOrder.indexOf("prompt")).toBeLessThan(runningOrder.findIndex((c) => c.includes("btn stop")));
+    expect(runningOrder.filter((c) => c.includes("btn "))).toHaveLength(1);
   });
 });
 

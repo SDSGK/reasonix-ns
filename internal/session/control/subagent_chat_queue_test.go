@@ -2,7 +2,6 @@ package control
 
 import (
 	"context"
-	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -23,6 +22,9 @@ func (r *queuedRunner) Continue(ctx context.Context, ref, task string) (Subagent
 	r.asked <- [2]string{ref, task}
 	return SubagentTurn{Ref: ref, Answer: "done"}, nil
 }
+
+// These queue tests drive the new-round path, so no live child takes the message.
+func (r *queuedRunner) Steer(ref, text string) bool { return false }
 
 // fakeSubagentReader reports the runs the session owns, so a test can say
 // where a run stands without a delegation store.
@@ -166,34 +168,65 @@ func TestSubagentContinueRunsAtOnceWhenTheSessionIsIdle(t *testing.T) {
 	}
 }
 
-// A run that has ended has nowhere to put the message, so the message is
-// refused rather than queued for a round that can never happen.
-func TestSubagentContinueRefusesARunThatHasEnded(t *testing.T) {
+// A run that has ended can be talked to again (27.7 G-3). While the session is
+// working the message waits in the same queue as any other, and on dispatch
+// the runner reopens the run for one more round.
+func TestSubagentContinueQueuesAMessageForARunThatHasEnded(t *testing.T) {
 	runner := &queuedRunner{asked: make(chan [2]string, 1)}
 	reader := &fakeSubagentReader{runs: []delegation.RunInfo{{Ref: "sa_1", State: delegation.RunCompleted}}}
 	ctrl := newQueueController(t, runner, reader)
 	holdTheSession(ctrl)
 
-	if _, err := ctrl.SubagentContinue(context.Background(), "sa_1", "keep going"); !errors.Is(err, ErrSubagentFinished) {
-		t.Fatalf("continue: %v, want ErrSubagentFinished", err)
+	turn, err := ctrl.SubagentContinue(context.Background(), "sa_1", "keep going")
+	if err != nil {
+		t.Fatalf("continue: %v, want the message to be queued", err)
 	}
-	if items := ctrl.InboxSnapshot().Items; len(items) != 0 {
-		t.Fatalf("the queue holds %d items, want none", len(items))
+	if !turn.Queued || turn.ItemID == "" {
+		t.Fatalf("turn = %+v, want a queued message with an item id", turn)
+	}
+	snap := ctrl.InboxSnapshot()
+	if len(snap.Items) != 1 || snap.Items[0].Intent != sessioninbox.IntentSubagentContinue {
+		t.Fatalf("queue = %+v, want one subagent-continue item", snap.Items)
+	}
+	releaseTheSession(ctrl)
+	ctrl.maybeDispatchInbox()
+	select {
+	case got := <-runner.asked:
+		if got[0] != "sa_1" || got[1] != "keep going" {
+			t.Fatalf("the runner was asked %q with %q", got[0], got[1])
+		}
+	case <-time.After(testenv.Budget(t)):
+		t.Fatal("the queued message never reached the finished run")
 	}
 }
 
-// A run this process is working on right now holds its own reference, so a
-// second round cannot open it.
-func TestSubagentContinueRefusesARunThisProcessIsWorkingOn(t *testing.T) {
+// A run this process is working on right now still takes the message: it is
+// queued (27.7 G-2) and delivered to the live child at its tool boundary
+// rather than refused as busy.
+func TestSubagentContinueQueuesAMessageForARunningRun(t *testing.T) {
 	runner := &queuedRunner{asked: make(chan [2]string, 1)}
 	reader := &fakeSubagentReader{runs: []delegation.RunInfo{{Ref: "sa_1", State: delegation.RunRunning}}}
 	ctrl := newQueueController(t, runner, reader)
 	holdTheSession(ctrl)
 
-	if _, err := ctrl.SubagentContinue(context.Background(), "sa_1", "keep going"); !errors.Is(err, ErrSubagentBusy) {
-		t.Fatalf("continue: %v, want ErrSubagentBusy", err)
+	turn, err := ctrl.SubagentContinue(context.Background(), "sa_1", "keep going")
+	if err != nil {
+		t.Fatalf("continue: %v, want the message to be queued", err)
 	}
-	if items := ctrl.InboxSnapshot().Items; len(items) != 0 {
-		t.Fatalf("the queue holds %d items, want none", len(items))
+	if !turn.Queued || turn.ItemID == "" {
+		t.Fatalf("turn = %+v, want a queued message with an item id", turn)
+	}
+	if items := ctrl.InboxSnapshot().Items; len(items) != 1 {
+		t.Fatalf("the queue holds %d items, want the one message", len(items))
+	}
+	releaseTheSession(ctrl)
+	ctrl.maybeDispatchInbox()
+	select {
+	case got := <-runner.asked:
+		if got[0] != "sa_1" || got[1] != "keep going" {
+			t.Fatalf("the runner was asked %q with %q", got[0], got[1])
+		}
+	case <-time.After(testenv.Budget(t)):
+		t.Fatal("the queued message never reached the running run")
 	}
 }

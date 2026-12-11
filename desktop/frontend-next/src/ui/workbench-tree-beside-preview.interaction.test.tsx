@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { EditorView } from "@codemirror/view";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import "./testkit";
@@ -31,7 +32,7 @@ it("keeps the file tree in view when a file is picked from it", async () => {
   expect(container.querySelector<HTMLElement>(`[data-action-click="workbench.file"][data-target="${path}"]`)).toBeTruthy();
 });
 
-it("lets the next file be picked from the same tree without reopening it", async () => {
+it("replaces an untouched preview file when another is picked from the same tree", async () => {
   const user = userEvent.setup();
   const port = new MockPort();
   vi.spyOn(port, "workspaceFiles").mockResolvedValue({ files: ["a.md", "b.md"], directories: [] });
@@ -40,6 +41,40 @@ it("lets the next file be picked from the same tree without reopening it", async
   await user.click(container.querySelector<HTMLElement>('[data-target="a.md"]')!);
   await user.click(container.querySelector<HTMLElement>('[data-target="b.md"]')!);
   expect(filesShown(container)).toBe(true);
+  expect(screen.getAllByRole("tab")).toHaveLength(1);
+  expect(screen.getByRole("tab", { name: "b.md" }).getAttribute("aria-selected")).toBe("true");
+});
+
+it("keeps an edited file's window when another is picked", async () => {
+  const user = userEvent.setup();
+  const port = new MockPort();
+  vi.spyOn(port, "workspaceFiles").mockResolvedValue({ files: ["a.md", "b.md"], directories: [] });
+  const { container } = mount(port);
+  await openTree(container, user);
+  await user.click(container.querySelector<HTMLElement>('[data-target="a.md"]')!);
+  await user.click(screen.getByRole("button", { name: "编辑" }));
+  const editor = await waitFor(() => {
+    const el = container.querySelector<HTMLElement>(".cm-content");
+    if (!el) throw new Error("editor not mounted");
+    return EditorView.findFromDOM(el)!;
+  });
+  act(() => editor.dispatch({ changes: { from: editor.state.doc.length, insert: "draft" } }));
+  await user.click(container.querySelector<HTMLElement>('[data-target="b.md"]')!);
+  expect(screen.getAllByRole("tab")).toHaveLength(2);
+  expect(screen.getByRole("tab", { name: "a.md" })).toBeTruthy();
+});
+
+it("pins an untouched file when its title is double-clicked", async () => {
+  const user = userEvent.setup();
+  const port = new MockPort();
+  vi.spyOn(port, "workspaceFiles").mockResolvedValue({ files: ["a.md", "b.md"], directories: [] });
+  const { container } = mount(port);
+  await openTree(container, user);
+  await user.click(container.querySelector<HTMLElement>('[data-target="a.md"]')!);
+  const tab = screen.getByRole("tab", { name: "a.md" });
+  await user.dblClick(tab.querySelector<HTMLElement>(".workbench-tab-pick")!);
+  expect(tab.hasAttribute("data-pinned")).toBe(true);
+  await user.click(container.querySelector<HTMLElement>('[data-target="b.md"]')!);
   expect(screen.getAllByRole("tab")).toHaveLength(2);
 });
 

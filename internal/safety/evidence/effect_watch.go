@@ -48,6 +48,22 @@ func (w *EffectWatch) receiptEffect(r Receipt) bool {
 	return w.checkMoved(r)
 }
 
+// HadBlockingWait reports whether a round's receipts include a tool that
+// genuinely held the turn waiting on background work. It stays separate from
+// RoundHadEffect on purpose: a blocking wait exempts the idle-*round* count,
+// but not the token axis. A run that does nothing but wait still grows its
+// context and must remain subject to token_multiple backpressure; folding
+// Waiting into RoundHadEffect would also reset promptAtEffect and let a wait
+// loop evade that backstop.
+func HadBlockingWait(receipts []Receipt) bool {
+	for _, r := range receipts {
+		if r.Waiting && r.Success {
+			return true
+		}
+	}
+	return false
+}
+
 // checkMoved reports a verification whose outcome differs from the last time
 // the same check ran. A first run is a baseline, not a change.
 func (w *EffectWatch) checkMoved(r Receipt) bool {

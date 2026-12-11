@@ -8,15 +8,15 @@ import { ErrorBar } from "./ErrorBar";
 import { t } from "../i18n";
 import { hasPendingDecision, posture, runState } from "./decisions";
 import { createPortal } from "react-dom";
-import type { Checkpoint, ContextBreakdown, JobEntry, McpEntry, SessionStatus, WorkspaceChanges, WorkspaceGit } from "../port/port";
+import type { Checkpoint, ContextBreakdown, JobEntry, McpEntry, RewindScope, SessionStatus, WorkspaceChanges, WorkspaceGit } from "../port/port";
 import type { TrajectoryRead } from "../port/wire";
 import { chipLabel, initialState, quoteAmount, reduce } from "../state/session";
-import type { CurrencyAmount } from "../state/session";
+import type { CurrencyAmount, Item } from "../state/session";
 import { pairCheckpoints } from "../state/checkpoints";
 import { useReplyActions } from "./reply";
 import { useGateActions } from "./gates";
 import { useQueueActions } from "./queueactions";
-import { useRewindActions } from "./rewind";
+import { rewindExitMs, useRewindActions, type RewindExitGate } from "./rewind";
 import { ReloadNotice } from "./RestoreNotice";
 import { RewindNotice } from "./RewindNotice";
 import { initialTraj, reduceTraj } from "../state/trajectory";
@@ -111,6 +111,28 @@ const totalsOf = (st: SessionStatus) => ({
   coverage: st.sessionCostQuote?.coverage,
   incompleteReason: st.sessionCostQuote?.incompleteReason,
 });
+
+// Which rows the shrink-out marks. The checkpoint pairing names the turn on
+// each user row; everything from that row on is the suffix the kernel cuts, so
+// the retained prefix is never animated and never flashes back. When the turn
+// cannot be named, the last user row is the honest fallback: taking the whole
+// visible transcript would shrink away a prefix that is about to stay.
+function exitSuffixIds(items: Item[], paired: Map<string, Checkpoint>, turn?: number): string[] {
+  let start = -1;
+  if (turn !== undefined) {
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (it.t === "user" && !it.pending && !it.steer && paired.get(it.id)?.turn === turn) { start = i; break; }
+    }
+  }
+  if (start < 0) {
+    for (let i = items.length - 1; i >= 0; i--) {
+      const it = items[i];
+      if (it.t === "user" && !it.pending && !it.steer) { start = i; break; }
+    }
+  }
+  return start < 0 ? [] : items.slice(start).map((it) => it.id);
+}
 
 function PaneView({ port, hub, rt, title, active, visible, sideHost, side, onFocus, onReport, onSessionChanged, onTurnDone, pulse, findPulse, findTogglePulse = 0, filesPulse = 0, terminalPulse = 0, viewRequest, sessionRef, onSettings, onFeedback, onOpenSession, needsProject, onOpenProject, onKeepHere, connect, theme, dockW, dockMax, onDockW, manualBrowser = false, onManualBrowser, alert, failure }: PaneProps) {
   const [s, dispatch] = useReducer(reduce, initialState);
@@ -387,6 +409,64 @@ function PaneView({ port, hub, rt, title, active, visible, sideHost, side, onFoc
     return { steps, wrote };
   }, [s.revision]);
   /* eslint-enable react-hooks/exhaustive-deps */
+
+  // The shrink-out is a visual phase in front of a rewind's commit, not a
+  // second authority over it. Its timer always resolves (at once under
+  // reduced motion), so a browser that paints no transition still commits.
+  // Read through a ref so a streaming delta, which replaces s.items on every
+  // chunk, never changes the gate's identity and re-renders every row.
+  const [exiting, setExiting] = useState<ReadonlyMap<string, number> | null>(null);
+  const exitRun = useRef({ token: 0, timer: 0 as ReturnType<typeof setTimeout> | 0, revision: -1 });
+  const exitInput = useRef({ items: s.items, paired, revision: s.revision });
+  exitInput.current = { items: s.items, paired, revision: s.revision };
+  const rewindTarget = useRef<{ turn: number; scope: RewindScope } | null>(null);
+
+  const finishExit = useCallback(() => {
+    exitRun.current.token++;
+    if (exitRun.current.timer) clearTimeout(exitRun.current.timer);
+    exitRun.current.timer = 0;
+    exitRun.current.revision = -1;
+    setExiting(null);
+  }, []);
+
+  const playExit = useCallback((turn?: number): Promise<void> => {
+    if (rewindExitMs() <= 0) return Promise.resolve();
+    if (turn !== undefined) rewindTarget.current = { turn, scope: "conversation" };
+    const target = rewindTarget.current;
+    rewindTarget.current = null;
+    // A code-only restore leaves the transcript alone.
+    if (!target || target.scope === "code") return Promise.resolve();
+    const { items, paired: byTurn, revision } = exitInput.current;
+    const ids = exitSuffixIds(items, byTurn, target.turn);
+    if (ids.length === 0) return Promise.resolve();
+    const ranks = new Map<string, number>();
+    ids.forEach((id, i) => ranks.set(id, ids.length - 1 - i));
+    const token = ++exitRun.current.token;
+    if (exitRun.current.timer) clearTimeout(exitRun.current.timer);
+    exitRun.current.revision = revision;
+    setExiting(ranks);
+    return new Promise<void>((resolve) => {
+      exitRun.current.timer = setTimeout(() => {
+        if (exitRun.current.token !== token) { resolve(); return; }
+        exitRun.current.timer = 0;
+        // The marks stay on past here: clearing them before the commit returns
+        // would flash the old rows back while the reload is still in flight.
+        resolve();
+      }, rewindExitMs());
+    });
+  }, []);
+
+  const exit = useMemo<RewindExitGate>(() => ({ play: playExit, finish: finishExit }), [playExit, finishExit]);
+  // A reload swaps the transcript under a pending exit; stale marks must not
+  // linger if the operation never reached finish (a session switch, say).
+  useEffect(() => {
+    if (exiting && exitRun.current.revision >= 0 && s.revision !== exitRun.current.revision) {
+      exitRun.current.revision = -1;
+      setExiting(null);
+    }
+  }, [s.revision, exiting]);
+  useEffect(() => () => { if (exitRun.current.timer) clearTimeout(exitRun.current.timer); }, []);
+
   // An MCP server connects lazily and fails at first use, so a turn boundary is
   // also when its status can have changed — no timer of its own needed.
   useEffect(() => {
@@ -475,7 +555,14 @@ function PaneView({ port, hub, rt, title, active, visible, sideHost, side, onFoc
     sessionState: sessionRead.kind,
     sessionPath: status?.sessionPath,
   });
-  const { reloadFailure, onReloadSession, restoreNotice, onUndoAvailable, onPrepareRewind, onCommitRewind, onPrepareFileRevert, onCommitFileRevert } = useRewindActions(port, reloadSession, onRestoreText, JSON.stringify([rt.id, rt.root, status?.sessionPath ?? rt.sessionPath]), running);
+  const { reloadFailure, onReloadSession, restoreNotice, onUndoAvailable, onPrepareRewind: prepareRewind, onCommitRewind, onPrepareFileRevert, onCommitFileRevert } = useRewindActions(port, reloadSession, onRestoreText, JSON.stringify([rt.id, rt.root, status?.sessionPath ?? rt.sessionPath]), running, exit);
+  // The checkpoint card names the turn its commit will cut; remember it while
+  // the exit phase runs, since onCommitRewind later receives only a planId.
+  const onPrepareRewind = useCallback(async (turn: number, scope: RewindScope) => {
+    const plan = await prepareRewind(turn, scope);
+    rewindTarget.current = { turn: plan.turn ?? turn, scope };
+    return plan;
+  }, [prepareRewind]);
   const onReadUndo = useCallback(() => port.availableUndo(), [port]);
 
   const { onApprove, onFullAccess, onPlan, onForget, onExtInvoke, onExtSubmit, onAnswer } = useGateActions({
@@ -497,7 +584,7 @@ function PaneView({ port, hub, rt, title, active, visible, sideHost, side, onFoc
       ? old : { port, scope: previewScope, path });
   }, [port, previewScope]);
   const activeFile = visible && workbench && previewFile?.port === port && previewFile.scope === previewScope ? previewFile.path : undefined;
-  const { quote, reply, onResend } = useReplyActions({ port, items: s.items, checkpoints, running, model: status?.label, submit: (line) => submit(line).then((r) => r === true), reloadSession, onSettings, onRunDetail, onError: fail, branchName: `${title} · ${t("common.branch")}`, onBranched: onOpenSession });
+  const { quote, reply, onResend } = useReplyActions({ port, items: s.items, checkpoints, running, model: status?.label, submit: (line) => submit(line).then((r) => r === true), reloadSession, onSettings, onRunDetail, onError: fail, branchName: `${title} · ${t("common.branch")}`, onBranched: onOpenSession, exit });
   const fileReply = useMemo(() => ({
     ...reply, files: conversationFiles.refs, activeFile,
     onAddFile: (reference: string) => setInserted((was) => ({ n: was.n + 1, text: reference })),
@@ -607,6 +694,7 @@ function PaneView({ port, hub, rt, title, active, visible, sideHost, side, onFoc
         items={s.items}
         entering={s.entranceOwed}
         onEntered={(ids) => dispatch({ kind: "__entered", ids } as never)}
+        exiting={exiting}
         revision={s.revision}
         takeovers={s.takeovers}
         waiting={s.waiting}
@@ -741,6 +829,7 @@ function PaneView({ port, hub, rt, title, active, visible, sideHost, side, onFoc
           onClearJobs={(ids) => setClearedJobs((was) => new Set([...was, ...ids]))}
           onOpenJob={jobsLive.open}
           usage={status?.sessionUsage} quote={status?.sessionCostQuote} tariff={status?.tariff} onTariffFlip={refreshStatus}
+          changes={tree?.repo ? tree.changes : []} onOpenChanges={openChanges}
         />
         {reloadFailure && <ReloadNotice failure={reloadFailure} onReload={onReloadSession} />}
         {/* Below the box, under a ceiling of their own. Both arrive unbidden and

@@ -4,6 +4,7 @@ import type { Item } from "../state/session";
 import { pairCheckpoints } from "../state/checkpoints";
 import { t } from "../i18n";
 import type { Quote, ReplyActions } from "./cards/SayCard";
+import type { RewindExitGate } from "./rewind";
 
 interface Inputs {
   port: AgentPort;
@@ -19,6 +20,9 @@ interface Inputs {
   // The title the branch is given and what to do with the session it makes.
   branchName?: string;
   onBranched?: (path: string) => void;
+  // Optional visual phase before the commit. Absent in the hook's own tests;
+  // the rewind still runs unchanged when it is not supplied.
+  exit?: RewindExitGate;
 }
 
 interface ReplyTurn {
@@ -39,7 +43,7 @@ function sameTurns(a: Map<string, ReplyTurn>, b: Map<string, ReplyTurn>) {
 /** What a finished reply can be acted on with, and the draft signal a quote
  *  travels to the composer on. The transcript owns neither: the pane holds the
  *  session these read from, and the composer is where a quote has to land. */
-export function useReplyActions({ port, items, checkpoints, running, model, submit, reloadSession, onSettings, onRunDetail, onError, branchName, onBranched }: Inputs) {
+export function useReplyActions({ port, items, checkpoints, running, model, submit, reloadSession, onSettings, onRunDetail, onError, branchName, onBranched, exit }: Inputs) {
   const [quote, setQuote] = useState<Quote>({ text: "", n: 0 });
 
   // Re-running a turn is a conversation rewind and then the same words again:
@@ -51,11 +55,18 @@ export function useReplyActions({ port, items, checkpoints, running, model, subm
     async (turn: number, text: string) => {
       const plan = await port.prepareRewind(turn, "conversation");
       if (!plan.canConversation) throw new Error(plan.disabledReason || t("chat.this_turn_cannot_be_regenerated"));
-      await port.commitRewind(plan.planId);
-      await reloadSession();
-      await submit(text);
+      // Only after the plan is accepted: a refused regeneration has no content
+      // to shrink out, and its retry path must stay byte-for-byte the same.
+      await exit?.play(turn);
+      try {
+        await port.commitRewind(plan.planId);
+        await reloadSession();
+        await submit(text);
+      } finally {
+        exit?.finish();
+      }
     },
-    [port, submit, reloadSession],
+    [port, submit, reloadSession, exit],
   );
 
   // A reply belongs to the most recent user turn, including when that turn

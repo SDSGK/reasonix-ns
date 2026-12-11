@@ -13,7 +13,7 @@ const fromFirstHunk = (diff: string) => (diff.startsWith("@@") ? diff : diff.sli
 
 // What one commit changed, read when its row is opened and never changed from here:
 // its files with their counts, and one file's diff within that commit at a time.
-export function GitCommitDetail({ port, id, repo }: { port: AgentPort; id: string; repo?: string }) {
+export function GitCommitDetail({ port, id, repo, onOpenDiff }: { port: AgentPort; id: string; repo?: string; onOpenDiff?: (path: string) => void }) {
   const [read, setRead] = useState<Read>({ k: "loading" });
   const [shown, setShown] = useState<Shown | null>(null);
 
@@ -57,6 +57,11 @@ export function GitCommitDetail({ port, id, repo }: { port: AgentPort; id: strin
             </button>
             {shown?.path === f.path && (
               <div className="gh-diff">
+                {onOpenDiff && (
+                  <button type="button" className="btn sm" data-action="workbench.change-open" data-target={f.path} onClick={() => onOpenDiff(f.path)}>
+                    {t("workbench.open_diff")}
+                  </button>
+                )}
                 {shown.why && <p className="refine-error" role="alert">{shown.why}</p>}
                 {shown.diff === undefined && !shown.why && <p className="gh-note" role="status">{t("common.loading")}</p>}
                 {shown.diff !== undefined && (shown.diff.trim() === "" ? <p className="gh-note">{t("workbench.there_is_no_text_change")}</p> : <DiffView diff={fromFirstHunk(shown.diff)} path={f.path} />)}

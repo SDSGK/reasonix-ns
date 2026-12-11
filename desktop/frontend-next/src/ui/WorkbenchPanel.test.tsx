@@ -19,6 +19,7 @@ describe("WorkbenchPanel", () => {
     const save = vi.spyOn(port, "saveWorkspaceFile");
     render(<WorkbenchPanel port={port} tabs={[]} manual={false} shown scheme="light" changes={[]} onCloseManual={vi.fn()} onSurfaces={vi.fn()} onExternal={vi.fn()} />);
 
+    await user.click(screen.getByRole("button", { name: "资源管理器" }));
     await user.click(await screen.findByRole("button", { name: "README.md" }));
     expect(screen.getByRole("tab", { name: "README.md" }).getAttribute("aria-selected")).toBe("true");
     // A document opens rendered; editing is the next mode over.
@@ -50,6 +51,7 @@ describe("WorkbenchPanel", () => {
       const read = vi.spyOn(port, "workspaceFile").mockImplementation(async (path) => ({ path, content, revision: "fixture" }));
       render(<WorkbenchPanel port={port} tabs={[]} manual={false} shown scheme="light" changes={[]} onCloseManual={vi.fn()} onSurfaces={vi.fn()} onExternal={vi.fn()} />);
 
+      await user.click(screen.getByRole("button", { name: "资源管理器" }));
       await user.click(await screen.findByRole("button", { name: "README.md" }));
       await waitFor(() => expect(document.querySelector(".workbench-read h1")?.textContent).toBe("First version"));
       content = "# Updated on disk";
@@ -139,6 +141,7 @@ describe("WorkbenchPanel", () => {
       await user.click(screen.getByRole("button", { name: "新建标签" }));
       await user.click(screen.getByRole("button", { name: "浏览器" }));
       await screen.findByRole("alert");
+      await user.click(screen.getByRole("button", { name: "资源管理器" }));
       await user.click(await screen.findByRole("button", { name: "README.md" }));
       await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     });
@@ -163,6 +166,7 @@ describe("WorkbenchPanel", () => {
       const port = new MockPort();
       vi.spyOn(port, "workspaceFile").mockRejectedValue(new Error("file is gone"));
       render(<WorkbenchPanel port={port} tabs={[]} manual={false} shown scheme="light" changes={[]} onCloseManual={vi.fn()} onSurfaces={vi.fn()} onExternal={vi.fn()} />);
+      await user.click(screen.getByRole("button", { name: "资源管理器" }));
       await user.click(await screen.findByRole("button", { name: "README.md" }));
       expect((await screen.findAllByRole("alert")).length).toBe(1);
       await user.click(screen.getByRole("button", { name: "关闭 README.md" }));
@@ -175,6 +179,7 @@ describe("WorkbenchPanel", () => {
     const port = new MockPort();
     const open = vi.spyOn(port, "browserOpen");
     const { container } = render(<WorkbenchPanel port={port} tabs={[]} manual shown scheme="light" changes={[]} onCloseManual={vi.fn()} onSurfaces={vi.fn()} onExternal={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "资源管理器" }));
     await user.click(await screen.findByRole("button", { name: "README.md" }));
     await user.click(screen.getByRole("button", { name: "编辑" }));
     const editor = await waitFor(() => {

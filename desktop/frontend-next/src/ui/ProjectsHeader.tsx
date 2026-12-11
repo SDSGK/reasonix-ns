@@ -4,14 +4,14 @@ import type { Adder } from "./addws";
 import { StudioIcon } from "./StudioIcon";
 import { RailFilterContext } from "./railfilter";
 
-export function ProjectsHeader({ adder, onRecent, onToggleAll, allFolded, canFold, searching }: { adder: Adder; onRecent?: () => void; onToggleAll?: () => void; allFolded?: boolean; canFold?: boolean; searching?: boolean }) {
+export function ProjectsHeader({ adder, view = "projects", onView, onToggleAll, allFolded, canFold, searching }: { adder: Adder; view?: "projects" | "recent"; onView?: (view: "projects" | "recent") => void; onToggleAll?: () => void; allFolded?: boolean; canFold?: boolean; searching?: boolean }) {
   const filter = useContext(RailFilterContext);
   return (
     <div className="projects-header">
       <div className="projects-tabs">
         <div className="vtabs" role="group" aria-label={t("session.session_view")}>
-          <button type="button" className="vtab" data-action="session.view" data-value="projects" aria-pressed="true">{t("common.project")}</button>
-          {onRecent && <button type="button" className="vtab" data-action="session.recent" title={t("session.recent_sessions")} aria-label={t("session.recent_sessions")} onClick={onRecent}>{t("session.recent")}</button>}
+          <button type="button" className="vtab" data-action="session.view" data-value="projects" aria-pressed={view === "projects"} onClick={() => onView?.("projects")}>{t("common.project")}</button>
+          <button type="button" className="vtab" data-action="session.view" data-value="recent" aria-pressed={view === "recent"} title={t("session.recent_sessions")} aria-label={t("session.recent_sessions")} onClick={() => onView?.("recent")}>{t("session.recent")}</button>
         </div>
         <span className="projects-spacer" />
         {onToggleAll && (

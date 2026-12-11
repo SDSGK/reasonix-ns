@@ -116,6 +116,7 @@ type Messages struct {
 	TurnPhaseChecking               string // host turn_phase label: checking
 	TurnPhaseVerifying              string // host turn_phase label: verifying
 	TurnPhaseReviewing              string // host turn_phase label: reviewing
+	TurnPhaseWaiting                string // host turn_phase label: waiting on background work
 	CompletionSummaryBlocked        string // concise non-verbose alert for a blocked turn
 	CompletionSummaryNeedsAttention string // concise non-verbose alert for verification/review gaps
 	ChatToolWorkingFmt              string // "%s working · %ds" under a running tool — %s = spinner, %d = elapsed s

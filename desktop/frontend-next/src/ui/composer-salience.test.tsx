@@ -117,12 +117,14 @@ describe("the emphasised action while a turn runs", () => {
     expect(primary?.textContent).toBe("停下");
   });
 
-  it("offers stop and a disabled steer during a live turn with an empty draft", () => {
+  it("offers only stop during a live turn with an empty draft", () => {
     const idle = draw().container.querySelector(".go .btn:last-child span:last-child")?.textContent;
     cleanup();
     const { container } = draw(status(), true);
+    // One control, two states: an empty draft is Stop; Steer appears by typing.
     expect([idle, container.querySelector(".go .btn.stop span:last-child")?.textContent]).toEqual(["发送", "停下"]);
-    expect(container.querySelector<HTMLButtonElement>(".go .btn.send")?.disabled).toBe(true);
+    expect(container.querySelector(".go .btn.send")).toBeNull();
+    expect(container.querySelectorAll(".go .btn")).toHaveLength(1);
   });
 
   it("puts it back on sending once the turn is over", () => {

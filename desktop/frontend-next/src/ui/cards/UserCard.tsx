@@ -17,6 +17,8 @@ import { touchKeyboard } from "../touchKeyboard";
 import { useFitHeight } from "../fitHeight";
 import { useViewer } from "../../state/viewer";
 import { ImagePreview } from "../ImagePreview";
+import { HeldTextBody } from "../ComposerExpandDialog";
+import { plainHeldText } from "../composerChips";
 
 function SavedImage({ path, src }: { path: string; src: string }) {
   const [failed, setFailed] = useState(false);
@@ -114,7 +116,7 @@ export function UserCard({
                 const src = port.workspaceImageURL(path);
                 return <SavedImage key={src} path={path} src={src} />;
               })}</div>}
-              {pin ? <SkillPinView pin={pin} /> : <div className="txt" dir="auto">{item.text}</div>}
+              {pin ? <SkillPinView pin={pin} /> : <div className="txt" dir="auto"><HeldTextBody text={item.text} /></div>}
             </>
           ) : (
             <div className="reask">
@@ -169,7 +171,7 @@ export function UserCard({
         </div>
         <div className="user-acts">
           {item.at && <time className="user-time" dateTime={new Date(item.at).toISOString()} title={new Date(item.at).toLocaleString()}>{clock(item.at)}</time>}
-          <CopyButton text={item.text} iconOnly showFeedback label={t("common.copy")} />
+          <CopyButton text={plainHeldText(item.text)} iconOnly showFeedback label={t("common.copy")} />
           {reopen && (
             <button type="button" className="reask-open" data-action="turn.edit" data-target={item.id}
               title={t("chat.rewrite_this_message_and_send")} aria-label={t("chat.rewrite")}

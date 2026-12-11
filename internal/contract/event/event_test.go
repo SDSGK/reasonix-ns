@@ -27,6 +27,11 @@ func TestKindConstants(t *testing.T) {
 	if TurnPhaseName(TurnPhaseWorking) != "working" || TurnPhaseName(TurnPhaseReviewing) != "reviewing" {
 		t.Fatal("turn phase names drifted")
 	}
+	// The waiting phase is what lets a client distinguish a turn held on a
+	// blocking wait from one doing ordinary work. Its wire name is a contract.
+	if TurnPhaseName(TurnPhaseWaiting) != "waiting" {
+		t.Fatalf("waiting phase name = %q, want %q", TurnPhaseWaiting, "waiting")
+	}
 }
 
 // Level constants

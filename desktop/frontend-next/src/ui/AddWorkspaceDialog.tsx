@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../i18n";
 import { StudioIcon } from "./StudioIcon";
 import { useModalFocus } from "./useModalFocus";
-import { PROJECT_COLORS, PROJECT_ICONS, type ProjectColorId } from "./projectIcon";
+import { PROJECT_COLORS, PROJECT_ICONS, projectColorCss, type ProjectColorId } from "./projectIcon";
 import type { StudioIconName } from "./StudioIcon";
 
 interface Props {
@@ -12,8 +12,14 @@ interface Props {
   sources: string[];
   icon: StudioIconName;
   color: ProjectColorId;
-  /** The name the workspace will carry, read from the folder it was born in. */
+  /** The folder-derived name, used as the placeholder when no alias is typed. */
   name: string;
+  /** The display name the person typed; empty means "use the folder name". */
+  nameDraft: string;
+  onName: (name: string) => void;
+  /** False on a kernel with no native picker (e.g. the browser). Folders are
+   *  then typed into the field below; every other control stays available. */
+  canPickFolder?: boolean;
   onPickFolder: () => void;
   onAddSource: (path: string) => void;
   onRemoveSource: (path: string) => void;
@@ -26,15 +32,19 @@ interface Props {
 /** The way a project comes into being: which folders it spans, what it is
  *  called, and the mark it wears in the sidebar.
  *
- *  The name is the folder's own, because the kernel names a workspace after
- *  the folder it was born in; showing it here says so rather than offering a
- *  field that would not be kept. */
+ *  The kernel names a workspace after the folder it was born in and has no
+ *  rename endpoint, so the name typed here is kept as a display alias (see
+ *  projectAlias.ts) — the folder, root and session ownership stay untouched.
+ *  Left empty, the folder's own name is used as the placeholder and default. */
 export function AddWorkspaceDialog({
   busy,
   sources,
   icon,
   color,
   name,
+  nameDraft,
+  onName,
+  canPickFolder = true,
   onPickFolder,
   onAddSource,
   onRemoveSource,
@@ -46,12 +56,10 @@ export function AddWorkspaceDialog({
   const sheet = useRef<HTMLDivElement>(null);
   useModalFocus(sheet);
   const [draft, setDraft] = useState("");
-  const [marks, setMarks] = useState(false);
 
-  useEffect(() => {
-    setMarks(true);
-  }, []);
-
+  // The chosen colour is shown on the name's own glyph too, so the preview
+  // matches the mark the project will wear in the sidebar.
+  const previewColor = projectColorCss(color);
   const primary = sources[0] ?? "";
 
   return createPortal(
@@ -75,10 +83,13 @@ export function AddWorkspaceDialog({
             </li>
           ))}
         </ul>
+        {!canPickFolder && <p className="picknote addws-typed-hint">{t("session.the_folder_picker_cannot_open")}</p>}
         <div className="pickpath">
-          <button type="button" className="pickup" data-action="workspace.add-source" disabled={busy} onClick={onPickFolder}>
-            <StudioIcon name="folder" />{t("session.addws_choose_folder")}
-          </button>
+          {canPickFolder && (
+            <button type="button" className="pickup" data-action="workspace.add-source" disabled={busy} onClick={onPickFolder}>
+              <StudioIcon name="folder" />{t("session.addws_choose_folder")}
+            </button>
+          )}
           <input
             value={draft}
             spellCheck={false}
@@ -108,36 +119,41 @@ export function AddWorkspaceDialog({
           </button>
         </div>
 
-        <div className="sublb">{t("session.addws_mark")}</div>
+        <div className="sublb">{t("session.addws_name")}</div>
         <div className="addws-name">
-          <StudioIcon name={icon} />
-          <span title={name}>{name}</span>
+          <StudioIcon name={icon} style={previewColor ? { color: previewColor } : undefined} />
+          <input
+            value={nameDraft}
+            spellCheck={false}
+            placeholder={name}
+            aria-label={t("session.addws_name")}
+            data-action-change="workspace.add-name"
+            onChange={(ev) => onName(ev.target.value)}
+            onKeyDown={(ev) => {
+              if (ev.key !== "Enter" || ev.nativeEvent.isComposing) return;
+              ev.preventDefault();
+              if (primary) onSubmit();
+            }}
+          />
         </div>
-        <button type="button" className="addws-marks" data-action="workspace.add-mark" aria-expanded={marks}
-          onClick={() => setMarks((v) => !v)}>
-          {t("settings.appearance")}
-        </button>
-        {marks && (
-          <>
-            <div className="project-icon-grid" role="group" aria-label={t("settings.appearance")}>
-              {PROJECT_ICONS.map((name) => (
-                <button key={name} type="button" role="menuitemradio" aria-checked={icon === name}
-                  data-action="workspace.add-icon" data-value={name} title={name} onClick={() => onIcon(name)}>
-                  <StudioIcon name={name} />
-                </button>
-              ))}
-            </div>
-            <div className="project-color-grid" role="group" aria-label={t("settings.appearance")}>
-              {PROJECT_COLORS.map((c) => (
-                <button key={c.id} type="button" role="menuitemradio" aria-checked={color === c.id}
-                  data-action="workspace.add-color" data-value={c.id} title={c.name}
-                  style={c.css ? { background: c.css } : undefined} onClick={() => onColor(c.id)}>
-                  <span className="sr-only">{c.name}</span>
-                </button>
-              ))}
-            </div>
-          </>
-        )}
+        <div className="sublb">{t("session.addws_mark")}</div>
+        <div className="project-icon-grid" role="group" aria-label={t("session.addws_mark")}>
+          {PROJECT_ICONS.map((name) => (
+            <button key={name} type="button" role="menuitemradio" aria-checked={icon === name}
+              data-action="workspace.add-icon" data-value={name} title={name} onClick={() => onIcon(name)}>
+              <StudioIcon name={name} />
+            </button>
+          ))}
+        </div>
+        <div className="project-color-grid" role="group" aria-label={t("session.addws_mark")}>
+          {PROJECT_COLORS.map((c) => (
+            <button key={c.id} type="button" role="menuitemradio" aria-checked={color === c.id}
+              data-action="workspace.add-color" data-value={c.id} title={c.name}
+              style={c.css ? { background: c.css } : undefined} onClick={() => onColor(c.id)}>
+              <span className="sr-only">{c.name}</span>
+            </button>
+          ))}
+        </div>
 
         <div className="pickact">
           <button type="button" data-action="workspace.add-cancel" disabled={busy} onClick={onClose}>{t("common.cancel")}</button>

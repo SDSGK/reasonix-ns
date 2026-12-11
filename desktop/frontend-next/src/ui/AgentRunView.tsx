@@ -16,11 +16,11 @@ const none = { entering: [] as string[], onEntered: () => {}, waiting: {}, onExt
  *  depend on what the progress stream happened to carry. A running run is polled
  *  from where the last page ended; a finished one is read once.
  *
- *  The run can also be talked to while it works: a message sent here goes to
- *  the sub-agent itself, which answers in its own transcript. That answer is
+ *  The run can be talked to in either state. A message sent to a child that is
+ *  still working corrects it at its next tool boundary; a message sent after it
+ *  ended opens one more round on the same transcript. Either way the answer is
  *  read back from where the last page ended — the same place the first answer
- *  came from. A run that has ended cannot be talked to: its round is over, and
- *  the kernel refuses the message (subagent.not_running). */
+ *  came from. */
 export function AgentRunView({ port, run, shown, onShowCall }: { port: AgentPort; run: Pick<SubagentRun, "ref" | "name">; shown: boolean; onShowCall?: (callId: string) => void }) {
   const [messages, setMessages] = useState<HistoryMessage[]>([]);
   const [info, setInfo] = useState<SubagentRun>();
@@ -114,11 +114,12 @@ export function AgentRunView({ port, run, shown, onShowCall }: { port: AgentPort
 
   const status = info ? delegateStateLabel(info.state) : "";
   const call = info?.parentCall;
-  // Only a run that is still working can be talked to. A run that has ended is
-  // closed: the kernel refuses the message, so the box is not offered either.
+  // A run that is still working is polled live; used for the transcript and
+  // the stop control, not for whether the reply box is offered.
   const live = info?.state === "running";
-  // A run that still works says nothing about itself: the box below already
-  // says where a message goes. Only a run that has ended has news.
+  // A working run says nothing about itself: the box says where a message
+  // goes. A finished run still takes messages — as a correction reopened into
+  // one more round — so the note says that rather than closing the door.
   const note = live ? "" : t("subagent.tab.finished");
   const canGoBack = !!(call && onShowCall);
   return (
@@ -171,7 +172,7 @@ export function AgentRunView({ port, run, shown, onShowCall }: { port: AgentPort
           {call && onShowCall && <button type="button" data-action="agent.show-call" onClick={() => onShowCall(call)}>{t("subagent.tab.back")}</button>}
         </p>
       )}
-      {info && live && (
+      {info && (
         <div className="agentrun-reply">
           <textarea
             data-action-change="agent.continue-draft"

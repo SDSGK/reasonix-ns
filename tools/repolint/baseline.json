@@ -6,14 +6,14 @@
     "codeowners": 0,
     "commented-code": 0,
     "complexity": 516,
-    "css-important": 127,
-    "css-size": 8966,
+    "css-important": 132,
+    "css-size": 9005,
     "doc-language": 0,
     "doc-owner": 0,
     "doc-prose": 1427,
     "error-text": 9,
-    "essay": 2479,
-    "file-size": 17542,
+    "essay": 2511,
+    "file-size": 17867,
     "flat-view": 0,
     "frontend-parity": 13,
     "function-size": 1726,
@@ -24,7 +24,7 @@
     "orphan": 62,
     "process-input": 99,
     "refusal-path": 0,
-    "release-note": 662,
+    "release-note": 661,
     "stray-file": 0,
     "struct-state": 30,
     "temp-dir": 0,
@@ -75,21 +75,27 @@
       "css-important": 24,
       "css-size": 5290
     },
+    "desktop/frontend-next/src/styles/rewind-exit.css": {
+      "css-important": 5
+    },
     "desktop/frontend-next/src/styles/studio.css": {
       "css-important": 103,
-      "css-size": 3676
+      "css-size": 3715
+    },
+    "desktop/frontend-next/src/ui/App.tsx": {
+      "file-size": 41
     },
     "desktop/frontend-next/src/ui/Composer.tsx": {
-      "file-size": 19
+      "file-size": 111
     },
     "desktop/frontend-next/src/ui/Pane.tsx": {
-      "file-size": 10
+      "file-size": 99
     },
-    "desktop/frontend-next/src/ui/Transcript.tsx": {
-      "file-size": 3
+    "desktop/frontend-next/src/ui/WorkbenchPanel.tsx": {
+      "file-size": 107
     },
     "desktop/frontend-next/src/ui/Workspaces.tsx": {
-      "file-size": 30
+      "file-size": 44
     },
     "desktop/internal/winuninstall/registry_windows.go": {
       "essay": 1
@@ -221,6 +227,15 @@
     },
     "internal/base/i18n/i18n.go": {
       "essay": 6
+    },
+    "internal/base/i18n/messages_en.go": {
+      "file-size": 1
+    },
+    "internal/base/i18n/messages_zh.go": {
+      "file-size": 1
+    },
+    "internal/base/i18n/messages_zh_tw.go": {
+      "file-size": 1
     },
     "internal/base/proc/kill_other.go": {
       "essay": 1
@@ -397,6 +412,9 @@
     },
     "internal/contract/tool/tool.go": {
       "essay": 15
+    },
+    "internal/contract/tool/wait_phase.go": {
+      "essay": 3
     },
     "internal/ext/extension/adapters.go": {
       "essay": 3
@@ -973,7 +991,7 @@
     },
     "internal/runtime/agent/agent.go": {
       "complexity": 32,
-      "file-size": 1045,
+      "file-size": 1023,
       "function-size": 92
     },
     "internal/runtime/agent/agent_options.go": {
@@ -1018,6 +1036,9 @@
     "internal/runtime/agent/listsessions_bench_test.go": {
       "essay": 4
     },
+    "internal/runtime/agent/progress_watch.go": {
+      "essay": 1
+    },
     "internal/runtime/agent/recovery_gate.go": {
       "essay": 8
     },
@@ -1040,6 +1061,9 @@
     "internal/runtime/agent/textsink.go": {
       "essay": 9
     },
+    "internal/runtime/agent/tool_receipts.go": {
+      "essay": 1
+    },
     "internal/runtime/agent/width.go": {
       "essay": 1
     },
@@ -1055,6 +1079,15 @@
     },
     "internal/runtime/coordinator/coordinator_test.go": {
       "essay": 3
+    },
+    "internal/runtime/delegation/runner.go": {
+      "essay": 6
+    },
+    "internal/runtime/delegation/steerer_registry.go": {
+      "essay": 2
+    },
+    "internal/runtime/delegation/subagent_store.go": {
+      "essay": 4
     },
     "internal/runtime/guardian/guardian.go": {
       "essay": 23
@@ -1116,14 +1149,17 @@
       "file-size": 653,
       "function-size": 2
     },
-    "internal/runtime/writeclaim/scheduler.go": {
-      "essay": 1
+    "internal/safety/evidence/effect_watch.go": {
+      "essay": 2
     },
     "internal/safety/evidence/evidence.go": {
       "essay": 2
     },
     "internal/safety/evidence/ledger_queries.go": {
       "essay": 6
+    },
+    "internal/safety/evidence/receipt.go": {
+      "essay": 2
     },
     "internal/safety/evidence/review_report.go": {
       "essay": 7
@@ -1190,7 +1226,7 @@
     },
     "internal/session/control/controller.go": {
       "essay": 29,
-      "file-size": 400
+      "file-size": 404
     },
     "internal/session/control/controller_test.go": {
       "essay": 9
@@ -1277,6 +1313,12 @@
     "internal/session/control/steer_fallback_test.go": {
       "essay": 1
     },
+    "internal/session/control/subagent_chat.go": {
+      "essay": 4
+    },
+    "internal/session/control/subagent_completion_bridge.go": {
+      "essay": 4
+    },
     "internal/session/control/turn_cancel.go": {
       "essay": 22,
       "function-size": 4
@@ -1319,7 +1361,6 @@
       "essay": 1
     },
     "internal/state/memory/memory.go": {
-      "essay": 2,
       "process-input": 1
     },
     "internal/state/memory/store.go": {
@@ -1429,7 +1470,7 @@
       "essay": 4
     },
     "internal/tools/builtin/bgjobs.go": {
-      "essay": 10
+      "essay": 13
     },
     "internal/tools/builtin/bgjobs_test.go": {
       "essay": 2
@@ -1496,6 +1537,9 @@
     "internal/tools/jobs/jobs_security_test.go": {
       "essay": 4
     },
+    "internal/tools/jobs/watch.go": {
+      "essay": 3
+    },
     "release-notes/studio/2.0.0.md": {
       "release-note": 29
     },
@@ -1549,9 +1593,6 @@
     },
     "release-notes/studio/2.6.0.md": {
       "release-note": 31
-    },
-    "release-notes/studio/2.65.0.md": {
-      "release-note": 1
     },
     "release-notes/studio/2.7.0.md": {
       "release-note": 26

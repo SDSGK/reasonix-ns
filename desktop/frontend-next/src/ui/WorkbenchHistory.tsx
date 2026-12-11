@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { t } from "../i18n";
 import { reason } from "../i18n/kernel";
 import type { AgentPort } from "../port/port";
@@ -28,7 +28,7 @@ type Read = { k: "idle" } | { k: "loading" } | { k: "ready"; history: GitHistory
 // read from git and never changed from here. It reads when opened and again when
 // stamp moves (the agent wrote, the changes or the branch moved), so a closed
 // section costs nothing and an open one does not go on showing a past tip.
-export function WorkbenchHistory({ port, repo, branch, stamp = "" }: { port: AgentPort; repo?: string; branch?: string; stamp?: string }) {
+export function WorkbenchHistory({ port, repo, branch, stamp = "", style, onOpenDiff }: { port: AgentPort; repo?: string; branch?: string; stamp?: string; style?: CSSProperties; onOpenDiff?: (path: string) => void }) {
   const [openId, setOpenId] = useState("");
   const [shown, setShown] = useState(true);
   const [read, setRead] = useState<Read>({ k: "idle" });
@@ -62,7 +62,7 @@ ${stamp}`;
   const graph = history?.repo ? layoutGraph(history.commits) : null;
   const now = Date.now();
   return (
-    <details className="workbench-history" open={shown} onToggle={(e) => setShown(e.currentTarget.open)}>
+    <details className="workbench-history" open={shown} onToggle={(e) => setShown(e.currentTarget.open)} style={style}>
       <summary>
         <StudioIcon name="down" className="gh-fold" />
         <span>{t("workbench.commit_history")}</span>
@@ -91,7 +91,7 @@ ${stamp}`;
                 ))}
                 <small className="gh-meta" title={row.commit.author}>{age(row.commit.at, now)}</small>
               </button>
-              {openId === row.commit.id && <GitCommitDetail port={port} id={row.commit.id} repo={repo} />}
+              {openId === row.commit.id && <GitCommitDetail port={port} id={row.commit.id} repo={repo} onOpenDiff={onOpenDiff} />}
             </li>
           ))}
           {history?.truncated && <li className="gh-more">{t("workbench.only_the_most_recent_commits")}</li>}

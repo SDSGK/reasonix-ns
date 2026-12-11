@@ -20,6 +20,13 @@ export function hasPendingDecision(status: SessionStatus | null | undefined): bo
  *  the composer both read it. */
 export type RunState = "idle" | "running" | "halt" | "done";
 
+/** TabPhase is the tab strip's own reading of a pane's last turn, separate
+ *  from RunState: a halted run can mean either "waiting on you" or "ended
+ *  badly", and the strip needs the distinction to pick one animation. The
+ *  first two states are facts re-derived on every report; failed/done are
+ *  one-shot notices owned by App and cleared when the pane is focused. */
+export type TabPhase = "generating" | "need-confirm" | "failed" | "done" | "idle";
+
 /** runState takes facts, not labels. A turn waiting on a person is not a turn
  *  in motion — the glow says "it is moving" and has to go out, and the action
  *  slot goes back to send so you can talk.

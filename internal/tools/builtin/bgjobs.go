@@ -266,6 +266,13 @@ func (waitJob) Execute(ctx context.Context, args json.RawMessage) (string, error
 	if emit, ok := tool.ProgressFrom(ctx); ok {
 		opts.Echo = emit
 	}
+	// A host phase reporter lets the client show "waiting on background work"
+	// for exactly as long as this call really parks. The jobs layer fires the
+	// pair only when a target is still running, so a wait over finished jobs
+	// leaves the phase alone.
+	if onBlock, onUnblock := tool.WaitPhaseReporterFrom(ctx); onBlock != nil {
+		opts.OnBlock, opts.OnUnblock = onBlock, onUnblock
+	}
 	if pattern := strings.TrimSpace(p.UntilMatches); pattern != "" {
 		re, err := regexp.Compile(pattern)
 		if err != nil {
@@ -276,6 +283,14 @@ func (waitJob) Execute(ctx context.Context, args json.RawMessage) (string, error
 	results, outcome := jm.WaitForSession(ctx, jobs.SessionFromContext(ctx), p.JobIDs, opts)
 	if len(results) == 0 {
 		return "No background jobs to wait for.", nil
+	}
+	// A wait that actually held the turn — it reached the ceiling with the job
+	// still running, or guidance released it early — is observable progress and
+	// must not be scored as an idle round by the no-progress watch. A wait that
+	// returned because the job was already done is an ordinary read and is not
+	// marked. NoteBlockingWait is a no-op when no sink is installed.
+	if outcome == jobs.WaitTimedOut || outcome == jobs.WaitInterrupted {
+		tool.NoteBlockingWait(ctx)
 	}
 	var b strings.Builder
 	// Only a wait that actually reached the ceiling is described as having

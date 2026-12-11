@@ -7,6 +7,7 @@ import { pinToViewport } from "./place";
 import { useMarker } from "./marker";
 import { useDismiss } from "./dismiss";
 import { PeerThreadMark } from "./peerthreads";
+import type { TabPhase } from "./decisions";
 
 export interface TabView {
   rt: RuntimeView;
@@ -14,7 +15,25 @@ export interface TabView {
   run: string;
   live: boolean;
   unread?: boolean;
+  // True while status.decisions still has an unanswered item. Derived on
+  // every report so it can never be cleared by a click on the tab.
+  blocked?: boolean;
+  // One-shot terminal notice from App. A focus clears this, not the run.
+  phase?: TabPhase | null;
 }
+
+/** What this tab is allowed to say right now. A pending decision outranks a
+ *  running report: the border keeps flowing but the tab is asking, not doing.
+ *  A one-shot terminal notice is suppressed by either live state so a stale
+ *  failed/done cannot stay painted after the pane starts work again. */
+export function tabPhase(tab: Pick<TabView, "run" | "blocked" | "phase">): TabPhase {
+  if (tab.blocked) return "need-confirm";
+  if (tab.run === "running") return "generating";
+  return tab.phase && tab.phase !== "idle" ? tab.phase : "idle";
+}
+
+const phaseHint = (phase: TabPhase): string =>
+  phase === "need-confirm" ? t("app.needs_your_confirmation") : phase === "failed" ? t("app.task_failed") : "";
 
 interface Props {
   tabs: TabView[];
@@ -132,8 +151,13 @@ export function PaneTabs({ tabs, active, showRoot, onFocus, onClose, onRename }:
 
   return (
     <div className="panetabs" ref={bar} role="tablist" aria-label={t("app.session_panes")} onKeyDown={arrowTabs}>
-      {tabs.map(({ rt, title, run, unread }) => (
-        <div
+      {tabs.map((tab) => {
+        const { rt, title, run, unread } = tab;
+        // One derived value drives the data attribute, the hint and its title:
+        // the painted state and what a screen reader hears cannot disagree.
+        const phase = tabPhase(tab);
+        const hint = phaseHint(phase);
+        return (<div
           key={rt.id}
           className="ptab"
           data-pane={rt.id}
@@ -142,7 +166,8 @@ export function PaneTabs({ tabs, active, showRoot, onFocus, onClose, onRename }:
           tabIndex={rt.id === active ? 0 : -1}
           aria-selected={rt.id === active}
           data-run={run}
-          title={rt.root}
+          data-phase={phase === "idle" ? undefined : phase}
+          title={hint ? `${rt.root} · ${hint}` : rt.root}
           onClick={() => onFocus(rt.id)}
           data-action-doubleclick="session.rename-start"
           onDoubleClick={() => { if (rt.sessionPath) setEditing(rt.id); }}
@@ -180,6 +205,7 @@ export function PaneTabs({ tabs, active, showRoot, onFocus, onClose, onRename }:
           ) : (
             <span className="ptab-nm">{title}</span>
           )}
+          {hint && <span className="ptab-phase-hint" aria-label={hint}>{hint}</span>}
           {showRoot && <span className="ptab-ws">{rt.name}</span>}
           {/* Which machine is running this. Panes from two hosts sit side by
               side, and a command lands wherever the focused tab points. */}
@@ -199,8 +225,8 @@ export function PaneTabs({ tabs, active, showRoot, onFocus, onClose, onRename }:
             <StudioIcon name="close" />
           </button>
 
-        </div>
-      ))}
+        </div>);
+      })}
 
       {mark && <i className="tabmark" style={{ width: mark.len, transform: `translateX(${mark.at}px)` }} />}
 

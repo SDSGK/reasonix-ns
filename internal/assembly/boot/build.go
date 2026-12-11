@@ -465,6 +465,10 @@ func (b *builder) controller() (*control.Controller, error) {
 	}
 	ctrlOpts := b.controllerOptions(runner, executor, label)
 	ctrl := withWindowPosture(control.New(ctrlOpts), b.cfg, b.opts.StatsSource, b.sink)
+	// A dispatched sub-agent outlives the turn that spawned it. Register the
+	// serving controller as its completion observer so a finish wakes this
+	// conversation — a model switch rebuilds both and re-registers here.
+	ctrl.ObserveSubagents(t.runner)
 	if b.opts.NewConversation && b.cfg.DefaultPlanMode() {
 		ctrl.SetPlanMode(true)
 	}

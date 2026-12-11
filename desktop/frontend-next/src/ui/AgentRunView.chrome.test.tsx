@@ -60,9 +60,20 @@ describe("the note under a sub-agent's transcript", () => {
     expect(note()?.textContent?.trim()).toBe("回到对话里那一组");
   });
 
-  it("still says that a run which has ended cannot be talked to", async () => {
+  it("says a run that has ended can still be corrected", async () => {
     render(<AgentRunView port={portWith("completed")} run={{ ref: "sa_1", name: NAME }} shown />);
-    expect(await screen.findByText(/已经结束/)).toBeTruthy();
+    expect(await screen.findByText(/仍可继续纠正/)).toBeTruthy();
+    expect(screen.queryByText(/不能再发消息/)).toBeNull();
+  });
+
+  // A finished run opens one more round (or takes a late correction), so the
+  // box must be there for both states — not only while the run is live.
+  it("offers a reply box for a finished run as well as a running one", async () => {
+    const { unmount } = render(<AgentRunView port={portWith("completed")} run={{ ref: "sa_1", name: NAME }} shown />);
+    expect(await screen.findByRole("textbox")).toBeTruthy();
+    unmount();
+    render(<AgentRunView port={portWith("running")} run={{ ref: "sa_1", name: NAME }} shown />);
+    expect(await screen.findByRole("textbox")).toBeTruthy();
   });
 
   it("carries no wording the interface no longer asks for", () => {

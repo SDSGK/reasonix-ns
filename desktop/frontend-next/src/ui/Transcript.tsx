@@ -99,6 +99,10 @@ interface Props {
    *  may not run at all. */
   entering: string[];
   onEntered: (ids: string[]) => void;
+  /** Rows a pending rewind is about to remove, keyed by item id to its rank
+   *  counted from the bottom (0 = bottommost). Visual only — no commit reads
+   *  this, and a missing map means the transcript draws exactly as before. */
+  exiting?: ReadonlyMap<string, number> | null;
   /** Calls the reader asked to see again at the end, in the order asked. Absent
    *  where no live pane stands behind the transcript: no card offers the action. */
   brought?: { ids: string[]; bring: (id: string) => void; dismiss: (id: string) => void };
@@ -106,7 +110,7 @@ interface Props {
   onOpenSide?: () => void | Promise<void>;
 }
 
-export function Transcript({ items: every, port, historyPaging, entering, onEntered, brought, revision, waiting, scroll, hidden, focus, find, query, onApprove, onFullAccess, onPlan, onAnswer, onForget, onSettings, onExtInvoke, onExtSubmit, reply, onResend, onWithdraw, takeovers = {}, checkpoints, onPrepareRewind, onCommitRewind, onPrepareFileRevert, onCommitFileRevert, needsProject, onOpenProject, onKeepHere, onSuggest, foldWork = false, turnRunning = false, scope = "", onOpenSide }: Props) {
+export function Transcript({ items: every, port, historyPaging, entering, onEntered, exiting, brought, revision, waiting, scroll, hidden, focus, find, query, onApprove, onFullAccess, onPlan, onAnswer, onForget, onSettings, onExtInvoke, onExtSubmit, reply, onResend, onWithdraw, takeovers = {}, checkpoints, onPrepareRewind, onCommitRewind, onPrepareFileRevert, onCommitFileRevert, needsProject, onOpenProject, onKeepHere, onSuggest, foldWork = false, turnRunning = false, scope = "", onOpenSide }: Props) {
   // A block the selection touches must not leave the DOM. Unmounting the node a
   // selection is anchored to makes the browser remap that selection onto
   // whatever is still mounted — which reads as "I selected up there and the
@@ -439,7 +443,7 @@ export function Transcript({ items: every, port, historyPaging, entering, onEnte
 
   const bring = brought?.bring;
   const onBring = useMemo(() => (bring ? (id: string) => { bring(id); resume(); } : undefined), [bring, resume]);
-  const rowProps = { onBring, owed, echoes, port, onApprove, onFullAccess, onPlan, onAnswer, onForget, onSettings, onExtInvoke, takeovers, onExtSubmit, onPrepareRewind, onCommitRewind, onPrepareFileRevert, onCommitFileRevert, reply, onResend, onWithdraw, onOpenSide };
+  const rowProps = { onBring, owed, echoes, exiting, port, onApprove, onFullAccess, onPlan, onAnswer, onForget, onSettings, onExtInvoke, takeovers, onExtSubmit, onPrepareRewind, onCommitRewind, onPrepareFileRevert, onCommitFileRevert, reply, onResend, onWithdraw, onOpenSide };
 
   // The rail's marks come from the blocks, so they change only when a block
   // does. Without this the whole list was rebuilt on every frame of a
@@ -586,6 +590,7 @@ interface RowHandlers {
   onBring?: (id: string) => void;
   owed: Set<string>;
   echoes: Set<string>;
+  exiting?: ReadonlyMap<string, number> | null;
   port: Props["port"];
   onApprove: Props["onApprove"];
   onFullAccess: Props["onFullAccess"];
@@ -670,6 +675,7 @@ const Row = memo(function Row({
   onBring,
   owed,
   echoes,
+  exiting,
   onApprove,
   onFullAccess,
   onPlan,
@@ -697,10 +703,16 @@ const Row = memo(function Row({
   // otherwise lose the attribute mid-animation and have it cut short. A block
   // that scrolls back mounts a new Row, which asks again and is told no.
   const enter = useRef(owed.has(it.id)).current;
+  // The exit rank is read from the map rather than kept in a ref: unlike the
+  // one-shot entrance it is set and cleared by the rewind that owns the
+  // commit, so the same frame must lose it as soon as that operation settles.
+  const exitRank = exiting?.get(it.id);
   // display:contents, so this frame carries the one-shot mark and the card
   // stays exactly the child of .chunk that its layout is written against.
   return (
-    <div className="enterbox" data-item={it.id} data-enter={enter ? "" : undefined}>
+    <div className="enterbox" data-item={it.id} data-enter={enter ? "" : undefined}
+      data-exit={exitRank === undefined ? undefined : ""}
+      style={exitRank === undefined ? undefined : { "--i": exitRank } as CSSProperties}>
       {(() => {
   switch (it.t) {
     case "user":

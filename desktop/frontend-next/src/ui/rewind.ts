@@ -6,9 +6,27 @@ import type { AgentPort, RewindResult, RewindScope } from "../port/port";
 export type ReloadFailure = { error: string; working: boolean };
 export type RestoreNotice = { tx: string; files: number; working: boolean; error: string };
 
+/** Total wall-clock of the shrink-out a rewind shows before it commits. The
+ *  CSS transition in rewind-exit.css fits inside this; the timer is the
+ *  authority, so a browser that paints no transition still commits on time. */
+export const REWIND_EXIT_MS = 280;
+
+/** A visual phase only. `play` resolves after the shrink-out (immediately for
+ *  reduced motion); undo restores rather than removes content, so it never
+ *  calls play. `finish` clears the marks once the reload has landed or the
+ *  operation has failed. Neither callback may decide whether a rewind commits. */
+export interface RewindExitGate {
+  play(turn?: number): Promise<void>;
+  finish(): void;
+}
+
+export function rewindExitMs(): number {
+  return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : REWIND_EXIT_MS;
+}
+
 /** A restore receipt belongs to the conversation, not to a transcript card that
  *  the restore itself can remove. Session changes retire pending callbacks too. */
-export function useRewindActions(port: AgentPort, reloadSession: (current?: () => boolean) => void | Promise<void>, onRestoreText: (text: string) => void, session = "", running = false) {
+export function useRewindActions(port: AgentPort, reloadSession: (current?: () => boolean) => void | Promise<void>, onRestoreText: (text: string) => void, session = "", running = false, exit?: RewindExitGate) {
   const owner = useMemo(() => ({ active: true, epoch: 0, run: 0, notice: null as RestoreNotice | null,
     commit: null as { planId: string; promise: Promise<RewindResult> } | null, undo: null as Promise<void> | null, reload: null as Promise<void> | null }), [port, session]);
   const [notice, setNotice] = useState<{ owner: typeof owner; value: RestoreNotice | null } | null>(null);
@@ -60,16 +78,30 @@ export function useRewindActions(port: AgentPort, reloadSession: (current?: () =
     const previous = owner.notice;
     if (previous) publish({ ...previous, working: true, error: "" });
     const operation = (async () => {
-      const result = await port.commitRewind(planId);
-      if (!owner.active || owner.epoch !== epoch) return result;
-      const tx = result.undoAvailable ? result.transactionId : undefined;
-      if (owner.run === run) {
-        publish(tx ? { tx, files: (result.written?.length ?? 0) + (result.deleted?.length ?? 0), working: true, error: "" } : null);
-        if (result.conversationOk && text !== undefined) onRestoreText(text);
+      try {
+        // The shrink-out is a visual phase, not a decision: play resolves on a
+        // timer (at once under reduced motion) and never rejects, so a browser
+        // that paints no transition still reaches the commit below. The guards
+        // above and the epoch checks below are unchanged.
+        // No gate (the hook's own tests, a pane without the visual phase) must
+        // keep the old synchronous call order: awaiting nothing would still
+        // defer the commit by a microtask, which callers can observe.
+        if (exit) await exit.play();
+        const result = await port.commitRewind(planId);
+        if (!owner.active || owner.epoch !== epoch) return result;
+        const tx = result.undoAvailable ? result.transactionId : undefined;
+        if (owner.run === run) {
+          publish(tx ? { tx, files: (result.written?.length ?? 0) + (result.deleted?.length ?? 0), working: true, error: "" } : null);
+          if (result.conversationOk && text !== undefined) onRestoreText(text);
+        }
+        await onReloadSession();
+        if (owner.active && owner.epoch === epoch && tx && owner.notice && owner.notice.tx === tx) publish({ ...owner.notice, working: false });
+        return result;
+      } finally {
+        // Clears the marks after the reload has landed, or after a failed
+        // commit — either way no row is left invisible.
+        exit?.finish();
       }
-      await onReloadSession();
-      if (owner.active && owner.epoch === epoch && tx && owner.notice && owner.notice.tx === tx) publish({ ...owner.notice, working: false });
-      return result;
     })();
     owner.commit = { planId, promise: operation };
     void operation.catch(() => {
@@ -78,7 +110,7 @@ export function useRewindActions(port: AgentPort, reloadSession: (current?: () =
       if (owner.commit?.promise === operation) owner.commit = null;
     });
     return operation;
-  }, [port, owner, publish, onReloadSession, onRestoreText]);
+  }, [port, owner, publish, onReloadSession, onRestoreText, exit]);
   const onUndoRewind = useCallback((transactionId: string) => {
     if (!owner.active || owner.notice?.tx !== transactionId) return Promise.resolve();
     if (owner.undo) return owner.undo;
@@ -88,6 +120,11 @@ export function useRewindActions(port: AgentPort, reloadSession: (current?: () =
     publish({ ...receipt, working: true, error: "" });
     const operation = (async () => {
       try {
+        // Undo brings content back rather than taking it away, so there is no
+        // shrink-out to play. It shares the gate's cleanup below but not its
+        // visual phase: marking rows that are about to be restored would lie
+        // about what the button did, and deferring the call would cost the
+        // mutex its synchronous guard.
         await port.undoRewind(transactionId);
         if (!owner.active || owner.epoch !== epoch) return;
         if (owner.notice?.tx === transactionId) publish(null);
@@ -96,12 +133,14 @@ export function useRewindActions(port: AgentPort, reloadSession: (current?: () =
         if (owner.active && owner.epoch === epoch && owner.notice?.tx === transactionId) {
           publish({ ...receipt, working: false, error: reason(e) });
         }
+      } finally {
+        exit?.finish();
       }
     })();
     owner.undo = operation;
     void operation.finally(() => { if (owner.undo === operation) owner.undo = null; });
     return operation;
-  }, [port, owner, publish, onReloadSession]);
+  }, [port, owner, publish, onReloadSession, exit]);
   const onUndoAvailable = useCallback(async (transactionId: string) => {
     if (!owner.active) throw new Error(t("app.the_conversation_changed_choose_a"));
     if (owner.commit || owner.reload || (owner.undo && owner.notice?.tx !== transactionId)) throw new Error(t("common.restoring"));

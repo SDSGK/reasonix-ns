@@ -95,3 +95,36 @@ func TestEffectWatchAWriteAfterReadsStillCounts(t *testing.T) {
 		t.Fatal("the write was not an effect")
 	}
 }
+
+// A genuine blocking wait holds the turn without mutating anything, so on the
+// round axis alone it looks idle. It must be recognized as a blocking wait —
+// but deliberately NOT as an effect, so it does not reset the token baseline.
+func TestHadBlockingWait(t *testing.T) {
+	wait := Receipt{ToolName: "wait", Success: true, Read: true, Waiting: true, OutputBytes: 40}
+	if !HadBlockingWait([]Receipt{wait}) {
+		t.Fatal("a blocking wait was not recognized")
+	}
+	// The whole point of a separate signal: RoundHadEffect must stay false so
+	// the token backstop still sees the context this round added.
+	if NewEffectWatch().RoundHadEffect([]Receipt{wait}) {
+		t.Fatal("a blocking wait reset the effect/token baseline")
+	}
+}
+
+// A wait that did not actually hold the turn (no jobs, or a job already done)
+// is an ordinary read and is not exempt. Only a real block counts; otherwise a
+// model could spam instant waits to defeat the stall watch.
+func TestHadBlockingWaitIgnoresNonBlockingWait(t *testing.T) {
+	wait := Receipt{ToolName: "wait", Success: true, Read: true, Waiting: false, OutputBytes: 40}
+	if HadBlockingWait([]Receipt{wait}) {
+		t.Fatal("a non-blocking wait was recognized as blocking")
+	}
+}
+
+// A failed wait is not a blocking wait even if it once held the turn.
+func TestHadBlockingWaitIgnoresFailedWait(t *testing.T) {
+	wait := Receipt{ToolName: "wait", Success: false, Read: true, Waiting: true}
+	if HadBlockingWait([]Receipt{wait}) {
+		t.Fatal("a failed wait was recognized as a blocking wait")
+	}
+}

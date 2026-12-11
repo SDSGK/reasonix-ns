@@ -122,7 +122,8 @@ const (
 	// WorkspaceChanged reports a debounced host-side workspace mutation.
 	WorkspaceChanged
 	// TurnPhase reports a host-side work phase for the active turn (working |
-	// checking | verifying | reviewing). Content-free; Text holds the phase.
+	// checking | verifying | reviewing | waiting). Content-free; Text holds
+	// the phase.
 	TurnPhase
 	// CompletionSummary reports a content-free end-of-turn quality summary for
 	// role-setting strategies (preset, verdict, check counts, review status).
@@ -180,6 +181,10 @@ const (
 	TurnPhaseChecking  TurnPhaseName = "checking"
 	TurnPhaseVerifying TurnPhaseName = "verifying"
 	TurnPhaseReviewing TurnPhaseName = "reviewing"
+	// TurnPhaseWaiting is the host phase while a turn is held on a blocking
+	// wait for background work. It lets a client show "waiting on a job"
+	// distinctly from ordinary work, without reading any message content.
+	TurnPhaseWaiting TurnPhaseName = "waiting"
 )
 
 // StreamAttemptAction is the lifecycle phase of a local sampling attempt.
@@ -654,7 +659,7 @@ type Event struct {
 	// session-inbox entry. Empty for legacy callers that still use text only.
 	ItemID    string
 	Workspace *WorkspaceChangedPayload // WorkspaceChanged (host-local)
-	// PhaseName is set on TurnPhase events (working|checking|verifying|reviewing).
+	// PhaseName is set on TurnPhase events (working|checking|verifying|reviewing|waiting).
 	PhaseName TurnPhaseName
 	// Completion is set on CompletionSummary events.
 	Completion *CompletionSummaryInfo

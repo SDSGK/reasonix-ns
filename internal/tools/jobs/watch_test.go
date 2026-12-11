@@ -134,3 +134,63 @@ func TestProgressReportsWhatArrivedDuringThisWait(t *testing.T) {
 		t.Fatalf("delta = %d, want nothing to have arrived during this wait", p.Delta)
 	}
 }
+
+// A wait that really holds the turn on a still-running job announces the block
+// before it parks and announces the end when it returns, so a host can show the
+// "waiting on background work" phase for exactly as long as the wait lasts.
+func TestWaitAnnouncesBlockingPhase(t *testing.T) {
+	m := NewManager(event.Discard)
+	defer m.Close()
+
+	release := make(chan struct{})
+	j := m.Start("bash", "slow", func(ctx context.Context, w io.Writer) (string, error) {
+		<-release
+		return "done", nil
+	})
+	defer close(release)
+	defer m.Kill(j.ID)
+
+	var began, ended int
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, outcome := m.WaitForSession(ctx, "", []string{j.ID}, WaitOptions{
+		Timeout:   20 * time.Millisecond,
+		OnBlock:   func() { began++ },
+		OnUnblock: func() { ended++ },
+	})
+	if outcome != WaitTimedOut {
+		t.Fatalf("outcome = %q, want %q", outcome, WaitTimedOut)
+	}
+	if began != 1 || ended != 1 {
+		t.Fatalf("phase callbacks = (begin %d, end %d), want (1, 1)", began, ended)
+	}
+}
+
+// A wait over a job that is already done announces nothing: there was no block
+// to show, so a phase flip would be a lie to the client.
+func TestWaitAlreadyDoneAnnouncesNoPhase(t *testing.T) {
+	m := NewManager(event.Discard)
+	defer m.Close()
+
+	j := m.Start("bash", "quick", func(ctx context.Context, w io.Writer) (string, error) {
+		return "done", nil
+	})
+	// Let it finish.
+	ctx0, cancel0 := context.WithTimeout(context.Background(), 5*time.Second)
+	_, _ = m.WaitForSession(ctx0, "", []string{j.ID}, WaitOptions{})
+	cancel0()
+
+	var began, ended int
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, outcome := m.WaitForSession(ctx, "", []string{j.ID}, WaitOptions{
+		OnBlock:   func() { began++ },
+		OnUnblock: func() { ended++ },
+	})
+	if outcome != WaitFinished {
+		t.Fatalf("outcome = %q, want %q", outcome, WaitFinished)
+	}
+	if began != 0 || ended != 0 {
+		t.Fatalf("phase callbacks = (begin %d, end %d), want (0, 0)", began, ended)
+	}
+}

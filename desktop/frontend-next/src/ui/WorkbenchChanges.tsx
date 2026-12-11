@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { t } from "../i18n";
 import { reason } from "../i18n/kernel";
 import type { AgentPort, StageRequest, WorkspaceChange } from "../port/port";
@@ -24,6 +24,7 @@ interface Props {
   below?: ReactNode;
   // Opens the changes page from this section's title; absent where no page can show this repository.
   onOpenPage?: () => void;
+  style?: CSSProperties;
 }
 
 // A discard goes back to the last commit, so only a file that commit holds and
@@ -39,7 +40,7 @@ const withRepo = (repo: string | undefined, req: StageRequest): StageRequest => 
 // What differs as a folder tree, without opening anything, and which of it the next
 // commit will record: the index is what a commit reads, so it is shown and changed
 // here, a folder at a time or a file at a time. A change can also be thrown away.
-export function WorkbenchChanges({ port, workspaceRoot, changes, repo, current, onOpen, onChanged, commit, actions, below, onOpenPage }: Props) {
+export function WorkbenchChanges({ port, workspaceRoot, changes, repo, current, onOpen, onChanged, commit, actions, below, onOpenPage, style }: Props) {
   const [folded, setFolded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
@@ -145,7 +146,7 @@ export function WorkbenchChanges({ port, workspaceRoot, changes, repo, current, 
     });
 
   return (
-    <div className="workbench-changes">
+    <div className="workbench-changes" style={style}>
       <div className="workbench-explorer-head">
         <button type="button" className="workbench-section-fold" data-action="workbench.section-fold" data-target="changes" aria-expanded={!folded}
           aria-label={t(folded ? "workbench.expand_section" : "workbench.collapse_section", { name: t("common.changes") })} onClick={() => setFolded(!folded)}>

@@ -41,18 +41,26 @@ type SubagentTurn struct {
 	ItemID string
 }
 
-// SubagentRunner continues one of the session's sub-agent runs: the same
-// transcript, one more turn. It is the delegation runner behind a narrow
-// shape, so the control layer never reaches for a runner's knobs.
+// SubagentRunner talks to one of the session's sub-agent runs. A run that is
+// still working takes guidance through Steer at its next tool boundary;
+// otherwise Continue opens another round on the same transcript. It is the
+// delegation runner behind a narrow shape, so the control layer never reaches
+// for a runner's knobs.
 type SubagentRunner interface {
 	Continue(ctx context.Context, ref, task string) (SubagentTurn, error)
+	// Steer corrects a live child named ref. It reports whether the child took
+	// the message: false means nothing was running under that ref, so the
+	// caller opens a new round instead.
+	Steer(ref, text string) bool
 }
 
-// SubagentContinue runs one more turn of a sub-agent run this session owns. The
-// run keeps its reference and transcript, and the boundary its first round ran
-// under: a continuation may narrow it, never widen it. Only a run still working
-// may be talked to; a finished one is refused (ErrSubagentFinished). A session
-// mid-turn queues the message instead, and it reaches the run when that ends.
+// SubagentContinue sends a message to a sub-agent run this session owns. A run
+// that is still working takes it as guidance at its next tool boundary (27.7
+// G-1), so a parent can correct it without closing it. A run that has ended
+// opens one more round on the same transcript (G-3), keeping the boundary its
+// first round ran under: a continuation may narrow, never widen. A session
+// mid-turn queues the message instead (G-2), and it reaches the run when that
+// ends.
 func (c *Controller) SubagentContinue(ctx context.Context, ref, input string) (SubagentTurn, error) {
 	ref = strings.TrimSpace(ref)
 	input = strings.TrimSpace(input)
@@ -83,11 +91,16 @@ func (c *Controller) SubagentContinue(ctx context.Context, ref, input string) (S
 	return c.queueSubagentContinue(ref, input)
 }
 
-// runSubagentTurn opens one more turn of a sub-agent run. The child is this
-// session's own child: it inherits the session id, so the store can prove the
-// run belongs here, and depth zero, so a continuation adds no delegation layer
-// of its own.
+// runSubagentTurn delivers a message to a sub-agent run. A child still working
+// under this process takes it through its Steerer, at its next tool boundary —
+// no second round, no cancellation. Only when no live child can take it does
+// this open another turn on the run's transcript: that child inherits the
+// session id, so the store can prove the run belongs here, and depth zero, so
+// a continuation adds no delegation layer of its own.
 func (c *Controller) runSubagentTurn(ctx context.Context, ref, input string) (SubagentTurn, error) {
+	if c.subagentRunner.Steer(ref, input) {
+		return SubagentTurn{Ref: ref}, nil
+	}
 	ctx = agent.WithParentSession(ctx, c.parentSessionID())
 	ctx = agent.WithToolCallContext(ctx, "subagent-continue:"+ref, c.subagentSink(), c, false)
 	ctx = agent.WithSubagentDepth(ctx, 0)
@@ -95,10 +108,9 @@ func (c *Controller) runSubagentTurn(ctx context.Context, ref, input string) (Su
 }
 
 // queueSubagentContinue puts a message for a sub-agent run into the session
-// queue, where it waits for the turn that holds the session to end. What the
-// run itself refuses is refused here too: a run that has ended has nowhere to
-// put the message, and a run this process is working on cannot open a second
-// round.
+// queue, where it waits for the turn that holds the session to end. No run
+// state turns it away here: when the turn ends the message reaches the run,
+// which steers it if still working or opens one more round if it has ended.
 func (c *Controller) queueSubagentContinue(ref, input string) (SubagentTurn, error) {
 	if err := c.refuseUndeliverableSubagent(ref); err != nil {
 		return SubagentTurn{}, err
@@ -117,23 +129,14 @@ func (c *Controller) queueSubagentContinue(ref, input string) (SubagentTurn, err
 	return SubagentTurn{Ref: ref, Queued: true, ItemID: rec.ItemID}, nil
 }
 
-// refuseUndeliverableSubagent refuses a message the run cannot take: one that
-// has ended, and one this process is working on right now. A run the session
-// cannot see is left to the runner, which knows the reason.
+// refuseUndeliverableSubagent is the point where the controller used to turn
+// away messages for a run it thought could not take them. Since 27.7 every
+// state the session can see has a delivery path, so nothing is refused here:
+// a running child takes the message at its next tool boundary through its
+// Steerer, and an ended one is reopened for another round on dispatch. A run
+// the session cannot see is left to the runner, which knows the reason.
 func (c *Controller) refuseUndeliverableSubagent(ref string) error {
-	state, known := c.subagentRunState(ref)
-	switch {
-	case !known:
-		return nil
-	case state == delegation.RunRunning:
-		return fmt.Errorf("%w: subagent reference %q", ErrSubagentBusy, ref)
-	case state == delegation.RunInterrupted:
-		// The record says the round is still open, so the message has
-		// somewhere to land.
-		return nil
-	default:
-		return fmt.Errorf("%w: subagent reference %q", ErrSubagentFinished, ref)
-	}
+	return nil
 }
 
 // subagentRunState reports where the run stands, when the session can tell.

@@ -49,8 +49,10 @@ describe("the Studio shell closes over the active theme", () => {
     expect(closure).toMatch(/\.compose \.queue\s*\{[^}]*font:\s*var\(--w-reg\) var\(--fs-micro\)\/1\.35 var\(--ui\)/s);
   });
 
-  it("keeps the sidebar brand on the same title-bar row as the chrome", () => {
-    expect(closure).toMatch(/\.studio-brand\s*\{[^}]*height:\s*var\(--chrome-h\)/s);
+  it("keeps the wordmark in the sidebar's content column, not pinned to the title bar", () => {
+    // The brand is free of the chrome-height row so it can grow and animate.
+    expect(closure).toMatch(/\.studio-brand\s*\{[^}]*height:\s*auto/s);
+    expect(closure).not.toMatch(/\.studio-brand\s*\{[^}]*height:\s*var\(--chrome-h\)/s);
     expect(css).toMatch(/\.studio-menu\s*\{[^}]*position:\s*fixed[^}]*width:\s*30px[^}]*height:\s*30px/s);
   });
 

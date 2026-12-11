@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { useAddWorkspace } from "./addws";
 import type { HubPort } from "../port/hub";
+import { projectAliases, resetProjectAlias } from "./projectAlias";
 
 type Capabilities = { pickFolder: boolean; addWorkspace: boolean };
 
@@ -131,7 +132,27 @@ describe("adding a workspace", () => {
     await waitFor(() => expect(port.addWorkspace).toHaveBeenCalled());
   });
 
-  it("falls back to a path field when the server has no native picker", async () => {
+  it("remembers a typed display name but not one equal to the folder name", async () => {
+    const port = hub(async () => "/srv/main", undefined, vi.fn(async () => ({ root: "/srv/main", name: "main" })));
+    const { result } = renderHook(() => useAddWorkspace(port, vi.fn(), vi.fn()));
+
+    act(() => result.current.add());
+    await waitFor(() => expect(result.current.dialog).not.toBeNull());
+    act(() => { result.current.addSource("/srv/main"); result.current.setNameDraft("我的主项目"); });
+    act(() => result.current.create());
+    await waitFor(() => expect(projectAliases.read("/srv/main")).toBe("我的主项目"));
+    resetProjectAlias("/srv/main");
+
+    // A name the same as the folder's adds no redundant alias.
+    act(() => result.current.add());
+    await waitFor(() => expect(result.current.dialog).not.toBeNull());
+    act(() => { result.current.addSource("/srv/main"); result.current.setNameDraft("main"); });
+    act(() => result.current.create());
+    await waitFor(() => expect(port.addWorkspace).toHaveBeenCalledTimes(2));
+    expect(projectAliases.read("/srv/main")).toBeUndefined();
+  });
+
+  it("opens the full form when the server has no native picker, and creates by typed path", async () => {
     const port = hub(async () => null, async () => ({ pickFolder: false, addWorkspace: true }));
     const reload = vi.fn(async () => undefined);
     const fail = vi.fn();
@@ -139,10 +160,28 @@ describe("adding a workspace", () => {
 
     act(() => result.current.add());
 
-    await waitFor(() => expect(result.current.pathOpen).toBe(true));
-    act(() => result.current.addPath("/srv/project"));
+    // A missing picker no longer strips the form down to a bare path field:
+    // the same name/icon/folders form opens and folders are typed in instead.
+    await waitFor(() => expect(result.current.dialog).not.toBeNull());
+    expect(result.current.canPickFolder).toBe(false);
+    act(() => result.current.addSource("/srv/project"));
+    act(() => result.current.create());
 
     await waitFor(() => expect(port.addWorkspace).toHaveBeenCalledWith("/srv/project"));
+    expect(reload).toHaveBeenCalledOnce();
+    expect(fail).not.toHaveBeenCalled();
+  });
+
+  it("still keeps the bare path shortcut for a dropped folder", async () => {
+    const port = hub(async () => null, async () => ({ pickFolder: false, addWorkspace: true }));
+    const reload = vi.fn(async () => undefined);
+    const fail = vi.fn();
+    const { result } = renderHook(() => useAddWorkspace(port, reload, fail));
+
+    // Dropped folders go straight in without a form; this path is unrelated
+    // to the picker capability and must keep working in a browser.
+    act(() => result.current.addPath("/srv/dropped"));
+    await waitFor(() => expect(port.addWorkspace).toHaveBeenCalledWith("/srv/dropped"));
     expect(reload).toHaveBeenCalledOnce();
     expect(fail).not.toHaveBeenCalled();
   });
@@ -158,8 +197,9 @@ describe("adding a workspace", () => {
     const { result } = renderHook(() => useAddWorkspace(port, vi.fn(), fail));
 
     act(() => result.current.add());
-    await waitFor(() => expect(result.current.pathOpen).toBe(true));
-    act(() => result.current.addPath("/srv/missing"));
+    await waitFor(() => expect(result.current.dialog).not.toBeNull());
+    act(() => result.current.addSource("/srv/missing"));
+    act(() => result.current.create());
 
     await waitFor(() => expect(fail).toHaveBeenCalledWith(refusal));
   });
@@ -196,8 +236,9 @@ describe("adding a workspace", () => {
       const again = vi.fn(async () => undefined);
       const second = renderHook(() => useAddWorkspace(typed, vi.fn(), vi.fn(), again));
       act(() => second.result.current.add());
-      await waitFor(() => expect(second.result.current.pathOpen).toBe(true));
-      act(() => second.result.current.addPath("/srv/project"));
+      await waitFor(() => expect(second.result.current.dialog).not.toBeNull());
+      act(() => second.result.current.addSource("/srv/project"));
+      act(() => second.result.current.create());
       await waitFor(() => expect(again).toHaveBeenCalledWith(added));
     });
 

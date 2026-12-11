@@ -1,21 +1,18 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { t } from "../i18n";
-import { decimals, seconds } from "../i18n/format";
+import { clock, decimals, plain, seconds, tokens } from "../i18n/format";
 import type { TrajRow } from "../state/trajectory";
+import { bucketOf, groupByTurn, TURN_BUCKETS, type TurnBucket, type TurnGroup } from "../state/trajectory-turns";
 import type { TrajectoryAvailability } from "../port/wire";
 import { categoryOf } from "./icons";
 import { StudioIcon } from "./StudioIcon";
 import { serialiseTrajectory, spanText, trajectoryFileName } from "./trajectory-export";
 
 const SIGNAL_GAP = 22;
-
-type Bucket = "model" | "tool" | "recovery" | "system";
+const COLLAPSE_MS = 260;
 
 const isRecovery = (row: TrajRow) =>
   row.kind === "protocol_recovery" && /retry|discard|fail|error|recover/i.test(spanText(row.payload));
-
-const bucketOf = (row: TrajRow): Bucket =>
-  row.kind === "model_round" ? "model" : isRecovery(row) ? "recovery" : row.tool ? "tool" : "system";
 
 const labelOf = (row: TrajRow) => {
   if (row.kind === "model_round") return t("panels.model_round");
@@ -36,37 +33,102 @@ const percentile = (values: number[], p: number) => {
   return sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * p) - 1)];
 };
 
+/** A fact that was never on the wire is shown as missing, never as a zero that
+ *  looks measured. The reader has to be able to trust every number here. */
+const missing = () => <em data-missing>{t("panels.kernel_not_sent")}</em>;
+
+function Fact({ label, value }: { label: string; value: ReactNode }) {
+  return <span><small>{label}</small><b>{value}</b></span>;
+}
+
 function Inspect({ row, index }: { row: TrajRow; index: number }) {
+  const model = row.kind === "model_round";
+  const tool = !!row.tool;
+  const tps = model && row.out != null && row.dur ? row.out / row.dur : undefined;
   return (
     <section className="run-inspect" data-c={bucketOf(row)} data-inspect>
       <header><b>{index >= 0 ? `R${index + 1} · ` : ""}{labelOf(row)}</b><span>+{decimals(row.at, 2)}s</span></header>
       <div className="run-inspect-facts">
-        <span><small>{t("common.type")}</small><b>{row.kind}</b></span>
-        <span><small>{t("panels.took")}</small><b>{seconds((row.dur ?? 0) * 1000, 2)}</b></span>
-        {row.tool && <span><small>{t("common.tool")}</small><b>{row.tool}</b></span>}
+        <Fact label={t("common.type")} value={row.kind} />
+        <Fact label={t("panels.took")} value={seconds((row.dur ?? 0) * 1000, 2)} />
+        {tool && <Fact label={t("common.tool")} value={row.tool!} />}
+        {model && (
+          <>
+            <Fact label={t("panels.first_response")} value={row.ttft != null ? seconds(row.ttft * 1000, 2) : missing()} />
+            <Fact label={t("panels.peak_tokens")} value={row.peakTokens != null ? tokens(row.peakTokens) : missing()} />
+            <Fact label={t("panels.avg_tokens_per_second")} value={tps != null ? plain(tps, 1) : missing()} />
+            <Fact label={t("panels.total_tokens")} value={row.totalTokens != null ? tokens(row.totalTokens) : missing()} />
+          </>
+        )}
+        {tool && (
+          <>
+            <Fact label={t("panels.tool_instruction")} value={row.toolArgs ?? missing()} />
+            <Fact label={t("panels.tool_answer")} value={row.toolOutput ?? missing()} />
+            <Fact label={t("panels.starting_at")} value={row.startedAt ? clock(row.startedAt) : missing()} />
+            <Fact label={t("panels.ending_at")} value={row.endedAt ? clock(row.endedAt) : missing()} />
+          </>
+        )}
       </div>
+      {row.assistantText && <><b className="run-assistant-label">{t("panels.assistant_reply")}</b><p data-assistant-text>{row.assistantText}</p></>}
+      {row.assistantReasoning && <><b className="run-assistant-label">{t("panels.assistant_reasoning")}</b><p data-assistant-reasoning>{row.assistantReasoning}</p></>}
       <p>{spanText(row.payload)}</p>
       {row.subs.map((s, i) => <p key={i}>{spanText(s)}</p>)}
     </section>
   );
 }
 
-/** A readable first stop for a run. Raw trajectory remains available for
- *  diagnosis, but this page answers the questions people ask before reading a
- *  protocol log: where time went, what overlapped, and which round is unusual. */
+const bucketLabel = (key: TurnBucket) =>
+  t(key === "model" ? "common.models" : key === "tool" ? "common.tool" : key === "recovery" ? "common.retry" : "common.system");
+
+/** The time distribution is a single bar cut into one segment per user turn.
+ *  A segment keeps its own bucket mix; the turn label rides on top and, when
+ *  the segment is too narrow to read, a hover title carries the full detail. */
+function TurnBudgetBar({ turns }: { turns: TurnGroup[] }) {
+  const shares = turns.map((group) => ({
+    group,
+    total: TURN_BUCKETS.reduce((n, key) => n + group.durations[key], 0),
+  }));
+  const grand = shares.reduce((n, s) => n + s.total, 0);
+  const safe = Math.max(grand, .001);
+  return (
+    <div className="run-budget-bar run-budget-turns-bar" aria-label={t("panels.share_of_activity_time")}>
+      {shares.map(({ group, total }) => {
+        const label = t("panels.turn_number", { n: group.turn });
+        const mix = TURN_BUCKETS.filter((key) => group.durations[key] > 0)
+          .map((key) => `${bucketLabel(key)} ${seconds(group.durations[key] * 1000, 1)}`)
+          .join(" · ");
+        const title = `${label} · ${t("panels.time_cumulative_activity", { time: seconds(total * 1000, 1) })}${mix ? ` · ${mix}` : ""}`;
+        return (
+          <div key={group.turn} className="run-budget-turn" style={{ width: `${(total / safe) * 100}%` }} title={title}>
+            {TURN_BUCKETS.map((key) => group.durations[key] > 0 && (
+              <i key={key} data-c={key} style={{ width: `${(group.durations[key] / Math.max(total, .001)) * 100}%` }}
+                title={`${label} · ${bucketLabel(key)} ${seconds(group.durations[key] * 1000, 1)}`} />
+            ))}
+            <span>{label}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** A readable first stop for a run. The flat timeline is still available as an
+ *  optional detail below, but the main story is now cut at user turns: what did
+ *  this question ask, what did it cost, and which call spent the time. */
 export function RunAnalysis({ rows, availability, onSave, onBack }: {
   rows: TrajRow[];
   availability?: TrajectoryAvailability;
   onSave: (name: string, content: string) => Promise<string | null>;
   onBack: () => void;
 }) {
+  const turns = useMemo(() => groupByTurn(rows), [rows]);
   const activities = useMemo(
     () => rows.filter((r) => (r.dur ?? 0) > 0 || isRecovery(r)),
     [rows],
   );
   const span = Math.max(0, ...rows.map((r) => r.at + (r.dur ?? 0)));
   const totals = useMemo(() => {
-    const out: Record<Bucket, number> = { model: 0, tool: 0, recovery: 0, system: 0 };
+    const out: Record<TurnBucket, number> = { model: 0, tool: 0, recovery: 0, system: 0 };
     for (const row of activities) out[bucketOf(row)] += row.dur ?? 0;
     return out;
   }, [activities]);
@@ -76,15 +138,44 @@ export function RunAnalysis({ rows, availability, onSave, onBack }: {
   const tools = activities.filter((r) => r.tool);
   const recoveries = rows.filter(isRecovery);
   const signals = rows.filter((r) => !r.dur && !r.tool && r.kind !== "event");
-  const first = activities.length ? Math.min(...activities.map((r) => r.at)) : 0;
+
+  const [openTurn, setOpenTurn] = useState<number | null>(null);
+  const [closingTurn, setClosingTurn] = useState<number | null>(null);
+  const [rowPick, setRowPick] = useState<number | null>(null);
+  const [copiedTurn, setCopiedTurn] = useState<number | null>(null);
+  const collapseTimer = useRef<number | null>(null);
+  useEffect(() => () => { if (collapseTimer.current) window.clearTimeout(collapseTimer.current); }, []);
+
+  const toggleTurn = (turn: number) => {
+    if (collapseTimer.current) window.clearTimeout(collapseTimer.current);
+    setRowPick(null);
+    if (openTurn === turn) {
+      // Keep the body mounted for one transition so folding is animated, not a
+      // jump. The timer is cleared if the reader reopens before it fires.
+      setClosingTurn(turn);
+      setOpenTurn(null);
+      collapseTimer.current = window.setTimeout(() => setClosingTurn(null), COLLAPSE_MS);
+    } else {
+      setClosingTurn(null);
+      setOpenTurn(turn);
+    }
+  };
+  const copyInstruction = (group: TurnGroup) => {
+    if (!navigator.clipboard?.writeText || !group.question) return;
+    void navigator.clipboard.writeText(group.question).then(() => {
+      setCopiedTurn(group.turn);
+      window.setTimeout(() => setCopiedTurn(null), 1500);
+    });
+  };
+
+  // The raw timeline keeps its old interactions; it is folded away below the
+  // turn view so it no longer buries the question a reader came to inspect.
   const [pick, setPick] = useState<{ seq: number; from: "row" | "signal" } | null>(null);
   const [member, setMember] = useState<number | null>(null);
   const [zoom, setZoom] = useState(1);
   const [signalWidth, setSignalWidth] = useState(0);
   const timeline = useRef<HTMLDivElement>(null);
   const signalLine = useRef<HTMLDivElement>(null);
-  // Marks closer than one hit target are one marker with a count: stacking them
-  // in lanes turned a run's burst of simultaneous signals into a tall column.
   const clusters: Array<{ rows: TrajRow[]; left: number }> = [];
   let anchor = -Infinity;
   for (const row of [...signals].sort((a, b) => a.at - b.at)) {
@@ -111,7 +202,7 @@ export function RunAnalysis({ rows, availability, onSave, onBack }: {
   const selected = pick?.from === "row" ? pick.seq : null;
   const root = useRef<HTMLDivElement>(null);
   const clickedTop = useRef<{ el: HTMLElement; top: number } | null>(null);
-  const toggle = (seq: number, from: "row" | "signal", el: HTMLElement) => {
+  const toggleRaw = (seq: number, from: "row" | "signal", el: HTMLElement) => {
     clickedTop.current = { el, top: el.getBoundingClientRect().top };
     setMember(null);
     setPick((cur) => (cur?.seq === seq && cur.from === from ? null : { seq, from }));
@@ -135,9 +226,10 @@ export function RunAnalysis({ rows, availability, onSave, onBack }: {
     );
   }
 
-  const buckets: Array<[Bucket, string]> = [
+  const buckets: Array<[TurnBucket, string]> = [
     ["model", t("common.models")], ["tool", t("common.tool")], ["recovery", t("common.retry")], ["system", t("common.system")],
   ];
+  const first = activities.length ? Math.min(...activities.map((r) => r.at)) : 0;
 
   return (
     <div className="run-analysis" ref={root}>
@@ -173,91 +265,144 @@ export function RunAnalysis({ rows, availability, onSave, onBack }: {
         <div><small>{t("panels.first_activity")}</small><strong>{seconds(first * 1000, 1)}</strong><em>{t("panels.from_turn_start")}</em></div>
       </section>
 
-      <section className="run-budget">
-        <div className="run-section-head"><b>{t("panels.time_distribution")}</b><span>{t("panels.time_cumulative_activity", { time: seconds(activityTotal * 1000, 1) })}</span></div>
-        <div className="run-budget-bar" aria-label={t("panels.share_of_activity_time")}>
-          {buckets.map(([key, label]) => totals[key] > 0 && (
-            <i key={key} data-c={key} style={{ width: `${(totals[key] / Math.max(activityTotal, .001)) * 100}%` }} title={`${label} ${seconds(totals[key] * 1000, 1)}`}>
-              <span>{label} {seconds(totals[key] * 1000, 1)}</span>
-            </i>
-          ))}
-        </div>
+      <section className="run-budget run-budget-turns" aria-label={t("panels.time_distribution")}>
+        <div className="run-section-head"><b>{t("panels.time_distribution")}</b><span>{t("panels.by_user_turn")}</span></div>
+        <TurnBudgetBar turns={turns} />
         <div className="run-legend">
           {buckets.map(([key, label]) => <span key={key}><i data-c={key} />{label}</span>)}
         </div>
       </section>
 
-      <div className="run-timeline-controls">
-        <label>{t("panels.timeline_zoom")}<input type="range" min="1" max="16" step="1" value={zoom}
-          aria-label={t("panels.timeline_zoom")} aria-valuetext={`${zoom}×`} onChange={(e) => setZoom(Number(e.target.value))} /></label>
-        <output>{zoom}×</output>
-        <button className="run-export" onClick={() => { setZoom(1); if (timeline.current) timeline.current.scrollLeft = 0; }}>{t("panels.reset_zoom")}</button>
-      </div>
-      <div className="run-timeline-scroll" ref={timeline} role="region" aria-label={t("panels.timeline")} tabIndex={0}>
-        <div className="run-timeline-canvas" style={{ width: `${zoom * 100}%` }}>
-      {signals.length > 0 && (
-        <section className="run-signals">
-          <div className="run-section-head"><b>{t("panels.signal_rail")}</b><span>{t("panels.shares_the_timeline_below")}</span></div>
-          <p className="run-section-note">{t("panels.records_with_no_duration_that")}</p>
-          <div className="run-signal-track"><div className="run-signal-line" ref={signalLine}>
-            {clusters.map(({ rows: group, left }) => {
-              const row = group[0];
-              const open = pick?.from === "signal" && pick.seq === row.seq;
-              return (
-                <button data-action="analysis.signal" data-target={String(row.seq)} key={row.seq} style={{ left: `${left * 100}%` }} onClick={(e) => toggle(row.seq, "signal", e.currentTarget)}
-                  title={group.length > 1 ? t("panels.n_signals", { n: group.length }) : spanText(row.payload)}
-                  aria-label={group.length > 1 ? `${t("panels.n_signals", { n: group.length })} · +${decimals(row.at, 2)}s` : `${labelOf(row)} · +${decimals(row.at, 2)}s`} aria-expanded={open}>
-                  {group.length > 1 ? <b data-c={bucketOf(row)}>{group.length}</b> : <i data-c={bucketOf(row)} />}
-                </button>
-              );
-            })}
-          </div></div>
-          {picked && pick?.from === "signal" && (() => {
-            const group = clusters.find((c) => c.rows[0].seq === picked.seq)?.rows ?? [picked];
-            if (group.length === 1) return <Inspect row={picked} index={activities.findIndex((r) => r.seq === picked.seq)} />;
-            const chosen = group.find((r) => r.seq === member) ?? null;
-            return (
-              <div className="run-signal-group">
-                <ul>
-                  {group.map((r) => (
-                    <li key={r.seq}>
-                      <button data-action="analysis.signal" data-target={String(r.seq)} onClick={() => setMember((cur) => (cur === r.seq ? null : r.seq))} aria-expanded={chosen?.seq === r.seq}>
-                        <i data-c={bucketOf(r)} /><span>{labelOf(r)}</span><small>+{decimals(r.at, 2)}s</small>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-                {chosen && <Inspect row={chosen} index={activities.findIndex((r) => r.seq === chosen.seq)} />}
-              </div>
-            );
-          })()}
-        </section>
-      )}
-
-      <section className="run-rounds">
+      <section className="run-turns" aria-label={t("panels.activity_rounds")}>
         <div className="run-section-head"><b>{t("panels.activity_rounds")}</b><span>{t("panels.select_a_row_to_inspect")}</span></div>
         <ol>
-          {activities.map((row, index) => {
-            const start = (row.at / Math.max(span, 1)) * 100;
-            const width = ((row.dur ?? 0) / Math.max(span, 1)) * 100;
-            const bucket = bucketOf(row);
-            const cat = row.tool ? categoryOf(row.tool) : bucket;
+          {turns.map((group) => {
+            const expanded = openTurn === group.turn;
+            const mounted = expanded || closingTurn === group.turn;
+            const rowsInTurn = group.rows.filter((r) => (r.dur ?? 0) > 0 || isRecovery(r));
             return (
-              <li key={row.seq} data-on={selected === row.seq ? "" : undefined}>
-                <button data-action="analysis.row" data-target={String(row.seq)} onClick={(e) => toggle(row.seq, "row", e.currentTarget)} aria-expanded={selected === row.seq}>
-                  <span className="run-round-id">R{index + 1}</span>
-                  <span className="run-round-track"><i data-c={cat} style={{ left: `${start}%`, width: `${width}%` }} /></span>
-                  <span className="run-round-copy"><b>{labelOf(row)}</b><small>{seconds((row.dur ?? 0) * 1000, 1)}</small></span>
-                  <span className="run-round-kind" data-c={bucket}>{row.kind.replaceAll("_", " ")}</span>
+              <li key={group.turn} className="run-turn" data-open={mounted ? "" : undefined}>
+                <button className="run-turn-summary" data-action="analysis.turn" data-target={String(group.turn)}
+                  aria-expanded={expanded} onClick={() => toggleTurn(group.turn)}>
+                  <span className="run-turn-id">{t("panels.turn_number", { n: group.turn })}</span>
+                  <span className="run-turn-metrics">{t("panels.turn_tool_model", {
+                    tool: seconds(group.durations.tool * 1000, 1), model: seconds(group.durations.model * 1000, 1),
+                  })}</span>
+                  <span className="run-turn-question">{group.question || t("panels.no_question_recorded")}</span>
                 </button>
-                {selected === row.seq && <Inspect row={row} index={index} />}
+                {mounted && (
+                  <div className="run-turn-body" data-open={expanded ? "" : undefined} aria-hidden={!expanded}>
+                    <div className="run-turn-sticky">
+                      <div className="run-turn-prompt">
+                        <small>{t("panels.user_question")}</small>
+                        <pre>{group.question || t("panels.no_question_recorded")}</pre>
+                        <button className="run-export" data-action="analysis.copy" onClick={() => copyInstruction(group)}>
+                          {copiedTurn === group.turn ? t("panels.copied") : t("panels.copy_instruction")}
+                        </button>
+                      </div>
+                      <div className="run-turn-activity">
+                        <div className="run-section-head"><b>{t("panels.turn_activity")}</b><span>{t("panels.select_a_row_to_inspect")}</span></div>
+                        <ol>
+                          {rowsInTurn.map((row, index) => {
+                            const open = rowPick === row.seq;
+                            const bucket = bucketOf(row);
+                            return (
+                              <li key={row.seq} data-on={open ? "" : undefined}>
+                                <button data-action="analysis.row" data-target={String(row.seq)}
+                                  aria-expanded={open} onClick={() => setRowPick(open ? null : row.seq)}>
+                                  <span className="run-round-id">R{index + 1}</span>
+                                  <span className="run-round-kind" data-c={bucket}>{row.kind.replaceAll("_", " ")}</span>
+                                  <span className="run-round-copy"><b>{labelOf(row)}</b><small>{seconds((row.dur ?? 0) * 1000, 1)}</small></span>
+                                </button>
+                                {open && <Inspect row={row} index={index} />}
+                              </li>
+                            );
+                          })}
+                        </ol>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </li>
             );
           })}
         </ol>
       </section>
+
+      <details className="run-raw">
+        <summary>{t("panels.raw_timeline")}</summary>
+        <div className="run-timeline-controls">
+          <label>{t("panels.timeline_zoom")}<input type="range" min="1" max="16" step="1" value={zoom}
+            aria-label={t("panels.timeline_zoom")} aria-valuetext={`${zoom}×`} onChange={(e) => setZoom(Number(e.target.value))} /></label>
+          <output>{zoom}×</output>
+          <button className="run-export" onClick={() => { setZoom(1); if (timeline.current) timeline.current.scrollLeft = 0; }}>{t("panels.reset_zoom")}</button>
         </div>
-      </div>
+        <div className="run-timeline-scroll" ref={timeline} role="region" aria-label={t("panels.timeline")} tabIndex={0}>
+          <div className="run-timeline-canvas" style={{ width: `${zoom * 100}%` }}>
+            {signals.length > 0 && (
+              <section className="run-signals">
+                <div className="run-section-head"><b>{t("panels.signal_rail")}</b><span>{t("panels.shares_the_timeline_below")}</span></div>
+                <p className="run-section-note">{t("panels.records_with_no_duration_that")}</p>
+                <div className="run-signal-track"><div className="run-signal-line" ref={signalLine}>
+                  {clusters.map(({ rows: group, left }) => {
+                    const row = group[0];
+                    const open = pick?.from === "signal" && pick.seq === row.seq;
+                    return (
+                      <button data-action="analysis.signal" data-target={String(row.seq)} key={row.seq} style={{ left: `${left * 100}%` }} onClick={(e) => toggleRaw(row.seq, "signal", e.currentTarget)}
+                        title={group.length > 1 ? t("panels.n_signals", { n: group.length }) : spanText(row.payload)}
+                        aria-label={group.length > 1 ? `${t("panels.n_signals", { n: group.length })} · +${decimals(row.at, 2)}s` : `${labelOf(row)} · +${decimals(row.at, 2)}s`} aria-expanded={open}>
+                        {group.length > 1 ? <b data-c={bucketOf(row)}>{group.length}</b> : <i data-c={bucketOf(row)} />}
+                      </button>
+                    );
+                  })}
+                </div></div>
+                {picked && pick?.from === "signal" && (() => {
+                  const group = clusters.find((c) => c.rows[0].seq === picked.seq)?.rows ?? [picked];
+                  if (group.length === 1) return <Inspect row={picked} index={activities.findIndex((r) => r.seq === picked.seq)} />;
+                  const chosen = group.find((r) => r.seq === member) ?? null;
+                  return (
+                    <div className="run-signal-group">
+                      <ul>
+                        {group.map((r) => (
+                          <li key={r.seq}>
+                            <button data-action="analysis.signal" data-target={String(r.seq)} onClick={() => setMember((cur) => (cur === r.seq ? null : r.seq))} aria-expanded={chosen?.seq === r.seq}>
+                              <i data-c={bucketOf(r)} /><span>{labelOf(r)}</span><small>+{decimals(r.at, 2)}s</small>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                      {chosen && <Inspect row={chosen} index={activities.findIndex((r) => r.seq === chosen.seq)} />}
+                    </div>
+                  );
+                })()}
+              </section>
+            )}
+
+            <section className="run-rounds">
+              <div className="run-section-head"><b>{t("panels.activity_rounds")}</b><span>{t("panels.select_a_row_to_inspect")}</span></div>
+              <ol>
+                {activities.map((row, index) => {
+                  const start = (row.at / Math.max(span, 1)) * 100;
+                  const width = ((row.dur ?? 0) / Math.max(span, 1)) * 100;
+                  const bucket = bucketOf(row);
+                  const cat = row.tool ? categoryOf(row.tool) : bucket;
+                  return (
+                    <li key={row.seq} data-on={selected === row.seq ? "" : undefined}>
+                      <button data-action="analysis.raw-row" data-target={String(row.seq)} onClick={(e) => toggleRaw(row.seq, "row", e.currentTarget)} aria-expanded={selected === row.seq}>
+                        <span className="run-round-id">R{index + 1}</span>
+                        <span className="run-round-track"><i data-c={cat} style={{ left: `${start}%`, width: `${width}%` }} /></span>
+                        <span className="run-round-copy"><b>{labelOf(row)}</b><small>{seconds((row.dur ?? 0) * 1000, 1)}</small></span>
+                        <span className="run-round-kind" data-c={bucket}>{row.kind.replaceAll("_", " ")}</span>
+                      </button>
+                      {selected === row.seq && <Inspect row={row} index={index} />}
+                    </li>
+                  );
+                })}
+              </ol>
+            </section>
+          </div>
+        </div>
+      </details>
     </div>
   );
 }
