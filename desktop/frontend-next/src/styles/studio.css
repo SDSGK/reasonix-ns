@@ -1091,8 +1091,8 @@ body { background: var(--page) !important; }
 .studio-meterrail > .studio-meter-changes:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .studio-meter-changes > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .studio-meter-changes i { font-style: normal; flex: none; }
-.studio-meter-changes i[data-io="up"] { color: var(--io-up); }
-.studio-meter-changes i[data-io="down"] { color: var(--io-down); }
+.studio-meter-changes i[data-io="up"] { color: color-mix(in srgb, var(--io-up) 70%, var(--text)); }
+.studio-meter-changes i[data-io="down"] { color: color-mix(in srgb, var(--io-down) 55%, var(--text)); }
 .studio-context-ring {
   --fill: 0%; position: relative; width: 11px; height: 11px; flex: none; border-radius: 50%;
   background: conic-gradient(var(--muted) var(--fill), color-mix(in srgb, var(--text) 16%, transparent) 0); opacity: .75;

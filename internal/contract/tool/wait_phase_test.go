@@ -24,6 +24,7 @@ func TestWaitPhaseReporterAbsentIsHarmless(t *testing.T) {
 	if onBlock != nil || onUnblock != nil {
 		t.Fatal("a context with no reporter returned callbacks")
 	}
+	//nolint:staticcheck // the nil context is the case under test.
 	onBlock, onUnblock = WaitPhaseReporterFrom(nil)
 	if onBlock != nil || onUnblock != nil {
 		t.Fatal("a nil context returned callbacks")

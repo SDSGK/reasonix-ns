@@ -139,24 +139,6 @@ func (c *Controller) refuseUndeliverableSubagent(ref string) error {
 	return nil
 }
 
-// subagentRunState reports where the run stands, when the session can tell.
-// A session that cannot see the run says nothing, and the runner decides.
-func (c *Controller) subagentRunState(ref string) (delegation.RunState, bool) {
-	if c.subagents == nil {
-		return "", false
-	}
-	runs, err := c.SubagentRuns()
-	if err != nil {
-		return "", false
-	}
-	for _, run := range runs {
-		if run.Ref == ref {
-			return run.State, true
-		}
-	}
-	return "", false
-}
-
 // submitSubagentContinueItem runs a queued message for a sub-agent run: the
 // same continuation the panel asked for, opened now that the session is free.
 // The caller holds the admission lock and has read the item already.
