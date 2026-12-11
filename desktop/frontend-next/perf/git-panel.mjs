@@ -23,6 +23,8 @@ try {
         await page.goto(`${BASE}?pref=zh&ws=2&sess=3&turns=2${query}`, { waitUntil: "networkidle" });
         await page.waitForSelector(".app");
         await page.locator('.navbtn[aria-label="文件"]').first().click();
+        // The explorer opens on the file tree; changes are their own view now.
+        await page.locator('[data-explorer-view="changes"]').first().click();
         await page.waitForSelector(".workbench-changes");
         return page;
       };
@@ -60,7 +62,8 @@ try {
       await one.waitForSelector('.push-card[data-phase="done"]');
       check(`${tag}: a confirmed push reports it`, (await one.locator(".push-card").textContent()).includes("已把 2 个提交推送到 github.com"));
       await shot(one, "pushed");
-      if (!(await one.locator(".workbench-history").evaluate((d) => d.open))) await one.getByText("提交历史", { exact: true }).click();
+      await one.locator('[data-explorer-view="history"]').first().click();
+      await one.waitForSelector(".workbench-history");
       await one.getByRole("button", { name: /show the commit graph/ }).click();
       await one.getByRole("button", { name: /retry\.go/ }).last().click();
       await one.waitForSelector(".gh-diff");

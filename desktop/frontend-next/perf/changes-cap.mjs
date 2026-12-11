@@ -22,6 +22,8 @@ try {
     await page.goto(`${BASE}?pref=zh&ws=2&sess=3&turns=2&changes=${CHANGES}`, { waitUntil: "networkidle" });
     await page.waitForSelector(".app");
     await page.locator('.navbtn[aria-label="文件"]').first().click();
+    // The explorer opens on the file tree; changes are their own view now.
+    await page.locator('[data-explorer-view="changes"]').first().click();
     await page.waitForSelector(".workbench-changes");
     const nodes = await page.evaluate(() => document.getElementsByTagName("*").length);
     const rows = await page.locator(".workbench-change-row").count();
