@@ -1,5 +1,5 @@
 // With the icon rail hidden, the sidebar's shortcut buttons are one family: the same colour at rest, so none of
-// them reads as heavier than its neighbours, and the search row below the new-session button keeps a quiet ink.
+// them reads as heavier than its neighbours, and the search icon sits beside the new-session button on one row.
 import { chromium } from "playwright";
 
 const BASE = process.env.PERF_URL ?? "http://localhost:4399/perf.html?pref=zh&ws=3&sess=3&turns=2";
@@ -25,9 +25,13 @@ try {
     }));
     const distinct = new Set(looks);
     check(`${scheme}: the shortcut buttons share one ink and fill at rest`, distinct.size === 1, [...distinct].join(" | "));
+    // The new-session button and search are one .studio-actions row now: search
+    // is a 32px icon button beside the wide new-task button, not a row below it.
     const [search, first] = await Promise.all([page.locator(".studio-search").first().boundingBox(), page.locator(".studio-new-task").first().boundingBox()]);
-    const gap = search.y - (first.y + first.height);
-    check(`${scheme}: the search row follows the new-session button without a blank band`, gap >= 0 && gap <= 10, `${gap.toFixed(1)}px`);
+    const gapX = search.x - (first.x + first.width);
+    const aligned = Math.abs(search.y - first.y) <= 2;
+    check(`${scheme}: search sits beside the new-session button on one aligned row`,
+      aligned && gapX >= 0 && gapX <= 10, `gapX=${gapX.toFixed(1)}px aligned=${aligned}`);
     await ctx.close();
   }
 } finally {

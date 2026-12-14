@@ -35,7 +35,17 @@ try {
       return { left: r.left, right: r.right, icon: svg.left - r.left, visible: r.width > 0 && r.height > 0 };
     }));
     check(`${scheme}: new session, search and tools are drawn`, rows.every((r) => r?.visible), JSON.stringify(rows));
-    check(`${scheme}: those rows share the sidebar's left and right edges`, rows.every((r) => r && Math.abs(r.left - rows[0].left) <= TOLERANCE && Math.abs(r.right - rows[0].right) <= TOLERANCE), JSON.stringify(rows.map((r) => [r.left, r.right])));
+    // New session and search now share one .studio-actions row: new-task fills
+    // the left, the 32px search icon sits at the right edge, and the tools row
+    // below spans the full sidebar. So new-task starts where tools starts, and
+    // search ends where tools ends — not all three on identical edges.
+    const [task, searchRow, tools] = rows;
+    check(`${scheme}: new session and search bracket the sidebar's edges beside the tools row`,
+      !!task && !!searchRow && !!tools
+        && Math.abs(task.left - tools.left) <= TOLERANCE
+        && Math.abs(searchRow.right - tools.right) <= TOLERANCE
+        && searchRow.left >= task.right && searchRow.left - task.right <= 10,
+      JSON.stringify(rows.map((r) => r && [r.left, r.right])));
     check(`${scheme}: the retired feedback row is not drawn`, !(await page.locator(".studio-feedback").count()));
     await ctx.close();
   }
