@@ -16,7 +16,7 @@ try {
     page.on("pageerror", (error) => failures.push(error.message));
     await page.goto(`${BASE}?pref=zh&turns=3`, { waitUntil: "networkidle" });
     const add = page.locator('.projects-header [data-action="workspace.add"]');
-    const recent = page.locator('.projects-header [data-action="session.recent"]');
+    const recent = page.locator('.projects-header [data-action="session.view"][data-value="recent"]');
     const fold = page.locator('.projects-header [data-action="workspace.fold-all"]');
     await add.waitFor();
     await page.addStyleTag({ content: "*{transition:none!important;animation:none!important}" });
@@ -59,13 +59,17 @@ try {
     const after = await paint(add);
     check(`${scheme}: closing the dialog restores the resting background`, after.fill === rest.fill);
     await recent.click();
-    const recentDialog = page.getByRole("dialog", { name: "最近的会话", exact: true });
-    await recentDialog.locator(".recent-session").first().waitFor();
-    check(`${scheme}: Recent opens saved session discovery`, await recentDialog.isVisible());
-    await page.keyboard.press("Escape");
-    await recentDialog.waitFor({ state: "hidden" });
-    check(`${scheme}: closing Recent returns focus to its own header entry`,
-      await recent.evaluate((button) => button === document.activeElement));
+    // Recent is now an inline sidebar view, not a modal dialog: the header
+    // tab flips aria-pressed and the rail renders .recent-inline rows.
+    const recentPanel = page.locator(".recent-inline");
+    await recentPanel.locator(".recent-session").first().waitFor();
+    check(`${scheme}: Recent reveals saved session discovery`, await recentPanel.isVisible());
+    check(`${scheme}: the Recent tab is marked selected`, await recent.getAttribute("aria-pressed") === "true");
+    const projects = page.locator('.projects-header [data-action="session.view"][data-value="projects"]');
+    await projects.click();
+    await recentPanel.waitFor({ state: "hidden" });
+    check(`${scheme}: returning to Projects restores the tree`,
+      await page.getByRole("tree", { name: "项目与会话", exact: true }).count() > 0);
     await page.goto(`${BASE}?pref=zh&ws=20&sess=8&turns=3`, { waitUntil: "networkidle" });
     await add.waitFor();
     const headerTop = await add.evaluate((button) => button.getBoundingClientRect().top);
