@@ -13,6 +13,9 @@ it("reports actual tab selection and clears it when the canvas is hidden or its 
     workspaceRoot: "/project", onSurfaces: vi.fn(), onCloseManual: vi.fn(), onExternal: vi.fn(), onActiveFile };
   const view = render(<WorkbenchPanel {...props} fileRequest={{ path: "docs/one.md" }} />);
   await waitFor(() => expect(onActiveFile).toHaveBeenLastCalledWith("docs/one.md"));
+  // Pin the first delivery so the second preview tab does not replace it:
+  // preview tabs follow VS Code and yield to the next untouched file.
+  fireEvent.doubleClick(screen.getAllByRole("button", { name: "one.md" })[0]);
   view.rerender(<WorkbenchPanel {...props} fileRequest={{ path: "other/one.md" }} />);
   await waitFor(() => expect(onActiveFile).toHaveBeenLastCalledWith("other/one.md"));
   view.rerender(<WorkbenchPanel {...props} />);

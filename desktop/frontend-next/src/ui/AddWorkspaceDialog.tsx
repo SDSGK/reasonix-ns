@@ -128,6 +128,7 @@ export function AddWorkspaceDialog({
             placeholder={name}
             aria-label={t("session.addws_name")}
             data-action-change="workspace.add-name"
+            data-action-keydown="workspace.add-name"
             onChange={(ev) => onName(ev.target.value)}
             onKeyDown={(ev) => {
               if (ev.key !== "Enter" || ev.nativeEvent.isComposing) return;

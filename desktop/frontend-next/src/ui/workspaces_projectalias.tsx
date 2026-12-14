@@ -53,7 +53,7 @@ export function ProjectAliasPanel({ root, folderName, alias }: Props) {
             value={draft}
             placeholder={folderName}
             aria-label={t("session.project_rename")}
-            data-action="workspace.rename-input"
+            data-action-change="workspace.rename-input"
             onChange={(ev) => setDraft(ev.target.value)}
             onKeyDown={(ev) => {
               if (ev.nativeEvent.isComposing) return;

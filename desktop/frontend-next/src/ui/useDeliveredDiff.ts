@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FileMode } from "./WorkbenchFileBar";
 
 // A change the conversation recorded, opened against the record itself: the
@@ -59,8 +59,18 @@ export function useOpenDeliveredFile(
   take: (path: string, diff: string) => void,
   setMode: (mode: FileMode) => void,
 ): void {
+  // A delivered file is a request, not a reaction to every render. Opening it
+  // changes which tab is active, which changes openFile's identity in the
+  // preview-tab workbench; without a request guard the effect would replay and
+  // keep reopening the same file.
+  const handled = useRef<{ path: string; diff?: string; consumed?: () => void } | null>(null);
   useEffect(() => {
-    if (!fileRequest) return;
+    if (!fileRequest) {
+      handled.current = null;
+      return;
+    }
+    if (handled.current === fileRequest) return;
+    handled.current = fileRequest;
     openFile(fileRequest.path);
     if (fileRequest.diff) {
       take(fileRequest.path, fileRequest.diff);

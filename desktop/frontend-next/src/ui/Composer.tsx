@@ -304,7 +304,7 @@ export function Composer({ port, status, running, queued = false, quote, restore
     const quotes = shots.flatMap((c) => (c.k === "quote" ? [wrapHeld("quote", quoteBlock(c))] : []));
     const compose = (t: string) => [...quotes, [...refs, t.trim()].filter(Boolean).join(" "), ...pastes].filter(Boolean).join("\n\n");
     const line = compose(v);
-    const call = chips.call(() => line);
+    const call = chips.call(compose);
     const draft = { text, shots, caret: caretRef.current, chips: chips.held() };
     if (worktree.selection || worktree.stage) setSetupDraft({ text: v, files: shots.map(chipName) });
     const restoreDraft = (select = false) => {

@@ -84,7 +84,14 @@ it("references search results and changed files through the same intake", async 
     return found!;
   });
   drag(row, box);
-  drag(document.querySelector<HTMLElement>('[data-action="workbench.diff"]')!, box);
+  // Changed files live in their own explorer view now, not under the tree.
+  fireEvent.click(document.querySelector<HTMLElement>('[data-explorer-view="changes"]')!);
+  const changed = await waitFor(() => {
+    const found = document.querySelector<HTMLElement>('[data-action="workbench.diff"]');
+    expect(found).toBeTruthy();
+    return found!;
+  });
+  drag(changed, box);
   await waitFor(() => expect(screen.getAllByRole("button", { name: "移除 retry.go" })).toHaveLength(2));
   expect(dropRefs.mock.calls).toEqual([[["/workspace/internal/provider/retry.go"]], [["/workspace/internal/provider/retry.go"]]]);
 });
@@ -94,6 +101,7 @@ it("keeps the nested repository prefix when dragging changed files", async () =>
     port.repoRows = [{ dir: "apps/site", name: "site", branch: "main", detached: false }];
     port.repoChanges = { "apps/site": [{ path: "README.md", status: "M" }] };
   });
+  fireEvent.click(document.querySelector<HTMLElement>('[data-explorer-view="changes"]')!);
   const row = await waitFor(() => {
     const found = document.querySelector<HTMLElement>('[data-repo="apps/site"] [data-action="workbench.diff"]');
     expect(found).toBeTruthy();

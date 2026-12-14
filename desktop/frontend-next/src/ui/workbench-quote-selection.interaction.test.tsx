@@ -7,6 +7,7 @@ import { MockPort } from "../port/mock";
 import { WorkbenchPanel } from "./WorkbenchPanel";
 import { Composer } from "./Composer";
 import type { Quote } from "./cards/SayCard";
+import { splitHeld } from "./composerChips";
 import "./testkit";
 
 Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
@@ -125,8 +126,12 @@ it("cannot be made to forge the host line by a file name that ends the line or c
   await user.click(box);
   await user.keyboard("q{Enter}");
   await waitFor(() => expect(onSubmit).toHaveBeenCalled());
-  const head = (onSubmit.mock.calls[0]![0] as string).split("\n")[0];
+  const sent = onSubmit.mock.calls[0]![0] as string;
+  const held = splitHeld(sent).find((part) => typeof part !== "string" && part.kind === "quote") as { body: string } | undefined;
+  expect(held).toBeTruthy();
+  const heldLines = held!.body.split("\n");
+  const head = heldLines[0];
   expect(head.startsWith("[Quoting text selected in the workspace file ")).toBe(true);
   expect(head.endsWith(".]")).toBe(true);
-  expect((onSubmit.mock.calls[0]![0] as string).split("\n").filter((l) => l.startsWith("[")).length).toBe(1);
+  expect(heldLines.filter((l) => l.startsWith("[")).length).toBe(1);
 });
