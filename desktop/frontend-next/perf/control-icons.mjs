@@ -45,20 +45,27 @@ try {
     const send = actions.locator('[data-action="session.send"]');
     const stop = actions.locator('[data-action="session.stop"]');
     const label = `${colorScheme}/${width}/${scale}`;
-    assert.equal(await send.isDisabled(), true, `${label}: an empty running draft cannot send`);
-    const disabledBackground = await send.evaluate((button) => getComputedStyle(button).backgroundColor);
+    // The go slot is one control with two states: an empty running draft is
+    // Stop, a typed draft is Steer. They never coexist. An empty draft has no
+    // send at all, so legibility/focus are checked on the visible Stop.
+    assert.equal(await send.count(), 0, `${label}: an empty running draft shows Stop instead of Send`);
+    const idleBackground = await stop.evaluate((button) => getComputedStyle(button).backgroundColor);
     check(await actions.locator("button").evaluateAll(measure), label);
     await actions.screenshot({ path: `perf/shots/control-icons-${colorScheme}-${width}-${scale}.png` });
+    await stop.focus();
+    assert.ok(await stop.evaluate((button) => parseFloat(getComputedStyle(button).outlineWidth) >= 2), `${label}: keyboard focus is visible`);
     await page.locator(".compose textarea").fill("继续检查");
+    await send.waitFor();
+    assert.equal(await stop.count(), 0, `${label}: typing a draft swaps Stop for Steer`);
     assert.equal(await send.isEnabled(), true, `${label}: a running draft can steer`);
     await send.evaluate(async (button) => {
       getComputedStyle(button).backgroundColor;
       await Promise.all(button.getAnimations().map((animation) => animation.finished.catch(() => {})));
     });
-    assert.notEqual(await send.evaluate((button) => getComputedStyle(button).backgroundColor), disabledBackground, `${label}: a disabled send looks inactive`);
+    assert.notEqual(await send.evaluate((button) => getComputedStyle(button).backgroundColor), idleBackground, `${label}: Stop and Steer look distinct`);
     check(await send.evaluateAll(measure), `${label}/steer`, false);
-    await stop.focus();
-    assert.ok(await stop.evaluate((button) => parseFloat(getComputedStyle(button).outlineWidth) >= 2), `${label}: keyboard focus is visible`);
+    await page.locator(".compose textarea").fill("");
+    await stop.waitFor();
     await stop.click();
     await page.waitForFunction(() => document.querySelector('[data-action="session.stop"]')?.getAttribute("aria-busy") === "true");
     assert.equal(await stop.isDisabled(), true, `${label}: a pending stop cannot be repeated`);
