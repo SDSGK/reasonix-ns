@@ -1,7 +1,9 @@
 // A running, halted or finished session row marks its state once, in the slot at its left edge: the
-// lead dot. The row used to draw a bar there as well (::before), and two shapes on one slot meant the
-// state was said twice; the dot is the mark now. Guard: every state draws it, and nothing draws a
-// second marker beside it, in light and dark.
+// lead dot. The row used to draw a bar there as well, and two shapes on one slot meant the state was
+// said twice; the dot is the mark now. The state animations added later paint the WHOLE row through
+// ::before (an edge sweep) and ::after (a crossing bar) — inset:0, row-width layers, not a second
+// mark in the dot slot. Guard: every state draws exactly one dot, and nothing small is drawn beside
+// it; a full-row animation layer is allowed, in light and dark.
 import { chromium } from "playwright";
 
 const BASE = process.env.PERF_URL ?? "http://localhost:4399/perf.html";
@@ -29,12 +31,19 @@ for (const theme of ["light", "dark"]) {
       row.removeAttribute("data-unread");
       for (const [name, value] of Object.entries(attrs)) row.setAttribute(name, value);
       const dots = [...row.querySelectorAll(".ds-dot")].filter((d) => getComputedStyle(d).display !== "none");
-      const bar = getComputedStyle(row, "::before");
-      return { dots: dots.length, bar: bar.content !== "none" && bar.display !== "none" };
+      // A second marker in the dot slot would be roughly the lead width (14px).
+      // The state animation is a full-row layer (inset:0, row-width), so measure
+      // it: only a pseudo-element confined to the lead slot counts as a dup.
+      const lead = row.querySelector(".ds-lead");
+      const leadWidth = lead ? lead.getBoundingClientRect().width : 14;
+      const before = getComputedStyle(row, "::before");
+      const beforeWidth = parseFloat(before.width) || 0;
+      const dup = before.content !== "none" && before.display !== "none" && beforeWidth <= leadWidth + 2;
+      return { dots: dots.length, dup };
     }, state.attrs);
     if (seen.dots === 0) fails.push(`${theme} ${state.name}: the row shows no state marker at all`);
     if (seen.dots > 1) fails.push(`${theme} ${state.name}: the row draws ${seen.dots} state markers at its left edge`);
-    if (seen.bar) fails.push(`${theme} ${state.name}: a bar is drawn beside the dot at the row's left edge`);
+    if (seen.dup) fails.push(`${theme} ${state.name}: a second marker is drawn beside the dot at the row's left edge`);
   }
   await page.close();
 }
