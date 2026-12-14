@@ -47,7 +47,9 @@ async function open(changes: WorkspaceChange[] | null, over: { port?: MockPort; 
   return { port, view, send: (ev: object) => act(() => emit(ev as WireEvent)) };
 }
 
-const pill = () => document.querySelector<HTMLButtonElement>('[data-action="changes.open"]');
+// The bottom meter also opens changes now. It deliberately stays visible when
+// this setting is off, so these cases must address the composer pill itself.
+const pill = () => document.querySelector<HTMLButtonElement>(".changedpill");
 const box = () => document.querySelector<HTMLTextAreaElement>('textarea[aria-label="任务输入"]')!;
 
 describe("the changed-files pill above the input box", () => {
@@ -123,10 +125,14 @@ describe("the changed-files pill above the input box", () => {
     expect(onManualBrowser).toHaveBeenCalledWith(true);
     await waitFor(() => expect(changesTab()).toBe(true));
     expect(document.querySelector(".wb-changes")).toBeTruthy();
-    fireEvent.click(document.querySelector('[data-action="workbench.close"][data-target="changes:"]')!);
-    await waitFor(() => expect(document.querySelector(".wb-changes")).toBeNull());
+    // The changes surface has no close button any more. Opening the launcher
+    // hides the canvas while keeping the page mounted, so the pill must reveal
+    // it again by bringing the launcher back down.
+    fireEvent.click(document.querySelector('[data-action="workbench.new"]')!);
+    await waitFor(() => expect(document.querySelector(".workbench-content")!.hasAttribute("hidden")).toBe(true));
     fireEvent.click(pill()!);
-    await waitFor(() => expect(changesTab()).toBe(true));
+    await waitFor(() => expect(document.querySelector(".workbench-content")!.hasAttribute("hidden")).toBe(false));
+    expect(changesTab()).toBe(true);
   });
 
   it("does not open the file list on mount or when the tree refreshes", async () => {
