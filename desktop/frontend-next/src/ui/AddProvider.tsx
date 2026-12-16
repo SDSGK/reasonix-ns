@@ -10,6 +10,7 @@ import type { Port } from "./Providers";
 import { reason } from "../i18n/kernel";
 import { HttpError } from "../port/http_error";
 import { EffortShape } from "./EffortShape";
+import { ContextWindowField } from "./ContextWindowField";
 import { THINKING, parseExtraBody, parseHeaders } from "./provider_compat";
 import { useModelBatch } from "./useModelBatch";
 
@@ -280,7 +281,7 @@ export function AddProvider({
         <div className="fields token-limits">
           <label className="grow">
             <span>{t("common.context_window")}</span>
-            <span className="unit-field"><input aria-label={t("common.context_window")} data-action="provider.draft" data-value="context-window" inputMode="numeric" value={win} placeholder="128000" onChange={(e) => setWin(digits(e.target.value))} /><i>tokens</i></span>
+            <ContextWindowField value={win} onChange={setWin} label={t("common.context_window")} placeholder="128000" action="provider.draft" dataValue="context-window" />
             <i className="tip">{t("models.the_shared_capacity_for_input")}</i>
           </label>
           <label className="grow">

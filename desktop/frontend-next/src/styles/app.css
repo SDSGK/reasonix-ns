@@ -2847,7 +2847,7 @@
   .unit-field { display: flex; min-width: 0; align-items: stretch }
   .unit-field:has(input[aria-invalid="true"]) { border-color: var(--err) }
   .unit-field input { min-width: 0; width: 100% }
-  .unit-field > i { flex: none; display: flex; align-items: center; padding: 0 9px; border-left: 1px solid var(--hair); color: var(--faint); font: var(--w-reg) var(--fs-micro) var(--mono); font-style: normal }
+  .unit-field > i { flex: none; display: flex; align-items: center; padding: 0 9px; border-left: 1px solid var(--hair); color: var(--faint); font: var(--w-reg) var(--fs-micro) var(--mono); font-style: normal; white-space: nowrap }
   .addp-footer { justify-content: flex-end; padding-top: 14px; border-top: 1px solid var(--hair) }
 
   .addp .fields.compat { margin-top: 12px; padding-top: 14px; border-top: 1px solid var(--hair) }

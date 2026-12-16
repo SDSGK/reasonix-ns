@@ -8,6 +8,7 @@ import { checkFailure } from "./provider_check";
 import { IDLE_TIMEOUT_MAX, IDLE_TIMEOUT_MIN, THINKING, headerLines, parseEffortLevels, parseExtraBody, parseHeaders, parseIdleTimeout } from "./provider_compat";
 import { ModelEfforts } from "./ModelEfforts";
 import { EffortShape } from "./EffortShape";
+import { ContextWindowField } from "./ContextWindowField";
 import type { ModelEffort, ModelLimit, ProviderEdit } from "../port/port";
 import { KIND_LABEL } from "./vendors";
 import { ModelLimits, limitTextOf, limitsToSend, type LimitText } from "./ModelLimits";
@@ -348,7 +349,7 @@ export function EditConn({
         <div className="fields token-limits">
           <label className="grow">
             <span>{t("common.context_window")}</span>
-            <span className="unit-field"><input aria-label={t("common.context_window")} inputMode="numeric" value={win} placeholder={t("common.not_declared")} onChange={(e) => setWin(e.target.value.replace(/\D/g, ""))} /><i>tokens</i></span>
+            <ContextWindowField value={win} onChange={setWin} label={t("common.context_window")} placeholder={t("common.not_declared")} action="connection.draft" dataValue="context-window" />
             <i className="tip">{t("models.the_total_input_tool_results")}</i>
           </label>
           <label className="grow">

@@ -65,7 +65,9 @@ const undeclared = census.roots.filter((r) => !r.actions.length);
 // 12-15: the sidebar files tab added two local-only interactions (a file row
 // click that opens the workbench, a project-row fold) that never leave the
 // window; measured 220, so the ceiling tracks it and still catches new growth.
-const UNDECLARED_CEILING = 220;
+// 12-16: the context-window unit picker is one local-only select (byte/KB/MB)
+// that never leaves the window; measured 221.
+const UNDECLARED_CEILING = 221;
 
 /** One file, for holding the discovery rules themselves. */
 const only = (src: string) => certifyRoots(new Map([["src/ui/X.tsx", src]]), { resolve });

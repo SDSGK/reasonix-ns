@@ -53,7 +53,7 @@ export const ACTIONS: UIAction[] = [
   {id:"agent-preset.import",kind:"view",target:"none",proof:"interaction"},
   {id:"plan.step-remove",kind:"view",target:"entity",proof:"interaction"},
   {id:"workbench.launch-wiki",kind:"view",target:"none",proof:"interaction"},
-  {id:"workspace.wiki.open",kind:"kernel-mutation",target:"entity",proof:"authority-effect"},
+  {id:"workspace.wiki.open",kind:"kernel-mutation",target:"entity",proof:"authority-effect"}, {id:"workspace.wiki.retry",kind:"view",target:"none",proof:"interaction"},
   // ── The window's own switches, and the way into the turn's policy ────────
   // Completion verification is adaptive now, rather than a user-facing preset.
   // The legacy endpoint remains in the port for older clients and sessions,

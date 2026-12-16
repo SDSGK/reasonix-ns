@@ -42,6 +42,8 @@ export const COMMON: Messages = {
   "common.context": { zh: "上下文", en: "Context" },
   "common.context_details": { zh: "上下文详情", en: "Context details" },
   "common.context_window": { zh: "上下文窗口", en: "Context window" },
+  "common.context_window_unit": { zh: "上下文窗口单位", en: "Context window unit" },
+  "common.tokens_short": { zh: "tokens", en: "tokens" },
   "common.continue": { zh: "继续", en: "Continue" },
   "common.copied": { zh: "已复制", en: "Copied" },
   "common.copy": { zh: "复制", en: "Copy" },
