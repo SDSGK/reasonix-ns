@@ -11,9 +11,10 @@ export type Surface =
   | { kind: "job"; id: string; name: string }
   | { kind: "terminal"; id: string; name: string; busy: boolean }
   | { kind: "changes" }
-  | { kind: "wiki" };
+  | { kind: "wiki"; root: string };
 export function keyOf(s: Surface) {
-  if (s.kind === "changes" || s.kind === "wiki") return `${s.kind}:`;
+  if (s.kind === "changes") return `${s.kind}:`;
+  if (s.kind === "wiki") return `wiki:${s.root}`;
   return `${s.kind}:${s.kind === "manual" || s.kind === "job" || s.kind === "terminal" ? s.id : s.kind === "browser" ? s.tab.target : s.kind === "agent" ? s.ref : s.path}`;
 }
 export function labelOf(s: Surface, hosts: Record<string, string>) {

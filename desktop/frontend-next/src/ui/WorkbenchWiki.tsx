@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { t } from "../i18n";
+import { HttpError } from "../port/http_error";
 import type { HubPort, TreeWorkspace, WikiDiagram, WorkspaceWiki } from "../port/hub";
 import { generateWikiInWindow } from "./ProjectWikiSummaryPanel";
 import { canWriteWikiSummary, useWikiSummary, type WikiSummaryHub } from "./projectWikiSummary";
@@ -55,11 +56,18 @@ function DiagramList({ diagrams }: { diagrams: WikiDiagram[] }) {
   );
 }
 
+/** The readable part of a read failure, for a next step the reader can take. */
+function reasonOf(e: unknown): string {
+  if (e instanceof HttpError) return e.reason?.code || e.message || "";
+  return e instanceof Error ? e.message : "";
+}
+
 export function WorkbenchWiki({ hub, root }: { hub?: WorkbenchWikiHub; root: string }) {
   const read = hub?.workspaceWiki;
   const [wiki, setWiki] = useState<WorkspaceWiki | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const [errorText, setErrorText] = useState("");
   const [revision, setRevision] = useState(0);
   const phase = useWikiSummary()?.phase;
 
@@ -72,13 +80,18 @@ export function WorkbenchWiki({ hub, root }: { hub?: WorkbenchWikiHub; root: str
     let alive = true;
     setLoading(true);
     setFailed(false);
+    setErrorText("");
     void Promise.resolve()
       .then(() => read(root))
       .then((w) => { if (alive) setWiki(w); })
-      .catch(() => { if (alive) setFailed(true); })
+      // Keep the reason: "no project" and "kernel refused" are different
+      // failures, and a reader must be able to tell which next step applies.
+      .catch((e) => { if (alive) { setFailed(true); setErrorText(reasonOf(e)); } })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [read, root, revision]);
+
+  const retry = () => setRevision((n) => n + 1);
 
   const canWrite = !!hub && canWriteWikiSummary(hub as WikiSummaryHub);
   const generate = () => {
@@ -88,8 +101,16 @@ export function WorkbenchWiki({ hub, root }: { hub?: WorkbenchWikiHub; root: str
   };
 
   const body = () => {
+    if (!root) return <WorkbenchState icon="book" title={t("session.wiki_no_project")} />;
     if (loading) return <WorkbenchState icon="loading" title={t("session.wiki_loading")} />;
-    if (failed) return <WorkbenchState icon="warning" title={t("session.wiki_failed_to_load")} alert />;
+    if (failed) return (
+      <WorkbenchState icon="warning" title={t("session.wiki_failed_to_load")} detail={errorText || undefined} alert>
+        <button type="button" className="workbench-wiki-action" data-action="workspace.wiki.retry" onClick={retry}>
+          <StudioIcon name="refresh" />
+          <span>{t("session.wiki_read_again")}</span>
+        </button>
+      </WorkbenchState>
+    );
     const text = wiki ? wikiText(wiki) : "";
     if (wiki?.exists && (text || !!wiki.diagrams?.length)) {
       return (

@@ -52,21 +52,31 @@ function draw(hub: HubPort) {
   return container;
 }
 
+/** Open the wiki tab for a given workspace root (empty = no session). */
+function drawAt(hub: HubPort, root: string) {
+  const container = render(<WorkbenchPanel port={new MockPort()} tabs={[]} manual shown scheme="light" changes={[]}
+    hub={hub} workspaceRoot={root}
+    onCloseManual={vi.fn()} onSurfaces={vi.fn()} onExternal={vi.fn()} />).container;
+  fireEvent.click(container.querySelector<HTMLElement>('[data-action="workbench.launch-wiki"]')!);
+  return container;
+}
+
 const view = (c: HTMLElement) => c.querySelector<HTMLElement>('[data-surface="wiki-view"]');
 const text = (c: HTMLElement) => c.querySelector<HTMLElement>('[data-surface="wiki-text"]');
 const opens = (c: HTMLElement) => Array.from(c.querySelectorAll<HTMLElement>('[data-action="workspace.wiki.open"]'));
 
 describe("the workbench wiki tab", () => {
-  it("gives the wiki surface its own key and label", () => {
-    const surface: Surface = { kind: "wiki" };
-    expect(keyOf(surface)).toBe("wiki:");
+  it("gives the wiki surface a key scoped to its project root", () => {
+    const surface: Surface = { kind: "wiki", root: ROOT };
+    expect(keyOf(surface)).toBe(`wiki:${ROOT}`);
+    expect(keyOf({ kind: "wiki", root: "/projects/other" })).toBe("wiki:/projects/other");
     expect(labelOf(surface, {})).toContain("Wiki");
   });
 
   it("opens from the launcher as a tab and shows the not-generated state", async () => {
     const container = draw(wikiHub().hub);
     await waitFor(() => expect(view(container)).not.toBeNull());
-    expect(document.querySelector('[role="tab"][data-key="wiki:"]')).not.toBeNull();
+    expect(document.querySelector(`[role="tab"][data-key="wiki:${ROOT}"]`)).not.toBeNull();
     expect(text(container)).toBeNull();
     expect(opens(container).length).toBe(2);
   });
@@ -113,6 +123,30 @@ describe("the workbench wiki tab", () => {
     expect(drawn[0].textContent).toContain("总体架构");
     expect(drawn[0].querySelector("pre")?.textContent).toContain("flowchart TD");
     expect(drawn[2].querySelector("pre")?.textContent).toContain("sequenceDiagram");
+  });
+
+  it("says there is no project instead of a read failure when no workspace is open", async () => {
+    const made = wikiHub();
+    const container = drawAt(made.hub, "");
+    await waitFor(() => expect(container.querySelector('[role="status"], [role="alert"]')?.textContent).toContain("还没有打开项目"));
+    expect(made.calls.workspaceWiki).not.toHaveBeenCalled();
+  });
+
+  it("reads the wiki of the root the tab was opened for, even with a different session root", async () => {
+    const made = wikiHub({ exists: true, summary: "另一个项目的说明。" });
+    const container = drawAt(made.hub, "/projects/other");
+    await waitFor(() => expect(text(container)?.textContent).toContain("另一个项目的说明。"));
+    expect(made.calls.workspaceWiki).toHaveBeenCalledWith("/projects/other");
+    expect(document.querySelector('[role="tab"][data-key="wiki:/projects/other"]')).not.toBeNull();
+  });
+
+  it("offers a retry that re-reads a failed wiki", async () => {
+    const made = wikiHub({ failRead: true });
+    const container = draw(made.hub);
+    await waitFor(() => expect(container.querySelector('[role="alert"]')?.textContent).toContain("读取项目 Wiki 失败"));
+    expect(made.calls.workspaceWiki).toHaveBeenCalledTimes(1);
+    fireEvent.click(container.querySelector<HTMLElement>('[data-action="workspace.wiki.retry"]')!);
+    await waitFor(() => expect(made.calls.workspaceWiki).toHaveBeenCalledTimes(2));
   });
 
   it("shows diagrams even when there is no written summary", async () => {

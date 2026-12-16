@@ -152,7 +152,7 @@ export function WorkbenchPanel({
   const { pick, follow, supersede, current } = useBrowserSelection(port, select, allTabs);
   const [dismissed, setDismissed] = useState<Set<string>>(() => new Set()),
     [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
-  const { wikiOpen, openWiki } = useWorkbenchWiki({ supersede, setLauncher, setShowFiles, setDismissed, setSelected });
+  const { wikiOpen, openWiki, wikiRoot } = useWorkbenchWiki({ supersede, setLauncher, setShowFiles, setDismissed, setSelected });
   const { agents, setAgents } = useAgentTabs(agentRequest, pick, setDismissed, agentScope);
   // The explorer's own failure, drawn in the explorer: the file view's error
   // sits in a canvas the docked file list hides.
@@ -314,14 +314,14 @@ export function WorkbenchPanel({
     () =>
       [
         ...(changesOpen ? [{ kind: "changes" } as const] : []),
-        ...(wikiOpen ? [{ kind: "wiki" } as const] : []),
+        ...(wikiOpen ? [{ kind: "wiki", root: wikiRoot } as const] : []),
         ...browsers.map((id) => ({ kind: "manual", id }) as const),
         ...tabs.map((tab) => ({ kind: "browser", tab }) as const),
         ...openFiles.map((path) => ({ kind: "file", path }) as const),
         ...agents,
         ...terminals.tabs,
       ].filter((s) => !dismissed.has(keyOf(s))),
-    [changesOpen, wikiOpen, browsers, tabs, openFiles, agents, terminals.tabs, dismissed],
+    [changesOpen, wikiOpen, wikiRoot, browsers, tabs, openFiles, agents, terminals.tabs, dismissed],
   );
   const active =
     surfaces.find((s) => keyOf(s) === selected) ??
@@ -696,7 +696,7 @@ export function WorkbenchPanel({
               key={String(launcher)} focus={launcher}
               changes={changes.length}
               onFiles={chooseFiles}
-              onBrowser={() => void addBrowser()} onTerminal={() => void terminals.open()} onWiki={openWiki}
+              onBrowser={() => void addBrowser()} onTerminal={() => void terminals.open()} onWiki={() => openWiki(workspaceRoot)}
               recent={recentFiles} onOpenFile={openFile}
             />
           )}
@@ -716,7 +716,7 @@ export function WorkbenchPanel({
             <WorkbenchChangesPage port={port} changes={changes} branch={gitRepos.repos.find((r) => r.dir === "")?.branch} shown={shown && !launcher}
               remote={remote} onOpen={openDiff} onChanged={onTreeChanged} />
           )}
-          {active?.kind === "wiki" && <WorkbenchWiki hub={hub} root={workspaceRoot} />}
+          {active?.kind === "wiki" && <WorkbenchWiki hub={hub} root={active.root} />}
           {active?.kind === "job" && <JobRunView key={active.id} port={port} id={active.id} name={active.name} shown={shown && !launcher} />}
           {active?.kind === "agent" && <AgentRunView key={active.ref} port={port} run={active} shown={shown && !launcher} onShowCall={onShowCall} />}
           {active?.kind === "file" && (

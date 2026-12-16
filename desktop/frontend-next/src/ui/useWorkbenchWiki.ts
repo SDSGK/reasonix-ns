@@ -17,10 +17,16 @@ export function useWorkbenchWiki({ supersede, setLauncher, setShowFiles, setDism
   setSelected: Setter<string>;
 }) {
   const [wikiOpen, setWikiOpen] = useState(false);
-  const openWiki = () => {
+  const [wikiRoot, setWikiRoot] = useState("");
+  // The wiki belongs to the project the reader opened it from, not to whatever
+  // workspace the current session happens to be in. Keep its own root so a
+  // workbench opened without a session can still show a project's wiki.
+  const openWiki = (root: string) => {
+    const key = `wiki:${root}`;
+    setWikiRoot(root);
     supersede(); setLauncher(false); setShowFiles(false); setWikiOpen(true);
-    setDismissed((v) => (v.has("wiki:") ? new Set([...v].filter((k) => k !== "wiki:")) : v));
-    setSelected("wiki:");
+    setDismissed((v) => (v.has(key) ? new Set([...v].filter((k) => k !== key)) : v));
+    setSelected(key);
   };
-  return { wikiOpen, openWiki };
+  return { wikiOpen, openWiki, wikiRoot };
 }
