@@ -47,6 +47,7 @@ func listFolder(root, rel string, dots bool) (workspaceListing, error) {
 			return out, errListingOutsideTree
 		}
 	}
+	// codeql[go/path-injection] dir was checked by insideRealRoot above.
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return out, err
@@ -131,6 +132,7 @@ func linkInTree(root, path string) (isDir, ok bool) {
 	if err != nil || !inside {
 		return false, false
 	}
+	// codeql[go/path-injection] path was checked by insideRealRoot above.
 	info, err := os.Stat(path)
 	if err != nil {
 		return false, false
