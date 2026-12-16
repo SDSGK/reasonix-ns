@@ -28,16 +28,19 @@ const openDetail = () => {
   return container;
 };
 
-describe("运行分析 · 长指令详情可滚动（计划45）", () => {
-  it("给指令详情框施加视口比例的最大高度与纵向滚动", () => {
+describe("运行分析 · 展开面板是唯一滚动面（计划45 + 12-16 双滚动修复）", () => {
+  it("指令详情不再自带高度上限与滚动，内容完整展开", () => {
     const rule = sheet.match(/^\.run-inspect\s*\{[^}]*\}/m)?.[0] ?? "";
-    expect(rule).toMatch(/max-height:\s*min\(52vh/);
-    expect(rule).toMatch(/overflow-y:\s*auto/);
+    expect(rule).toMatch(/max-height:\s*none/);
+    expect(rule).not.toMatch(/overflow-y:\s*auto/);
   });
 
-  it("展开态的回合面板自身也能滚动，避免 2400px 以上被静默裁切", () => {
+  it("展开态的回合面板限高为视口减去面包屑与折叠标题，并承担唯一的滚动", () => {
     const rule = sheet.match(/\.run-turn-body\[data-open\]\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(rule).toMatch(/max-height:\s*calc\(100dvh\s*-\s*var\(--chrome-h/);
     expect(rule).toMatch(/overflow-y:\s*auto/);
+    // Not a fixed pixel ceiling that could outgrow the viewport again.
+    expect(rule).not.toMatch(/max-height:\s*2400px/);
   });
 
   it("提示词 pre 不再自带独立滚动，避免与外层形成双层滚动条", () => {
@@ -46,19 +49,18 @@ describe("运行分析 · 长指令详情可滚动（计划45）", () => {
     expect(rule).not.toMatch(/max-height:\s*\d/);
   });
 
-  it("超长指令展开后详情容器可滚动到末尾且文本完整保留", () => {
+  it("超长指令的完整文本留在展开面板里，由面板而非详情框滚动", () => {
     const container = openDetail();
     const detail = container.querySelector<HTMLElement>(".run-turn-activity .run-inspect")!;
+    const fold = container.querySelector<HTMLElement>(".run-turn-body[data-open]")!;
     expect(detail).not.toBeNull();
+    expect(fold).not.toBeNull();
     expect(detail.querySelector("[data-assistant-text]")?.textContent).toBe(LONG);
-
-    // jsdom 不做排版，用可写的尺寸模拟超长内容溢出滚动容器。
-    Object.defineProperty(detail, "clientHeight", { configurable: true, value: 400 });
-    Object.defineProperty(detail, "scrollHeight", { configurable: true, value: 3000 });
-    expect(detail.scrollHeight).toBeGreaterThan(detail.clientHeight);
-
-    detail.scrollTop = detail.scrollHeight - detail.clientHeight;
-    expect(detail.scrollTop).toBe(2600);
+    // Only the fold scrolls; the detail inside it has no scrollTop of its own.
+    Object.defineProperty(fold, "clientHeight", { configurable: true, value: 400 });
+    Object.defineProperty(fold, "scrollHeight", { configurable: true, value: 3000 });
+    fold.scrollTop = fold.scrollHeight - fold.clientHeight;
+    expect(fold.scrollTop).toBe(2600);
   });
 
   it("通过屏幕阅读器角色仍可到达滚动区，且详情带有可识别标记", () => {

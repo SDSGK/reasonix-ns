@@ -19,6 +19,7 @@ import { workspaceDirectoryDescription } from "./workspaceDirectory";
 import { WindowControls, zoomOnTitleBar } from "./WindowControls";
 import type { PaneView } from "../state/paneview";
 import { useReachable, useViewer } from "../state/viewer";
+import { useProjectAliases } from "./projectAlias";
 
 const base = (p: string) => p.replace(/[/\\]+$/, "").split(/[/\\]/).pop() || p;
 // The filename is a timestamp and a model ref — true, and useless to read. The
@@ -55,7 +56,13 @@ interface Props {
 }
 export function Chrome({ port, status, workspace: ws, title, steer, account, host, theme, onTheme, onFind, view, rows, surfaces, onView, hub, onError, scope = "" }: Props) {
   const root = status?.workspaceRoot || status?.cwd || "";
-  const project = root ? base(root) : "—";
+  // The sidebar renames a project with an alias; the breadcrumb must follow
+  // that name, with the folder it lives in beside it. Without an alias the
+  // folder name alone is the whole story.
+  const aliases = useProjectAliases();
+  const folderName = root ? base(root) : "";
+  const alias = root ? aliases[root] : undefined;
+  const project = alias ? `${alias}（${folderName || "—"}）` : folderName || "—";
   // The sub-agent the reader is inside, named by the pane that shows it.
   const crumb = useAgentCrumb();
   // The focused pane's delegate summary, which the badge names.

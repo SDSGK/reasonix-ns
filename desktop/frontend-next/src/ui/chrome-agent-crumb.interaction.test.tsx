@@ -1,14 +1,16 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "./testkit";
 import { Chrome } from "./Chrome";
 import { clearAgentCrumb, setAgentCrumb, useLeaveAgentRequest } from "./agentCrumb";
+import { resetProjectAlias, setProjectAlias } from "./projectAlias";
 
 afterEach(() => {
   cleanup();
   clearAgentCrumb("sa_1");
+  resetProjectAlias("/tmp/proj");
 });
 
 // The request the breadcrumb's way back makes, named so the test can read it.
@@ -37,6 +39,22 @@ function draw(agent?: { ref: string; name: string }) {
     />,
   );
 }
+
+describe("the chrome's project name", () => {
+  it("shows the sidebar alias beside the folder it lives in", () => {
+    setProjectAlias("/tmp/proj", "Reasonix-studio");
+    draw();
+    expect(document.querySelector(".crumb-proj")?.textContent).toBe("Reasonix-studio（proj）");
+    expect(document.querySelector(".crumb-proj")?.getAttribute("title")).toBe("/tmp/proj");
+  });
+
+  it("updates at once when the project is renamed", () => {
+    draw();
+    expect(document.querySelector(".crumb-proj")?.textContent).toBe("proj");
+    act(() => { setProjectAlias("/tmp/proj", "新名字"); });
+    expect(document.querySelector(".crumb-proj")?.textContent).toBe("新名字（proj）");
+  });
+});
 
 describe("the chrome's breadcrumb", () => {
   it("names the session alone when no sub-agent is open", () => {
