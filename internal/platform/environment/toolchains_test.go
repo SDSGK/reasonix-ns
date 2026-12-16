@@ -1,3 +1,8 @@
+//go:build !windows
+
+// These fixtures plant shell-script tools under nvm/pyenv-style directories.
+// The built-in family patterns are POSIX paths (~/... and /usr/lib/jvm/...),
+// so the discovery contract they assert does not apply on Windows.
 package environment
 
 import (
@@ -12,11 +17,31 @@ import (
 
 // fakeToolchainHome isolates HOME so the built-in nvm/pyenv family patterns
 // resolve under a temp dir and never discover this machine's real installs.
-// ExtraPaths then point the family scanner at controlled fake binaries.
+// Absolute family patterns (/usr/lib/jvm/*/bin on Linux CI images) cannot be
+// isolated by HOME, so the built-in table is narrowed to HOME-relative dirs;
+// ExtraPaths still point the family scanner at controlled fake binaries.
 func fakeToolchainHome(t *testing.T) string {
 	t.Helper()
 	home := testenv.TempDir(t)
 	t.Setenv("HOME", home)
+	previous := toolchainFamilies
+	toolchainFamilies = func() []toolchainFamily {
+		var onlyHome []toolchainFamily
+		for _, family := range previous() {
+			copy := family
+			copy.dirs = nil
+			for _, dir := range family.dirs {
+				if strings.HasPrefix(dir, "~/") {
+					copy.dirs = append(copy.dirs, dir)
+				}
+			}
+			if len(copy.dirs) > 0 {
+				onlyHome = append(onlyHome, copy)
+			}
+		}
+		return onlyHome
+	}
+	t.Cleanup(func() { toolchainFamilies = previous })
 	return home
 }
 

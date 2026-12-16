@@ -101,12 +101,16 @@ func globDirs(pattern string) []string {
 	return dirs
 }
 
-// scanToolchainVersions collects, for each family, the versions installed in
-// version-manager directories. Results are deduplicated and sorted so the
-// rendered section stays byte-stable regardless of glob order.
+// Swappable in tests: absolute patterns like /usr/lib/jvm/*/bin ignore HOME,
+// so a CI image with a JDK would leak into a fixture's expected results.
+var toolchainFamilies = defaultToolchainFamilies
+
+// scanToolchainVersions collects each family's installed versions. Results
+// are deduplicated and sorted so the rendered section stays byte-stable.
+
 func scanToolchainVersions(ctx context.Context, opts ProbeOptions) map[string][]string {
 	out := map[string][]string{}
-	candidates := collectToolchainCandidates(defaultToolchainFamilies(), opts.ExtraPaths)
+	candidates := collectToolchainCandidates(toolchainFamilies(), opts.ExtraPaths)
 	if len(candidates) == 0 {
 		return out
 	}
