@@ -61,6 +61,14 @@ describe("the changed-files pill above the input box", () => {
     expect(document.querySelector(".studio-branch small")).toBeNull();
   });
 
+  it("shows the file and line counts on hover, without opening the panel", async () => {
+    await open([change("a.go", 10, 2), change("b.go", 5, 1)]);
+    await waitFor(() => expect(pill()).toBeTruthy());
+    expect(pill()!.getAttribute("title")).toContain("2 个文件已更改");
+    expect(pill()!.getAttribute("title")).toContain("新增 15 行");
+    expect(pill()!.getAttribute("title")).toContain("删除 3 行");
+  });
+
   it("is drawn right above the input box, outside the queue and notice strips", async () => {
     await open([change("a.go", 1, 0)]);
     await waitFor(() => expect(pill()).toBeTruthy());

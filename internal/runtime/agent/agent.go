@@ -1395,7 +1395,7 @@ func (a *Agent) emitFullToolDispatch(ctx context.Context, c provider.ToolCall, r
 	ok := t != nil && len(ambiguous) == 0
 	ev := event.Tool{ID: c.ID, Name: c.Name, Args: c.ExecutionArguments(), ArgumentNormalization: c.ArgumentNormalization, ReadOnly: ok && t.ReadOnly(), Refreshed: refreshed, Issuer: event.IssuedByModel}
 	ev.FileDiff = event.FileDiff{Diff: c.Diff, Added: c.Added, Removed: c.Removed}
-	a.svc.changes.observeDispatch(a.svc.tools, c, a.svc.sink)
+	// The change net is observed post-write in batchRun.emitCards, not here.
 	if ok {
 		ev.Profile = delegationProfile(t, json.RawMessage(c.ExecutionArguments()))
 	}

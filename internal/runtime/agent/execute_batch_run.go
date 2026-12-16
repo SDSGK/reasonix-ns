@@ -192,6 +192,12 @@ func (r *batchRun) emitCards(ctx context.Context) {
 		o := r.outcomes[i]
 		t, _, ambiguous := r.agent.svc.tools.ResolveCall(c.Name)
 		ok := t != nil && len(ambiguous) == 0
+		// The call has run by now: capture what it actually wrote and publish
+		// the conversation's net. Observing at dispatch time read the file
+		// before it changed, so the net was always empty and no frame went out.
+		if o.executed && !o.blocked && o.errMsg == "" {
+			r.agent.svc.changes.observeDispatch(r.agent.svc.tools, c, r.agent.svc.sink)
+		}
 		readOnly := ok && t.ReadOnly()
 		if c.ResolvedReadOnly != nil {
 			readOnly = *c.ResolvedReadOnly

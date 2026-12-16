@@ -315,7 +315,7 @@ export const COMPOSER: Messages = {
   "composer.verify_again": { zh: "重新验证", en: "Verify again" },
   "composer.verify_model_name": { zh: "验证模型 {name}", en: "Verify model {name}" },
   "composer.view_context_and_compaction": { zh: "查看上下文与压缩", en: "View context and compaction" },
-  "composer.view_file_changes": { zh: "查看文件改动", en: "View file changes" },
+  "composer.changes_hover_net": { zh: "{label}，新增 {up} 行，删除 {down} 行（本对话改动）", en: "{label}, {up} lines added, {down} removed (this conversation)" },
   "composer.view_generation_speed_details": { zh: "查看生成速度详情", en: "View generation speed details" },
   "composer.view_wallet_balance": { zh: "查看钱包余额", en: "View wallet balance" },
   "composer.waiting_for_a_response_secs": { zh: "等待回包 {secs}s", en: "Waiting for a response · {secs}s" },
