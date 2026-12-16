@@ -23,19 +23,26 @@ export const fileKey = (root: string) => `file:${root}`;
 const openedFolders = new Map<string, Set<string>>();
 const openedListeners = new Set<() => void>();
 const openedOf = (root: string) => openedFolders.get(root) ?? new Set<string>();
+// A tick, not openedFolders.size: toggling a folder in an already-open project
+// replaces that root's Set without changing the map's size, so a size-based
+// snapshot made useSyncExternalStore skip the re-render — the row stayed open
+// until some unrelated state change repainted the tree. Every write bumps it.
+let openedTick = 0;
 const rememberOpened = (root: string, paths: Set<string>) => {
   openedFolders.set(root, paths);
+  openedTick++;
   openedListeners.forEach((fn) => fn());
 };
 const subscribeOpened = (fn: () => void) => {
   openedListeners.add(fn);
   return () => { openedListeners.delete(fn); };
 };
-const openedVersion = () => openedFolders.size;
+const openedVersion = () => openedTick;
 
 // A page reload starts with no folders open; tests use this to model one.
 export const resetOpenedFoldersForTest = () => {
   openedFolders.clear();
+  openedTick++;
   openedListeners.forEach((fn) => fn());
 };
 
@@ -130,7 +137,8 @@ const SidebarFileTree = memo(function SidebarFileTree({ port, root, drafts, onOp
           aria-expanded={row.kind === "folder" ? !closed.has(row.path) : undefined}
           title={row.path}
           onClick={() => activate(row)}>
-          <StudioIcon name={row.kind === "folder" ? (closed.has(row.path) ? "chevron" : "down") : "file"}
+          <StudioIcon name={row.kind === "folder" ? "chevron" : "file"}
+            className={row.kind === "folder" ? "tree-chevron" : undefined}
             data-kind={row.kind === "file" ? fileKind(row.path) || undefined : undefined} />
           <span>{row.name}</span>
         </button>

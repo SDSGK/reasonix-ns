@@ -14,7 +14,7 @@ const REGISTERED: Record<string, string> = {
   oobebrand: "Onb-Flow", oobecollapse: "Onb-Flow", oobefill: "Onb-Flow", oobegone: "Onb-Flow", oobelume: "Onb-Flow", oobeout: "Onb-Flow", oobesay: "Onb-Flow", oobeshrink: "Onb-Flow",
   "plan-spin-stem": "Chat-Plan", "plan-spin-bowl": "Chat-Plan", "plan-spin-leg": "Chat-Plan", "plan-open": "Chat-Plan", "plan-close": "Chat-Plan",
   "es-flow": "Chat-Composer", "sheet-up": "Chat-Composer", "ph-run": "Run-Phases",
-  "workbench-tab-in": "WB-Frame", "workbench-live": "WB-Frame",
+  "workbench-tab-in": "WB-Frame", "workbench-live": "WB-Frame", "tree-row-in": "WB-Frame",
   "srail-flash": "Sess-States", "srail-peek": "Sess-States", rowsweep: "Sess-States", "agent-live": "Subagent",
   "studio-brand-settle": "Sess-States",
   "ptab-border-spin": "Sess-States", "ptab-grid-slide": "Sess-States", "ptab-current-nudge": "Sess-States",

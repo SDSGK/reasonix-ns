@@ -138,6 +138,35 @@ it("renders only the outer layer until a folder is opened, and keeps other proje
   await waitFor(() => expect(railFile("beta-main.txt")).toBeTruthy());
 });
 
+it("turns one chevron for folder expand and fold instead of swapping icons", async () => {
+  draw();
+  await userEvent.click(filesTab());
+  const docs = await waitFor(() => rail().getByRole("button", { name: "docs" }));
+  expect(docs.getAttribute("aria-expanded")).toBe("false");
+  const before = docs.querySelector(".tree-chevron");
+  expect(before).toBeTruthy();
+  await userEvent.click(docs);
+  await waitFor(() => expect(rail().getByRole("button", { name: "docs" }).getAttribute("aria-expanded")).toBe("true"));
+  // Same chevron element stays; CSS rotates it via aria-expanded, so the
+  // toggle has a transition rather than a jump between two different icons.
+  expect(rail().getByRole("button", { name: "docs" }).querySelector(".tree-chevron")).toBeTruthy();
+  expect(rail().queryByRole("button", { name: "down" })).toBeNull();
+});
+
+it("folds a folder immediately on a second click, without another update", async () => {
+  draw();
+  await userEvent.click(filesTab());
+  const docs = await waitFor(() => rail().getByRole("button", { name: "docs" }));
+  await userEvent.click(docs);
+  await waitFor(() => expect(railFile("guide.md")).toBeTruthy());
+  // The second click must hide the children now. A version based on the
+  // number of open roots never changed here, so the row stayed on screen
+  // until some unrelated repaint — the reader saw a dead collapse button.
+  await userEvent.click(rail().getByRole("button", { name: "docs" }));
+  expect(rail().queryByRole("button", { name: "guide.md" })).toBeNull();
+  expect(rail().getByRole("button", { name: "docs" }).getAttribute("aria-expanded")).toBe("false");
+});
+
 // Which folders were opened survives a tab switch within the page, so a
 // reader can leave the file tree and come back to it where they left it.
 it("keeps a folder the reader opened across a tab switch", async () => {

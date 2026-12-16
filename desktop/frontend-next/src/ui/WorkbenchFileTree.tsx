@@ -43,9 +43,7 @@ export function WorkbenchFileTree({ rows, collapsed, workspaceRoot, changes, cur
             data-action-contextmenu="workbench.menu"
             onContextMenu={(e) => onMenu(e, row.path, true)}
           >
-            <StudioIcon
-              name={collapsed.has(row.path) ? "chevron" : "down"}
-            />
+            <StudioIcon name="chevron" className="tree-chevron" />
             <StudioIcon name="folder" />
             <span>{row.name}</span>
           </button>

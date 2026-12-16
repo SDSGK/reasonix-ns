@@ -105,3 +105,8 @@
 .sidebar-file-row:focus-visible { outline: 2px solid var(--focus); outline-offset: -1px; }
 .sidebar-file-error { margin: 2px 8px 2px 22px; color: var(--warn-ink); font: var(--w-reg) var(--fs-micro)/1.4 var(--ui); }
 .addws-file .picknote { margin: 4px 0 0; color: var(--muted); font: var(--w-reg) var(--fs-meta)/1.5 var(--ui); }
+.tree-chevron { transition: rotate var(--t-card) var(--ease-out) }
+[aria-expanded="true"] > .tree-chevron { rotate: 90deg }
+.sidebar-filelist button, .workbench-filelist button { animation: tree-row-in var(--t-line) var(--ease-out) both }
+@keyframes tree-row-in { from { opacity: 0; transform: translateY(-3px) } to { opacity: 1; transform: none } }
+@media (prefers-reduced-motion: reduce) { .tree-chevron, .sidebar-filelist button, .workbench-filelist button { transition: none; animation: none } }
