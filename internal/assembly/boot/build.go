@@ -465,6 +465,7 @@ func (b *builder) controller() (*control.Controller, error) {
 	}
 	ctrlOpts := b.controllerOptions(runner, executor, label)
 	ctrl := withWindowPosture(control.New(ctrlOpts), b.cfg, b.opts.StatsSource, b.sink)
+	ctrl.BindCommitDrafterFactory(CommitDrafterFactory(b.cfg, b.proxy, b.sink))
 	// A dispatched sub-agent outlives the turn that spawned it. Register the
 	// serving controller as its completion observer so a finish wakes this
 	// conversation — a model switch rebuilds both and re-registers here.

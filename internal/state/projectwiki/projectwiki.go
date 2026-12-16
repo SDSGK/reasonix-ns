@@ -59,6 +59,7 @@ type Facts struct {
 	GeneratedAt      time.Time         `json:"generated_at"`
 	Generator        string            `json:"generator"`
 	Summary          string            `json:"summary,omitempty"`
+	Diagrams         []Diagram         `json:"diagrams,omitempty"`
 	Languages        []string          `json:"languages,omitempty"`
 	PackageManagers  []string          `json:"package_managers,omitempty"`
 	Entrypoints      []string          `json:"entrypoints,omitempty"`
@@ -141,6 +142,14 @@ func Save(root string, facts Facts) error {
 
 // saveLocked writes the two files of a wiki whose lock the caller already holds.
 func saveLocked(root string, facts Facts) error {
+	if facts.Diagrams == nil {
+		// A rescan cannot redraw a model's diagrams, any more than its
+		// narrative. Bring no diagrams: keep the stored ones. Bring an
+		// explicit set, even an empty one: the caller has spoken.
+		if stored, ok, err := Load(root); err == nil && ok && stored.Diagrams != nil {
+			facts.Diagrams = stored.Diagrams
+		}
+	}
 	doc := []byte(Render(facts))
 	if err := fileutil.AtomicWriteFile(DocPath(root), doc, 0o644); err != nil {
 		return err
@@ -161,6 +170,7 @@ func Render(f Facts) string {
 	if f.Summary != "" {
 		b.WriteString(f.Summary + "\n\n")
 	}
+	writeDiagrams(&b, f.Diagrams)
 	writeSection(&b, "技术栈", joinNonEmpty(f.Languages, " · "))
 	writeSection(&b, "包管理器", strings.Join(f.PackageManagers, ", "))
 	writeSection(&b, "入口", strings.Join(f.Entrypoints, ", "))
@@ -258,6 +268,11 @@ func BlockFor(f Facts, stale bool) string {
 	var tail strings.Builder
 	if stale {
 		tail.WriteString("注意: 项目在上次扫描后有改动，此信息可能陈旧；需要时请自行 read_file 或重新扫描。\n")
+	}
+	// Only the index travels in the turn: titles and a pointer. The Mermaid
+	// source stays in the document, where a model can read it if it needs it.
+	if index := f.DiagramIndex(); index != "" {
+		tail.WriteString(index + "\n")
 	}
 	// The pointer to the full wiki is the one line that must survive every
 	// truncation: without it the model cannot ask for the rest.

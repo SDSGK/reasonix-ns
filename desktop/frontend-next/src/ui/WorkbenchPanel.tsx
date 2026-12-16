@@ -12,11 +12,13 @@ import { openPage, observePageTabs } from "./browser_open";
 import { useBrowserSelection } from "./useBrowserSelection";
 import { useColumnOpening } from "./useColumnOpening";
 import { WorkbenchLauncher } from "./WorkbenchLauncher";
+import { WorkbenchWiki } from "./WorkbenchWiki";
+import { useWorkbenchWiki, type WikiHub } from "./useWorkbenchWiki";
 import { WorkbenchStatus } from "./WorkbenchStatus";
 import { WorkbenchFileTree } from "./WorkbenchFileTree";
 import { WorkbenchChangesPage } from "./WorkbenchChangesPage";
 import { UnifiedDiff } from "./UnifiedDiff";
-import { leave, slideAway, useEnteringTabs, useOpenSlide, useSwitchFade, useTabStrip } from "./workbench_motion";
+import { flipFull, leave, slideAway, useEnteringTabs, useOpenSlide, useSwitchFade, useTabStrip } from "./workbench_motion";
 import { WorkbenchTabOverflow } from "./WorkbenchTabOverflow";
 import { WorkbenchCloseAsk } from "./WorkbenchCloseAsk";
 import { WorkbenchState } from "./WorkbenchState";
@@ -45,13 +47,13 @@ import { useGitRepos } from "./useGitRepos";
 import { WorkbenchExplorerHead } from "./WorkbenchExplorerHead";
 import { WorkbenchFileBar, type FileMode } from "./WorkbenchFileBar";
 import { OpenWithMenu } from "./OpenWithMenu";
-import type { HubPort } from "../port/hub";
 import { useHtmlPreview } from "./useHtmlPreview";
 import { setShowsHiddenFiles, showsHiddenFiles } from "../state/prefs";
 import { BrowserFullToggle } from "./BrowserFullToggle";
 import { documentView, sourceView } from "./document/registry";
 import { TooltipButton } from "./TooltipButton";
 import { documentState, type DocumentViewState } from "./document/viewState";
+import { useSidebarFileTreeActive, useWorkbenchFileRequest } from "./ProjectsHeader";
 const DocumentPreview = lazy(() => import("./document/DocumentPreview"));
 
 // The editor and its grammars load with the first file opened, not with Studio.
@@ -65,78 +67,39 @@ import { useAgentTabs, type AgentRequest } from "./useAgentTabs";
 import { readRecentFiles, rememberFile } from "./recentFiles";
 
 export function WorkbenchPanel({
-  port,
-  tabs: allTabs,
-  manual,
-  shown,
-  scheme,
-  changes,
-  onTreeChanged,
-  running = false,
-  wrote = 0,
-  remote = false,
-  workspaceRoot = "",
-  hub,
-  revealChanges = 0,
-  revealFiles = 0,
-  toggleFiles = 0,
-  onCloseManual,
-  onDismiss,
-  onSurfaces,
-  onActiveFile,
-  onExternal,
-  onAddToChat,
-  onQuoteSelection,
-  onSettings,
-  fullMode,
-  fileRequest,
-  agentRequest,
-  agentScope,
-  onShowCall,
-  terminalRequest = 0,
+  port, tabs: allTabs, manual, shown, scheme, changes, onTreeChanged, running = false, wrote = 0,
+  remote = false, workspaceRoot = "", hub, revealChanges = 0, revealFiles = 0, toggleFiles = 0,
+  onCloseManual, onDismiss, onSurfaces, onActiveFile, onExternal, onAddToChat, onQuoteSelection,
+  onSettings, fullMode, fileRequest, agentRequest, agentScope, onShowCall, terminalRequest = 0,
 }: {
   onShowCall?: (callId: string) => void;
-  // Counts the presses that ask for a terminal.
-  terminalRequest?: number;
+  terminalRequest?: number; // Counts the presses that ask for a terminal.
   port: AgentPort;
   tabs: BrowserTab[];
   manual: boolean;
-  /** Counts the title-bar Browser presses; a change asks for a browser, not just the column. */
-  shown: boolean;
+  shown: boolean; // Title-bar Browser presses ask for the browser, not just this column.
   scheme: "light" | "dark";
   changes: WorkspaceChange[];
-  /** Called after the panel committed, so the list is read again. */
-  onTreeChanged?: () => void;
-  /** Whether a turn is in flight: one that settles can have written files git
-   *  does not list, so the change set alone does not say the tree moved. */
-  running?: boolean;
-  /** Finished calls that may have written, so the tree follows a turn mid-way. */
+  onTreeChanged?: () => void; // Called after commit, so the list is read again.
+  running?: boolean; // A settling turn can have written files git does not list.
   wrote?: number;
-  /** The workspace is on another machine, so its paths mean nothing here. */
   remote?: boolean;
   workspaceRoot?: string;
-  hub?: Pick<HubPort, "openWith" | "openWithTargets">;
+  hub?: WikiHub;
   revealChanges?: number;
-  // Bumped to show the explorer, where revealChanges brings the changes page forward.
   revealFiles?: number;
-  /** A press on the Files button: opens the explorer, or folds it when it is the open one. */
   toggleFiles?: number;
   onCloseManual: () => void;
-  // Closes the workbench itself, whichever way it was opened.
   onDismiss?: () => void;
-  // How many surfaces the strip holds, for the pane's own tab to count.
   onSurfaces: (n: number) => void;
   onActiveFile?: (path: string | undefined) => void;
   onExternal: (url: string) => void;
   onAddToChat?: (reference: string) => void;
-  // Text selected in an open file, with the file it came from, on its way to the composer.
   onQuoteSelection?: (text: string, path: string) => void;
   onSettings?: (at?: string) => void;
   fullMode?: { full: boolean; onToggle: () => void };
   fileRequest?: { path: string; diff?: string; consumed?: () => void };
   agentRequest?: AgentRequest;
-  // The pane this workbench belongs to: the sub-agent runs its tabs name are
-  // that session's, not the ones a session the reader has left behind.
   agentScope?: string;
 }) {
   const preview = useHtmlPreview(port, allTabs, remote);
@@ -145,6 +108,8 @@ export function WorkbenchPanel({
     [directories, setDirectories] = useState<string[]>([]),
     [openFiles, setOpenFiles] = useState<string[]>([]);
   const [showFiles, setShowFiles] = useState(false);
+  const sidebarTreeOpen = useSidebarFileTreeActive();
+  const [sidebarFileAsk, takeSidebarFileAsk] = useWorkbenchFileRequest();
   const [explorerView, setExplorerView] = useState<"files" | "changes" | "history">("files");
   const [launcher, setLauncher] = useState(false);
   const newTab = useRef<HTMLButtonElement>(null);
@@ -164,6 +129,16 @@ export function WorkbenchPanel({
   useOnBump(revealChanges, openChanges);
   useOnBump(revealFiles, chooseFiles);
   useOnBump(toggleFiles, toggleExplorer);
+  // The rail tree is the entry point: opening it steps the workbench's own
+  // tree aside so the two are never drawn at once. Only the false→true edge
+  // closes it; a later manual pick on the file tab brings it back. We leave
+  // the explorer's view alone — switching to "changes" here used to hijack
+  // the reader's chosen surface.
+  const wasSidebarTree = useRef(false);
+  useEffect(() => {
+    if (sidebarTreeOpen && !wasSidebarTree.current) setShowFiles(false);
+    wasSidebarTree.current = sidebarTreeOpen;
+  }, [sidebarTreeOpen]);
   const [query, setQuery] = useState(""),
     [selected, setSelected] = useState("");
   // The list and the canvas sit side by side, so a file stays beside its tree;
@@ -177,6 +152,7 @@ export function WorkbenchPanel({
   const { pick, follow, supersede, current } = useBrowserSelection(port, select, allTabs);
   const [dismissed, setDismissed] = useState<Set<string>>(() => new Set()),
     [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
+  const { wikiOpen, openWiki } = useWorkbenchWiki({ supersede, setLauncher, setShowFiles, setDismissed, setSelected });
   const { agents, setAgents } = useAgentTabs(agentRequest, pick, setDismissed, agentScope);
   // The explorer's own failure, drawn in the explorer: the file view's error
   // sits in a canvas the docked file list hides.
@@ -338,22 +314,21 @@ export function WorkbenchPanel({
     () =>
       [
         ...(changesOpen ? [{ kind: "changes" } as const] : []),
+        ...(wikiOpen ? [{ kind: "wiki" } as const] : []),
         ...browsers.map((id) => ({ kind: "manual", id }) as const),
         ...tabs.map((tab) => ({ kind: "browser", tab }) as const),
         ...openFiles.map((path) => ({ kind: "file", path }) as const),
         ...agents,
         ...terminals.tabs,
       ].filter((s) => !dismissed.has(keyOf(s))),
-    [changesOpen, browsers, tabs, openFiles, agents, terminals.tabs, dismissed],
+    [changesOpen, wikiOpen, browsers, tabs, openFiles, agents, terminals.tabs, dismissed],
   );
   const active =
     surfaces.find((s) => keyOf(s) === selected) ??
     surfaces.find((s) => s.kind === "browser" && s.tab.active) ??
     surfaces[0];
-  // The launcher owns the whole canvas when nothing is open. In that state the
-  // explorer column is invisible anyway, so it must not mount: building the
-  // file tree for a large workspace here is pure work behind a blank page.
-  // It mounts on the first explicit Explorer/Changes/History intent.
+  // With nothing open the launcher owns the canvas and the hidden explorer must
+  // not mount: it builds the tree only on the first explicit view intent.
   const launcherShowing = launcher || (!active && !showFiles);
   // A document opens rendered: it is read far more often than edited, and the
   // source view is one click away.
@@ -389,17 +364,14 @@ export function WorkbenchPanel({
     mode, setMode, previewable, shown, launcher, previewTab, revision, fileFailed, missing, failed, filePath,
     openPreview, syncPreview, setFailed, tabs,
   });
-  // The launcher owns a blank canvas. Building thousands of DOM rows for a
-  // tree the reader cannot see is the expensive part of opening a workbench on
-  // a large workspace, so the rows stay empty until they are actually asked
-  // for. Head, search and tab controls still mount, so nothing else changes.
+  // The launcher owns a blank canvas: tree rows stay empty until asked for,
+  // since building hidden DOM is the costly part on a large workspace.
   const rows = useMemo(
     () => (launcher ? [] : treeRows(files, directories, query, collapsed)),
     [launcher, files, directories, query, collapsed],
   );
   useEffect(() => onSurfaces(surfaces.length), [onSurfaces, surfaces.length]);
-  // A strip wider than the column scrolls, and the tab being shown is always
-  // brought into it: a selected tab nobody can see reads as a tab that closed.
+  // The shown tab scrolls into view; an invisible selection reads as closed.
   const canvas = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLElement>(null);
   useOpenSlide(frame, shown);
@@ -440,6 +412,16 @@ export function WorkbenchPanel({
     if (replacingDiff) setDiffPath("");
     pick(`file:${path}`);
   }, [active, diffPath, pick, pinnedFiles, putFile, touchedFiles]);
+  // A rail row opens the file here, never in the composer. The explorer's tree
+  // steps aside so the same tree is not drawn twice; the reader's view is left
+  // as they chose it, and a manual pick on the file tab brings the tree back.
+  useEffect(() => {
+    if (!sidebarFileAsk) return;
+    const ask = sidebarFileAsk;
+    takeSidebarFileAsk();
+    setShowFiles(false);
+    openFile(ask.path);
+  }, [sidebarFileAsk, takeSidebarFileAsk, openFile]);
   // A view the reader picks is about the file as it is now, so the record a
   // delivery left behind stops being what is shown.
   const chooseMode = delivered.choose;
@@ -561,7 +543,7 @@ export function WorkbenchPanel({
     font: "var(--w-med) var(--fs-meta)/1 var(--ui)", cursor: "pointer",
   });
   return (
-    <section className="workbench" ref={frame} aria-label={t("common.workbench")} data-action-keydown="layer.dismiss" onKeyDown={(e) => {
+    <section className="workbench" ref={frame} aria-label={t("common.workbench")} data-files-open={showFiles && !launcher ? "" : undefined} data-action-keydown="layer.dismiss" onKeyDown={(e) => {
       if (launcher && e.key === "Escape") { e.stopPropagation(); toggleLauncher(); newTab.current?.focus(); }
     }}>
       <header className="workbench-tabs">
@@ -569,11 +551,13 @@ export function WorkbenchPanel({
           className="workbench-files"
           data-action="workbench.files"
           aria-pressed={showFiles && !launcher}
+          data-files-open={showFiles && !launcher ? "" : undefined}
           aria-label={t("common.files")}
           title={showFiles && !launcher ? t("workbench.hide_file_tree") : t("workbench.show_file_tree")}
           onClick={toggleExplorer}
         >
-          <StudioIcon name="folder" />
+          <StudioIcon name={showFiles && !launcher ? "reveal" : "folder"} />
+          {t("common.files")}
           {changes.length > 0 && <small className="workbench-files-count">{changes.length}</small>}
         </TooltipButton>
         <div
@@ -641,7 +625,7 @@ export function WorkbenchPanel({
                 else if (e.key === "F2" && surface.kind === "browser") { e.preventDefault(); setRenaming(keyOf(surface)); }
               }}
             >
-              <WorkbenchTabIcon surface={surface} />
+              {surface.kind === "wiki" ? <StudioIcon name="book" /> : <WorkbenchTabIcon surface={surface} />}
               <span className="workbench-tab-name">{labelFor(surface)}</span>
               {fitted[keyOf(surface)]?.narrow && <span className="workbench-tab-short" aria-hidden="true">{shortTitle(labelFor(surface))}</span>}
               {surface.kind === "terminal" && surface.busy && <i className="workbench-tab-busy" aria-hidden />}
@@ -686,7 +670,7 @@ export function WorkbenchPanel({
         >
           <StudioIcon name="plus" />
         </TooltipButton>
-        {fullMode && <BrowserFullToggle {...fullMode} />}
+        {fullMode && <BrowserFullToggle {...fullMode} onToggle={() => flipFull(frame.current, fullMode.onToggle)} />}
         {onDismiss && (
           <TooltipButton className="workbench-dismiss" data-action="workbench.dismiss" aria-label={t("app.close_workbench")} title={t("app.close_workbench")} onClick={() => slideAway(frame.current, onDismiss)}>
             <StudioIcon name="close" />
@@ -712,7 +696,7 @@ export function WorkbenchPanel({
               key={String(launcher)} focus={launcher}
               changes={changes.length}
               onFiles={chooseFiles}
-              onBrowser={() => void addBrowser()} onTerminal={() => void terminals.open()}
+              onBrowser={() => void addBrowser()} onTerminal={() => void terminals.open()} onWiki={openWiki}
               recent={recentFiles} onOpenFile={openFile}
             />
           )}
@@ -732,6 +716,7 @@ export function WorkbenchPanel({
             <WorkbenchChangesPage port={port} changes={changes} branch={gitRepos.repos.find((r) => r.dir === "")?.branch} shown={shown && !launcher}
               remote={remote} onOpen={openDiff} onChanged={onTreeChanged} />
           )}
+          {active?.kind === "wiki" && <WorkbenchWiki hub={hub} root={workspaceRoot} />}
           {active?.kind === "job" && <JobRunView key={active.id} port={port} id={active.id} name={active.name} shown={shown && !launcher} />}
           {active?.kind === "agent" && <AgentRunView key={active.ref} port={port} run={active} shown={shown && !launcher} onShowCall={onShowCall} />}
           {active?.kind === "file" && (

@@ -526,7 +526,7 @@ export class MockPort extends MockWorkspace implements AgentPort {
   // The real kernel holds a mid-turn line until the next tool boundary, and
   // that wait is the only window in which taking it back means anything. A
   // fixture that echoed it at once made the state undesignable.
-  async steer(text: string): Promise<Queued> {
+  async steer(text: string, _opts?: { origin?: "host" }): Promise<Queued> {
     if (this.queuePaused) return this.queueFollowup(text);
     const itemId = `inbox-${this.queued.size + 1}-${Date.now()}`;
     const at = window.setTimeout(() => {

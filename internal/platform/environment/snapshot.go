@@ -25,10 +25,11 @@ import (
 // same machine — on identical bytes until the snapshot ages out.
 const probeSnapshotTTL = 24 * time.Hour
 
-// 2: results carry the executable they resolved to, and the fingerprint keys
-// on PATH rather than on the workspace's deny roots. A v1 file describes one
-// workspace and cannot be checked against another's, so it is not read.
-const probeSnapshotVersion = 2
+// 2: results carry the resolved executable; fingerprint keys on PATH, not roots.
+// 3: results carry version-manager discoveries (OtherVersions/InstalledOffPath)
+// and the fingerprint keys on extra paths; v2 predates these and renders a
+// different prefix, so it is not read.
+const probeSnapshotVersion = 3
 
 type probeSnapshot struct {
 	Version     int           `json:"version"`

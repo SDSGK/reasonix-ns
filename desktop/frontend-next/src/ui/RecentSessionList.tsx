@@ -1,6 +1,8 @@
-// The "Recent" tab: conversations ordered by last activity, shown inline as a
-// clickable list. This is deliberately not a search and not a dialog — the
-// person switching to this tab wants the newest conversations, not a query.
+// The "Recent" tab: conversations ordered by how loudly they ask for attention
+// (running, needs you, failed), then by last activity. Shown inline as a
+// clickable list, not a search — the person wants the conversations that need
+// them, newest among the rest. Row motion is the same .sessrow language the
+// project tree uses, so the state reads identically in both places.
 
 import { useRef, type KeyboardEvent } from "react";
 import { t } from "../i18n";
@@ -8,8 +10,7 @@ import type { HubPort, TreeSession, TreeWorkspace } from "../port/hub";
 import type { RemoteHost } from "../port/remote";
 import { SessionAge } from "./SessionAge";
 import { StudioIcon } from "./StudioIcon";
-import { useRecentSessions } from "./useRecentSessions";
-import { TREE_PAGE } from "./treewindow";
+import { attentionOf, useRecentSessions } from "./useRecentSessions";
 
 interface Props {
   hub: HubPort;
@@ -18,8 +19,19 @@ interface Props {
   onPick: (host: string, workspace: TreeWorkspace, session: TreeSession) => Promise<void>;
 }
 
+/** One count chip; colour comes from the same attention rank as its rows. */
+function CountChip({ attention, n }: { attention: "running" | "awaiting" | "failed"; n: number }) {
+  if (!n) return null;
+  const label = attention === "running" ? t("session.recent_running_n", { n })
+    : attention === "awaiting" ? t("session.recent_awaiting_n", { n })
+      : t("session.recent_failed_n", { n });
+  return <span className="recent-count" data-count={attention}>
+    <i className="recent-count-dot" aria-hidden="true" />{label}
+  </span>;
+}
+
 export function RecentSessionList({ hub, hosts, runs = {}, onPick }: Props) {
-  const list = useRecentSessions(hub);
+  const list = useRecentSessions(hub, runs);
   const box = useRef<HTMLDivElement>(null);
   const startOfToday = new Date().setHours(0, 0, 0, 0);
   const isToday = (at?: number) => !!at && at >= startOfToday;
@@ -46,6 +58,8 @@ export function RecentSessionList({ hub, hosts, runs = {}, onPick }: Props) {
     }
   };
 
+  const shownCounts = list.counts.running + list.counts.awaiting + list.counts.failed;
+
   return (
     <div className="recent-inline" ref={box}>
       {hosts.some((host) => !host.disabled) && (
@@ -56,29 +70,42 @@ export function RecentSessionList({ hub, hosts, runs = {}, onPick }: Props) {
           </select>
         </div>
       )}
+      {shownCounts > 0 && <div className="recent-counts" aria-label={t("session.recent_attention")}>
+        <CountChip attention="running" n={list.counts.running} />
+        <CountChip attention="awaiting" n={list.counts.awaiting} />
+        <CountChip attention="failed" n={list.counts.failed} />
+      </div>}
       <div className="recent-inline-list" aria-busy={list.busy} data-busy={list.busy ? "" : undefined} onKeyDown={walkRows}>
-        {list.busy && <p className="picknote" role="status">{t("session.reading_sessions")}</p>}
+        {list.busy && <p className="picknote recent-loading" role="status"><i className="recent-spinner" aria-hidden="true" />{t("session.reading_sessions")}</p>}
         {!list.busy && !list.error && !list.rows.length && <p className="pickempty">{t("common.nothing_matches")}</p>}
-        {!list.busy && !list.error && list.rows.map(({ ws, session }, i) => [
-          (i === 0 || isToday(list.rows[i - 1].session.lastActiveAt) !== isToday(session.lastActiveAt))
-            && <p key={`g${session.path}`} className="recent-group">{t(isToday(session.lastActiveAt) ? "common.today" : "session.earlier")}</p>,
-          <button key={session.path} className="pickrow recent-session" disabled={list.opening}
-            data-action="session.open" data-target={session.path} aria-label={`${session.title || session.name} · ${ws.name}`}
-            title={`${session.workspaceRoot || ws.root}\n${session.path}`} onClick={() => void pick(ws, session)}>
-            <StudioIcon name="chat" />
-            <span className="recent-session-text"><b>{session.title || session.name}</b><small>{ws.name} · {session.workspaceRoot || ws.root}</small></span>
-            {session.runtimeId && (runs[session.runtimeId]?.run === "running" || runs[session.runtimeId]?.run === "halt")
-              ? <span className="sessword" data-run={runs[session.runtimeId].run}>{t(runs[session.runtimeId].run === "running" ? "common.running" : "session.needs_you")}</span>
-              : <SessionAge at={session.lastActiveAt} />}
-          </button>,
-        ])}
+        {!list.busy && !list.error && list.rows.map(({ ws, session }, i) => {
+          const attention = attentionOf(session, runs);
+          // Only a live "needs you" gets a colour. Finished conversations are
+          // plain rows: painting every settled session green made the whole
+          // history glow and drowned out the one that needs attention.
+          const outcome = attention === "awaiting" ? "awaiting" : undefined;
+          return [
+            (i === 0 || isToday(list.rows[i - 1].session.lastActiveAt) !== isToday(session.lastActiveAt))
+              && <p key={`g${session.path}`} className="recent-group">{t(isToday(session.lastActiveAt) ? "common.today" : "session.earlier")}</p>,
+            <button key={session.path} className="pickrow recent-session sessrow" disabled={list.opening}
+              data-action="session.open" data-target={session.path} aria-label={`${session.title || session.name} · ${ws.name}`}
+              title={`${session.workspaceRoot || ws.root}\n${session.path}`} onClick={() => void pick(ws, session)}
+              data-run={attention === "running" ? "running" : undefined}
+              data-outcome={outcome}>
+              <StudioIcon name="chat" />
+              <span className="recent-session-text"><b>{session.title || session.name}</b><small>{ws.name} · {session.workspaceRoot || ws.root}</small></span>
+              {attention === "running" || attention === "awaiting"
+                ? <span className="sessword" data-run={attention === "running" ? "running" : "halt"}>{t(attention === "running" ? "common.running" : "session.needs_you")}</span>
+                : <SessionAge at={session.lastActiveAt} />}
+            </button>,
+          ];
+        })}
         {list.error && <><p className="picknote" role="alert">{list.error}</p><button className="pickgo" data-action="session.recent-retry" onClick={() => list.setRetry((n) => n + 1)}>{t("common.retry")}</button></>}
       </div>
-      <div className="recent-inline-pages">
-        <button data-action="session.recent-page" data-value="previous" disabled={list.busy || list.opening || list.offset === 0} onClick={list.pageBack}>{t("common.previous_page")}</button>
-        <span className="recent-page">{t("session.page_n", { n: list.offset / TREE_PAGE + 1 })}</span>
-        <button data-action="session.recent-page" data-value="next" disabled={list.busy || list.opening || !!list.error || list.remaining === 0} onClick={list.pageNext}>{t("common.next_page")}</button>
-      </div>
+      {!list.showHistory && !list.busy && !list.error && list.rows.length > 0
+        && <div className="recent-inline-pages">
+          <button className="pickgo" data-action="session.load-history" onClick={() => list.setShowHistory(true)}>{t("session.load_history")}</button>
+        </div>}
     </div>
   );
 }

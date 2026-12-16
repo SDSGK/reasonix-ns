@@ -274,8 +274,8 @@
   }
 
   .slashmenu .mlist { overflow-y: auto; min-height: 0 }
-  .slashmenu .lb { font-family: var(--mono) }
-  .slashmenu .ah { margin-left: 6px; font: var(--w-reg) var(--fs-meta) var(--mono); font-style: normal; color: var(--faint) }
+  .slashmenu .lb { font-family: var(--mono); display: flex; align-items: baseline; max-width: 100%; white-space: nowrap }
+  .slashmenu .lb-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } /* keep chevron on one line; composer.css's flex:none sits higher */ .slashmenu .ah { flex: none; margin-left: 6px; font: var(--w-reg) var(--fs-meta) var(--mono); font-style: normal; color: var(--faint) }
 
   .slashmenu .mi[data-on] .ah { color: var(--accent-ink) }
 
@@ -4762,8 +4762,8 @@
   .nowbtn:hover { color: var(--err-ink) }
 
   .sessmore {
-    width: 100%; padding: 5px 9px 7px 22px; border: 0; background: none; cursor: pointer;
-    text-align: left; font: var(--w-reg) var(--fs-meta) var(--ui); color: var(--ghost);
+    width: 100%; padding: 5px 9px 7px; border: 0; background: none; cursor: pointer;
+    text-align: center; font: var(--w-reg) var(--fs-micro) var(--ui); color: var(--ghost);
     transition: color var(--m-line), background var(--m-line);
   }
   .sessmore:hover { color: var(--text); background: var(--overlay) }

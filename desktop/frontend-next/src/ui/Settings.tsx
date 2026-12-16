@@ -25,6 +25,7 @@ import { ChatDisplaySettings } from "./ChatDisplaySettings";
 import { OpsSettings } from "./OpsSettings";
 import { AccountSettings } from "./AccountSettings";
 import { ConnectSettings } from "./ConnectSettings";
+import { EnvironmentSettings } from "./EnvironmentSettings";
 import { SafetySettings } from "./SafetySettings";
 import { applyChoice } from "./allowAll";
 import { plainRow } from "./approvals";
@@ -295,6 +296,7 @@ export function Settings({ hub, onError, port, networkPort, localWorkspacePort, 
     hooks: hookCount ? t("common.n_2", { n: hookCount }) : t("common.off"),
     ext: broken ? t("settings.n_with_problems", { n: broken }) : packages.length ? t("settings.n_packages", { n: packages.length }) : `${looseMcp.length + looseOn}`,
     network: netMode,
+    environment: "",
     remote: remoteTally,
     memory: memCount ? t("common.n_2", { n: memCount }) : "",
     usage: tally.usage ?? "",
@@ -572,6 +574,7 @@ export function Settings({ hub, onError, port, networkPort, localWorkspacePort, 
           {at === "network" && (
             <ConnectSettings port={port} networkPort={networkPort ?? port} host={networkHost ?? ""} hub={hub} onError={onError} remote={shown("remote")} />
           )}
+          {at === "environment" && <EnvironmentSettings port={port} />}
 
           {at === "account" && <AccountSettings port={port} homePort={homePort} state={acct} unread={accountUnread} reload={reloadAccount} />}
           {at === "storage" && (

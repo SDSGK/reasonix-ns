@@ -1,8 +1,14 @@
 :where(.image-trigger) { display: inline-grid; place-items: center; padding: 0; border: 0; font: inherit; color: inherit; background: transparent; cursor: zoom-in }
 .image-trigger:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px }
 .image-trigger:disabled { cursor: default }
+/* Layer contract (low to high): chrome/menu 60 → composer expand + palette 1000
+   → image preview 1050 → preset confirm veil 1100 → module picker 1150.
+   The viewer is portaled to document.body, but so is the expanded composer;
+   without a layer above 1000 the preview is painted underneath the expand
+   backdrop. 1050 clears that layer while staying below the confirm/picker
+   layers, so those never lose their own top spot. */
 .image-preview {
-  position: fixed; inset: var(--chrome-h, 39px) 0 0; z-index: 60;
+  position: fixed; inset: var(--chrome-h, 39px) 0 0; z-index: 1050;
   display: grid; grid-template-rows: 36px minmax(0, 1fr) auto; gap: 12px; padding: 10px 12px;
   background: rgb(20 22 20 / .82); color: #f4f2ea;
   -webkit-backdrop-filter: blur(14px) saturate(.92); backdrop-filter: blur(14px) saturate(.92);

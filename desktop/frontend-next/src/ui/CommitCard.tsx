@@ -20,6 +20,21 @@ const DRAFT_NOTE: Record<CommitDraftFailure, string> = {
   model_failed: "workbench.the_model_failed_to_draft",
 };
 
+// Only fixed reason codes cross the API. Never print the matched text: the
+// kernel reports a location, and that is all this card has to show.
+function secretReason(reason: string): string {
+  switch (reason) {
+    case "private_key":
+      return t("workbench.secret_reason_private_key");
+    case "credential_pattern":
+      return t("workbench.secret_reason_credential_pattern");
+    case "sensitive_file_name":
+      return t("workbench.secret_reason_file_name");
+    default:
+      return t("workbench.secret_reason_reported");
+  }
+}
+
 // A proposal, not an action: the model drafts for what is staged, the person
 // edits, and only the confirm button records a local commit. Nothing here stages
 // a file or pushes.
@@ -100,7 +115,8 @@ export function useCommitCard(port: AgentPort, onCommitted: () => void, repo?: s
 
   const { proposal, message, ack, committing, error } = state;
   const sensitive = proposal.files.filter((f) => f.sensitive).map((f) => f.path);
-  const warned = sensitive.length > 0 || proposal.contentSecrets;
+  const secretHits = proposal.secretHits ?? [];
+  const warned = sensitive.length > 0 || proposal.contentSecrets || secretHits.length > 0;
   const set = (patch: Partial<typeof state>) => setState({ ...state, ...patch });
   const confirm = () => {
     set({ committing: true, error: undefined });
@@ -138,6 +154,17 @@ export function useCommitCard(port: AgentPort, onCommitted: () => void, repo?: s
         <div className="commit-warn" role="alert">
           {sensitive.length > 0 && <p>{t("workbench.may_contain_secrets_files", { files: sensitive.join(", ") })}</p>}
           {proposal.contentSecrets && <p>{t("workbench.added_lines_contain_values_shaped")}</p>}
+          {secretHits.length > 0 && (
+            <ul className="commit-secret-hits">
+              {secretHits.map((hit, i) => (
+                <li key={`${hit.path}:${hit.line}:${hit.reason}:${i}`}>
+                  {hit.line > 0
+                    ? t("workbench.suspected_secret_at", { path: hit.path, line: String(hit.line), reason: secretReason(hit.reason) })
+                    : t("workbench.suspected_secret_file_at", { path: hit.path, reason: secretReason(hit.reason) })}
+                </li>
+              ))}
+            </ul>
+          )}
           <label>
             <input type="checkbox" data-action="commit.acknowledge" checked={ack} disabled={committing} onChange={(e) => set({ ack: e.target.checked })} />
             {t("workbench.i_confirm_these_can_be")}

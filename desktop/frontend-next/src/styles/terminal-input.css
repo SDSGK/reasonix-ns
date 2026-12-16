@@ -1,0 +1,28 @@
+/* Command hints for the person's own terminal. Lives apart from app.css /
+   studio.css so the terminal task never competes for the shared files. */
+
+.term-body {
+  position: relative;
+}
+
+.term-hints {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 3px 8px;
+  font-family: var(--mono, ui-monospace, Menlo, Consolas, monospace);
+  font-size: 0.85em;
+  line-height: 1.4;
+  color: var(--muted, #5e625c);
+  background: color-mix(in srgb, var(--raised, #fff) 92%, transparent);
+  border-top: 1px solid var(--line, rgba(0, 0, 0, 0.08));
+  pointer-events: none;
+}
+
+.term-hint {
+  white-space: pre;
+}

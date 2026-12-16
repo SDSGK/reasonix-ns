@@ -1,13 +1,11 @@
 import { useCallback, useId, useRef, useState, type CSSProperties } from "react";
-import { plural, t } from "../i18n";
-import { money, tokens } from "../i18n/format";
-import type { WorkspaceChange } from "../port/workspace";
+import { t } from "../i18n";
+import { money } from "../i18n/format";
 import type { ContextBreakdown, JobEntry, JobOutput, McpEntry, SessionUsage } from "../port/port";
 import type { CostQuote } from "../port/wire";
 import type { ProcessEntry } from "../port/process";
 import { cacheRate as rateOf } from "../state/overview";
 import { SessionOverviewCard } from "./SessionOverviewCard";
-import { totalsOf } from "./ChangedFilesPill";
 import type { CurrencyAmount, Metrics } from "../state/session_types";
 import { DeckChips, type Deck } from "./DeckChips";
 import { ContextSummaryCard } from "./ContextSummaryCard";
@@ -20,9 +18,10 @@ import type { Tariff } from "../port/session";
 import { setHidesAmounts } from "../state/prefs";
 import { MASK, type Wallet } from "./wallet";
 import type { SpeedSummary } from "./speed";
+import { RollingNumber } from "./RollingNumber";
 
 /** The numbers about this turn, in one row under the composer. */
-export function MeterRail({ tps, trail, running, speed, metrics, ctx, mcp, compact, cost, turnCost = [], wallet, hideAmounts, jobs, onSettings, onCancelJob, onReadJob, onReadProcesses, onClearJobs, onOpenJob, usage, quote, tariff, onTariffFlip, changes, onOpenChanges }: {
+export function MeterRail({ tps, trail, running, speed, metrics, ctx, mcp, compact, cost, turnCost = [], wallet, hideAmounts, jobs, onSettings, onCancelJob, onReadJob, onReadProcesses, onClearJobs, onOpenJob, usage, quote, tariff, onTariffFlip }: {
   tps: number;
   trail: number[];
   running: boolean;
@@ -48,10 +47,6 @@ export function MeterRail({ tps, trail, running, speed, metrics, ctx, mcp, compa
   quote?: CostQuote;
   tariff?: Tariff;
   onTariffFlip?: () => void;
-  // The workspace's whole uncommitted diff, not just this turn. The same
-  // reading the workbench change list uses, so the footer and the list agree.
-  changes?: readonly WorkspaceChange[];
-  onOpenChanges?: () => void;
 }) {
   const speedDetailId = useId();
   const [meterOpen, setMeterOpen] = useState(false);
@@ -68,7 +63,6 @@ export function MeterRail({ tps, trail, running, speed, metrics, ctx, mcp, compa
   const ratio = usage && usage.requests > 0 ? rateOf(usage.cacheHit, usage.cacheMiss, usage.cacheUnknown ?? 0) : rateOf(metrics.hit, metrics.miss);
   const cacheRate = ratio === null ? null : Math.floor(ratio * 100);
   const contextPercent = ctx && ctx.window > 0 ? Math.min(100, Math.round((ctx.used / ctx.window) * 100)) : 0;
-  const changeTotals = changes && changes.length > 0 ? totalsOf(changes) : null;
   return (
     <div className="studio-meterrail" ref={meterRef} aria-label={t("composer.run_metrics")}>
       <div className="studio-speed-anchor">
@@ -85,9 +79,9 @@ export function MeterRail({ tps, trail, running, speed, metrics, ctx, mcp, compa
           <header><b>{t("composer.generation_speed")}</b><small>{running ? t("composer.live") : t("composer.latest_run")}</small></header>
           <dl>
             <div><dt>{t("composer.current_rate")}</dt><dd>{tps > 0 ? `${tps.toFixed(1)} tok/s` : "—"}</dd></div>
-            <div><dt>{t("composer.run_average")}</dt><dd>{speed.average > 0 ? `${speed.average.toFixed(1)} tok/s` : "—"}</dd></div>
+            <div><dt>{t("composer.run_average")}</dt><dd>{speed.average > 0 ? <>{speed.average.toFixed(1)} tok/s</> : "—"}</dd></div>
             <div><dt>{t("composer.time_to_first_token")}</dt><dd>{speed.firstToken > 0 ? `${speed.firstToken.toFixed(2)}s` : "—"}</dd></div>
-            <div><dt>{t("composer.run_output")}</dt><dd>{speed.output > 0 ? t("{n} tokens", { n: speed.output.toLocaleString() }) : "—"}</dd></div>
+            <div><dt>{t("composer.run_output")}</dt><dd>{speed.output > 0 ? <><RollingNumber value={speed.output} format={(n) => n.toLocaleString()} /> {t("panels.tokens")}</> : "—"}</dd></div>
             <div><dt>{t("composer.model_time")}</dt><dd>{speed.modelSeconds > 0 ? `${speed.modelSeconds.toFixed(1)}s` : "—"}</dd></div>
           </dl>
           <p>{t("composer.current_rate_estimates_the_latest")}</p>
@@ -120,22 +114,6 @@ export function MeterRail({ tps, trail, running, speed, metrics, ctx, mcp, compa
       {cost.length > 0 && turnCost.some((m) => m.amount > 0) && <span className="studio-meter-cost"><span>{t("composer.this_turn")}</span>{hideAmounts ? <b>{MASK}</b> : turnCost.map((m) => <b key={m.currency}>{money(m.amount, m.currency)}</b>)}</span>}
       <button className="studio-meter-mask" type="button" data-action="metrics.hide-amounts" aria-pressed={hideAmounts} aria-label={hideAmounts ? t("composer.show_amounts") : t("composer.hide_amounts")} title={hideAmounts ? t("composer.show_amounts") : t("composer.hide_amounts")} onClick={() => setHidesAmounts(!hideAmounts)}><StudioIcon name={hideAmounts ? "eyeoff" : "eye"} /></button>
       {wallet.kind === "read" && <button className="studio-meter-wallet" data-short={wallet.reading.available ? undefined : "true"} title={wallet.reading.available ? undefined : t("common.insufficient_balance")} data-action="settings.section" data-value="usage" aria-label={wallet.reading.available ? t("composer.view_wallet_balance") : `${t("composer.view_wallet_balance")}, ${t("common.insufficient_balance")}`} onClick={() => onSettings("spend")}><StudioIcon name="wallet" /><b>{hideAmounts ? MASK : wallet.reading.display}</b></button>}
-      {changeTotals && (() => {
-        const label = plural(changeTotals.files, "composer.n_1_file_changed", "composer.n_files_changed", { n: tokens(changeTotals.files) });
-        const aria = changeTotals.counted
-          ? t("composer.label_up_lines_added_down", { label, up: changeTotals.insertions, down: changeTotals.deletions })
-          : t("composer.label_open_file_changes", { label });
-        return (
-          <button className="studio-meter-changes" type="button" data-action="changes.open" aria-label={aria} title={t("composer.view_file_changes")} onClick={onOpenChanges}>
-            <StudioIcon name="fileEdit" />
-            <span>{label}</span>
-            {changeTotals.counted && <>
-              <i data-io="up">+{tokens(changeTotals.insertions)}</i>
-              <i data-io="down">−{tokens(changeTotals.deletions)}</i>
-            </>}
-          </button>
-        );
-      })()}
       <DeckChips jobs={jobs} open={deck} onOpen={setDeck} onCancelJob={onCancelJob} onReadJob={onReadJob} onReadProcesses={onReadProcesses} onClearJobs={onClearJobs} onOpenJob={onOpenJob} />
     </div>
   );

@@ -78,10 +78,16 @@ func buildPromptAssembly(ctx context.Context, opts Options, cfg *config.Config, 
 		if label := shell.Description(); label != "" {
 			shellLabel = label
 		}
+		probes := environment.DefaultProbes()
+		if len(cfg.Environment.Probes) > 0 {
+			probes = cfg.Environment.Probes
+		}
 		envSection := environment.FormatSection(
-			environment.RunProbesWithOptions(ctx, environment.DefaultProbes(), environment.ProbeOptions{
-				Overrides: cfg.Environment.Tools,
-				DenyRoots: []string{root},
+			environment.RunProbesWithOptions(ctx, probes, environment.ProbeOptions{
+				Overrides:      cfg.Environment.Tools,
+				DenyRoots:      []string{root},
+				ScanToolchains: true,
+				ExtraPaths:     cfg.Environment.ExtraPaths,
 				// This section sits inside the cached prefix, so re-probing
 				// per boot let transient flaps (timeouts, PATH drift) rewrite
 				// it and cold-start every session's cache.

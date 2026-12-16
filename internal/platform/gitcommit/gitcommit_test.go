@@ -372,6 +372,60 @@ func TestCredentialStraddlingAChunkEdgeIsNotMissed(t *testing.T) {
 	}
 }
 
+func TestStagedReportsCredentialLocationInTheNewFile(t *testing.T) {
+	dir, repo := fixture(t)
+	base := "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten\n"
+	write(t, dir, "positions.go", base)
+	run(t, dir, "add", "positions.go")
+	run(t, dir, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "base")
+	// The value is assembled at run time: the test source never holds a full
+	// credential, and the hit must carry only its location.
+	value := "sk-" + "AAAAAAAAAAAAAAAAAAAAAAAA"
+	changed := "one\ntwo\nthree\nfour\nfive\nsix\nseven\nKEY = \"" + value + "\"\nnine\nten\n"
+	write(t, dir, "positions.go", changed)
+	run(t, dir, "add", "positions.go")
+
+	snap, err := Staged(context.Background(), repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !snap.ContentSecrets {
+		t.Fatal("ContentSecrets is false for a credential-shaped added line")
+	}
+	found := false
+	for _, hit := range snap.SecretHits {
+		if hit.Path == "positions.go" && hit.Line == 8 && hit.Reason == "credential_pattern" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("no path:line hit for the added credential: %+v", snap.SecretHits)
+	}
+}
+
+func TestStagedReportsPemAndFileNameHits(t *testing.T) {
+	dir, repo := fixture(t)
+	marker := "-----BEGIN " + "RSA PRIVATE KEY" + "-----"
+	write(t, dir, ".env", "plain=value\n")
+	write(t, dir, "keys.txt", "header\n"+marker+"\ntrailer\n")
+	run(t, dir, "add", ".env", "keys.txt")
+
+	snap, err := Staged(context.Background(), repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]int{}
+	for _, hit := range snap.SecretHits {
+		got[hit.Path+"/"+hit.Reason] = hit.Line
+	}
+	if line, ok := got[".env/sensitive_file_name"]; !ok || line != 0 {
+		t.Fatalf("sensitive file name hit: line=%d present=%v (%+v)", line, ok, snap.SecretHits)
+	}
+	if line, ok := got["keys.txt/private_key"]; !ok || line != 2 {
+		t.Fatalf("private key hit: line=%d present=%v (%+v)", line, ok, snap.SecretHits)
+	}
+}
+
 func reopen(t *testing.T, dir string) gitcmd.Repo {
 	t.Helper()
 	repo, err := gitcmd.Open(context.Background(), dir)

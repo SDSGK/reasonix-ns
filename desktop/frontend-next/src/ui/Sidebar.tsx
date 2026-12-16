@@ -24,6 +24,8 @@ import { Workspaces } from "./Workspaces";
 import { OpenProject } from "./OpenProject";
 import type { TreePaging, TreeView } from "./treewindow";
 import { useFileDrop } from "./filedrop";
+import { sidebarFileTree, type SidebarView } from "./ProjectsHeader";
+import { AddWorkspaceDialog } from "./AddWorkspaceDialog";
 import type { PaneView } from "../state/paneview";
 import { RecentSessionList } from "./RecentSessionList";
 import { sessionRuntime, type SessionScope } from "./sessionScope";
@@ -141,7 +143,13 @@ function SidebarView({
 
   const [palette, setPalette] = useState(false);
   const [projectPicker, setProjectPicker] = useState(false);
-  const [view, setView] = useState<"projects" | "recent">("projects");
+  const [view, setView] = useState<SidebarView>("projects");
+  // File-tree folds are keyed apart from project folds: switching tabs must
+  // never collapse somebody's conversation list, or reopen a tree they shut.
+  const [fileFolded, setFileFolded] = useState<Set<string>>(() => new Set());
+  const [newFileOpen, setNewFileOpen] = useState(false);
+  const [newFileName, setNewFileName] = useState("");
+  const [draftFiles, setDraftFiles] = useState<Record<string, string[]>>({});
   const [located, setLocated] = useState<{ target: string } | null>(null);
   const locatedOnce = useRef<typeof located>(null);
   const [folded, setFolded] = useSidebarFolds();
@@ -256,6 +264,39 @@ function SidebarView({
     ? new Set([...folded].filter((key) => !foldable.includes(key))) : new Set([...folded, ...foldable])),
   [allFolded, folded, foldable, setFolded]);
 
+  const fileRoots = useMemo(() => tree.map((ws) => ws.root), [tree]);
+  const filesAllFolded = fileRoots.length > 0 && fileRoots.every((root) => fileFolded.has(root));
+  const onFileFold = useCallback((root: string, shut: boolean) => setFileFolded((prev) => {
+    const next = new Set(prev);
+    if (shut) next.add(root); else next.delete(root);
+    return next;
+  }), []);
+  const toggleAllFiles = useCallback(() => setFileFolded(filesAllFolded ? new Set() : new Set(fileRoots)), [filesAllFolded, fileRoots]);
+  const changeView = useCallback((next: SidebarView) => {
+    if (next === "files" && view !== "files") {
+      // The focused project arrives already open one level; the rest wait.
+      setFileFolded(new Set(tree
+        .filter((ws) => !activeWorkspace || !workspaceContains(ws, activeWorkspace.root))
+        .map((ws) => ws.root)));
+    }
+    setView(next);
+  }, [view, tree, activeWorkspace]);
+  const openFileFromRail = useCallback((path: string) => {
+    onView("browser");
+    sidebarFileTree.requestFile(path);
+  }, [onView]);
+  const createFile = useCallback(() => {
+    const name = newFileName.trim().replace(/^\/+/, "");
+    const root = activeWorkspace?.root ?? tree[0]?.root ?? "";
+    if (!name || name.includes("..") || !root) return;
+    const path = `${root.replace(/[\\/]+$/, "")}/${name}`;
+    setDraftFiles((prev) => ({ ...prev, [root]: [...(prev[root] ?? []), name] }));
+    setFileFolded((prev) => { const next = new Set(prev); next.delete(root); return next; });
+    setNewFileName("");
+    setNewFileOpen(false);
+    openFileFromRail(path);
+  }, [newFileName, activeWorkspace, tree, openFileFromRail]);
+
   const pickRecent = useCallback(async (host: string, workspace: TreeWorkspace, session: TreeSession) => {
     const held = sessionRuntime(session, runtimes, host);
     if (held) onFocusPane(held.id);
@@ -284,6 +325,7 @@ function SidebarView({
   const onPauseRow = useCallback((runtimeId: string) => onPause(runtimeId), [onPause]);
   const railAdder = useMemo(() => ({ ...adder, add: () => shownRemotes.length ? setProjectPicker(true) : adder.add() }),
     [adder, shownRemotes.length]);
+  const filesAdder = useMemo(() => ({ ...railAdder, add: () => setNewFileOpen(true) }), [railAdder]);
   const remoteRows = useMemo(() => shownRemotes.some((host) => remoteWorkspaces(host, remoteTrees[host.name]).length > 0 || runtimes.some((rt) => rt.host === host.name)) ? (
     <RemoteHosts
       hub={hub}
@@ -381,12 +423,17 @@ function SidebarView({
         runtimes={runtimes}
         active={active}
         folded={folded}
-        onToggleAll={toggleAll}
-        allFolded={allFolded}
+        onToggleAll={view === "files" ? toggleAllFiles : toggleAll}
+        allFolded={view === "files" ? filesAllFolded : allFolded}
         view={view}
-        onView={setView}
+        onView={changeView}
         recentPane={recentPane}
-        canFold={foldable.length > 0}
+        canFold={view === "files" ? fileRoots.length > 0 : foldable.length > 0}
+        fileFolded={fileFolded}
+        onFileFold={onFileFold}
+        onOpenFile={openFileFromRail}
+        currentRoot={activeWorkspace?.root}
+        draftFiles={draftFiles}
         onFold={onFold}
         reload={reloadTree}
         retry={retry}
@@ -408,13 +455,21 @@ function SidebarView({
         onArchive={onArchive}
         onRename={onRename}
         onError={onError}
-        adder={railAdder}
+        adder={view === "files" ? filesAdder : railAdder}
       >
         {remoteRows}
       </Workspaces>
       </RailSearch>
       </RailFilterContext.Provider>
       </div>
+      {newFileOpen && (
+        <AddWorkspaceDialog mode="file" busy={false} sources={[]} icon="file" color="default" name=""
+          targetLabel={activeWorkspace?.name ?? tree[0]?.name ?? ""}
+          nameDraft={newFileName} onName={setNewFileName} onSubmit={createFile}
+          onClose={() => setNewFileOpen(false)}
+          onPickFolder={() => {}} onAddSource={() => {}} onRemoveSource={() => {}}
+          onIcon={() => {}} onColor={() => {}} />
+      )}
       {!navShown && <div className="railfoot">
         <UpdateNotice onOpen={() => onSettings("versions")} />
         <SidebarTools wallet={wallet} approval={approval} online={online} onSettings={onSettings} onFiles={onFiles} />

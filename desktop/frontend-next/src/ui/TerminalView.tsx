@@ -8,7 +8,8 @@ import { reason } from "../i18n/kernel";
 import type { AgentPort } from "../port/port";
 import type { ShellChoice, TerminalInfo, TerminalStream } from "../port/terminal";
 import { monoFamily, terminalTheme } from "./terminal_theme";
-import { noteSeen, seeNote, setTerminalSize, terminalSize, TERMINAL_SIZES } from "./terminal_prefs";
+import { commandHistory, completeCommand, noteSeen, rememberCommand, seeNote, setTerminalSize, terminalLineHeight, terminalSize, TERMINAL_SIZES } from "./terminal_prefs";
+import "../styles/terminal-input.css";
 import { StudioIcon } from "./StudioIcon";
 import { TerminalHead } from "./TerminalHead";
 
@@ -43,10 +44,13 @@ export function TerminalView({ port, info, shown, scheme, shells, onLoadShells, 
   const fit = useRef<FitAddon | null>(null);
   const stream = useRef<TerminalStream | null>(null);
   const watch = useRef<ResizeObserver | null>(null);
+  const refit = useRef<(() => void) | null>(null);
   const typed = useRef("");
+  const history = useRef<string[]>(commandHistory());
   const [exit, setExit] = useState<number | null>(null);
   const [note, setNote] = useState(() => !noteSeen());
   const [float, setFloat] = useState<Float | null>(null);
+  const [hints, setHints] = useState<string[]>([]);
   const [failure, setFailure] = useState("");
   const [size, setSize] = useState(terminalSize);
   const [round, setRound] = useState(0);
@@ -63,7 +67,7 @@ export function TerminalView({ port, info, shown, scheme, shells, onLoadShells, 
     if (!shown || term.current || !screen.current) return;
     const host = screen.current;
     const xterm = new Terminal({
-      fontFamily: monoFamily(host), fontSize: terminalSize(), lineHeight: 1.55, cursorBlink: true, scrollback: 5000,
+      fontFamily: monoFamily(host), fontSize: terminalSize(), lineHeight: terminalLineHeight(terminalSize()), cursorBlink: true, scrollback: 5000,
       theme: terminalTheme(host), allowProposedApi: false,
     });
     const fitter = new FitAddon();
@@ -77,6 +81,9 @@ export function TerminalView({ port, info, shown, scheme, shells, onLoadShells, 
     fit.current = fitter;
     fitter.fit();
     void port.resizeTerminal(info.id, xterm.cols, xterm.rows).catch(() => {});
+    // Every keystroke goes to the shell byte-for-byte, including Backspace
+    // (DEL, \x7f): the emulator never rewrites it into a space. The local copy
+    // only tracks the line for command submission, hints and Tab completion.
     xterm.onData((data) => {
       void port.terminalInput(info.id, data).catch(() => {});
       if (data.startsWith("\x1b")) return;
@@ -84,10 +91,16 @@ export function TerminalView({ port, info, shown, scheme, shells, onLoadShells, 
         if (ch === "\r") {
           const line = typed.current.trim();
           typed.current = "";
-          if (line) latest.current.onCommand(line);
+          setHints([]);
+          if (line) {
+            latest.current.onCommand(line);
+            rememberCommand(line);
+            history.current = commandHistory();
+          }
         } else if (ch === "\x7f") typed.current = typed.current.slice(0, -1);
         else if (ch >= " ") typed.current += ch;
       }
+      if (typed.current) setHints(completeCommand(typed.current, history.current)?.candidates ?? []);
     });
     xterm.onResize(({ cols, rows }) => void port.resizeTerminal(info.id, cols, rows).catch(() => {}));
     xterm.onSelectionChange(() => { if (!xterm.hasSelection()) setFloat((f) => (f?.url ? f : null)); });
@@ -96,15 +109,48 @@ export function TerminalView({ port, info, shown, scheme, shells, onLoadShells, 
         void navigator.clipboard.writeText(xterm.getSelection());
         return false;
       }
+      // Tab: complete the current word from built-ins and the person's history
+      // by sending the missing suffix as typed characters, so the shell's own
+      // readline line stays in sync. With no match, hand Tab back to the shell
+      // so its folder-name completion keeps working.
+      if (e.type === "keydown" && e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const hit = typed.current ? completeCommand(typed.current, history.current) : null;
+        if (hit?.suffix) {
+          typed.current += hit.suffix;
+          setHints(hit.candidates);
+          void port.terminalInput(info.id, hit.suffix).catch(() => {});
+          return false;
+        }
+        setHints(hit?.candidates ?? []);
+        return true;
+      }
       return true;
     });
     watch.current = new ResizeObserver(() => { if (host.offsetParent) fitter.fit(); });
     watch.current.observe(host);
+    // Zoom and DPR changes alter the character metrics without changing the
+    // box, so ResizeObserver alone misses them and the selection grid drifts
+    // from what was painted. Re-fit on both signals.
+    const doFit = () => { if (host.offsetParent) fitter.fit(); };
+    let query = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+    const onDpr = () => {
+      doFit();
+      query.removeEventListener("change", onDpr);
+      query = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+      query.addEventListener("change", onDpr);
+    };
+    window.addEventListener("resize", doFit);
+    query.addEventListener("change", onDpr);
+    refit.current = () => {
+      window.removeEventListener("resize", doFit);
+      query.removeEventListener("change", onDpr);
+    };
   }, [shown, port, info.id]);
 
   useEffect(() => () => {
     stream.current?.close();
     watch.current?.disconnect();
+    refit.current?.();
     term.current?.dispose();
     term.current = null;
   }, []);
@@ -119,6 +165,7 @@ export function TerminalView({ port, info, shown, scheme, shells, onLoadShells, 
     const xterm = term.current;
     if (!xterm) return;
     xterm.options.fontSize = size;
+    xterm.options.lineHeight = terminalLineHeight(size);
     fit.current?.fit();
   }, [size, shown]);
 
@@ -210,6 +257,11 @@ export function TerminalView({ port, info, shown, scheme, shells, onLoadShells, 
         onMouseDown={(e) => { if (float && !(e.target as HTMLElement).closest(".term-float")) setFloat(null); }}
         onKeyDown={dropFloat}>
         <div className="term-screen" ref={screen} role="log" aria-label={t("terminal.the_terminal")} />
+        {hints.length > 0 && (
+          <div className="term-hints" role="list">
+            {hints.slice(0, 6).map((cmd) => <span className="term-hint" role="listitem" key={cmd}>{cmd}</span>)}
+          </div>
+        )}
         {float && (
           <div className="term-float" role="menu" style={{ left: float.x, top: float.y }}>
             {float.url ? (

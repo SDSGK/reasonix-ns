@@ -16,6 +16,25 @@
   width: auto; height: 34px; padding: 0 8px; align-self: flex-end; border-radius: var(--r-md) var(--r-md) 0 0;
 }
 .workbench-tabs > :is(.workbench-files, .workbench-new):hover, .workbench-tabs > .workbench-files[aria-pressed="true"] { background: var(--overlay); color: var(--text); }
+
+/* The file-tree tab sits at the same level as the window tabs. Opening it
+   splits the workbench left/right, so it lights up exactly like a selected
+   window tab and shares one shaped outline with the tree below: the tab draws
+   the top half, the explorer the bottom half. One more click folds it away. */
+.workbench-tabs > .workbench-files[data-files-open] {
+  gap: 6px; padding: 0 10px;
+  border: 1px solid var(--border); border-bottom-color: var(--page);
+  background: var(--page); color: var(--text);
+  font: var(--w-med) var(--fs-ui)/1 var(--ui);
+}
+.workbench-tabs > .workbench-files[data-files-open] .studio-icon { width: 14px; height: 14px; }
+.workbench-tabs > .workbench-files[data-files-open] .workbench-files-count {
+  font: var(--w-semi) var(--fs-micro)/1 var(--ui);
+}
+.workbench[data-files-open] .workbench-body .workbench-explorer {
+  border-left: 1px solid var(--border); border-bottom: 1px solid var(--border); border-right: 1px solid var(--border);
+  border-radius: 0 0 var(--r-md) var(--r-md);
+}
 .workbench-tabs > :is(.workbench-files, .workbench-new) .studio-icon { width: 16px; height: 16px; }
 
 .workbench-tab {
@@ -62,7 +81,8 @@
 .workbench-tabs > .workbench-files[data-action="workbench.files"] { display: inline-flex; align-items: center; gap: 5px; }
 .workbench-files-count {
   min-width: 16px; height: 16px; box-sizing: border-box; padding: 0 4px; border-radius: var(--r-pill);
-  background: var(--text); color: var(--page); font: var(--w-semi) var(--fs-micro)/calc(16px * var(--fs-scale, 1)) var(--ui); text-align: center;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--overlay); color: var(--muted); font: var(--w-reg) var(--fs-micro)/1 var(--ui);
 }
 .workbench-tab[data-new] .workbench-tab-pick { padding-right: 12px; }
 .workbench-tabs > .workbench-dismiss {
@@ -178,8 +198,15 @@
 .workbench-diff:has(> .wb-diff) { padding: 0; }
 
 .workbench-tab { transition: background-color var(--t-line) ease, border-color var(--t-line) ease, color var(--t-line) ease; }
-.workbench-tab[data-enter] { animation: workbench-tab-in var(--t-card) var(--ease-out) both; }
-@keyframes workbench-tab-in { from { max-width: 0; opacity: 0; } }
+/* A new tab arrives like a browser window: it grows into its slot from a
+   slightly smaller, lower shape and fades in. The closing keyframe is driven
+   by leave() in workbench_motion.ts, which mirrors this shape on the way out. */
+.workbench-tab[data-enter] { animation: workbench-tab-in var(--t-panel) var(--ease-out) both; }
+@keyframes workbench-tab-in {
+  from { max-width: 0; opacity: 0; transform: translateY(5px) scale(.94); }
+  60% { opacity: 1; }
+  to { transform: none; }
+}
 .workbench-tab[data-live] .workbench-tab-pick::before { order: 2; background: var(--net); animation-duration: 1.6s; }
 .workbench-tab[data-dirty] .workbench-tab-close { opacity: 1; }
 .workbench-tab[data-dirty] .workbench-tab-close .studio-icon { display: none; }
@@ -243,6 +270,20 @@ svg.studio-icon[data-lang="sheet"] { color: var(--ok); }
 }
 .workbench-state-acts > button[data-weak]:hover, .bfail .bfail-acts > button:not(:first-child):hover { color: var(--text); }
 .bfail code { color: var(--faint); font: var(--w-reg) var(--fs-micro)/1.4 var(--mono); overflow-wrap: anywhere; }
+
+/* The wiki's generate/update action, both in the page header and in the empty
+   state, wears the same rounded rectangle as the other workbench actions.
+   Flex keeps the icon centred against the label instead of sitting on its
+   baseline. */
+.workbench-wiki-action {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 30px; padding: 0 14px; border: 1px solid var(--border); border-radius: var(--r-sm);
+  background: var(--raised); color: var(--text); font: var(--w-med) var(--fs-ui)/1 var(--ui); cursor: pointer;
+}
+.workbench-wiki-action > .studio-icon { width: 14px; height: 14px; flex: none; }
+.workbench-wiki-action:hover { background: var(--overlay); }
+.workbench-state-acts > .workbench-wiki-action { height: 30px; border: 1px solid var(--border); background: var(--raised); color: var(--text); font: var(--w-med) var(--fs-ui)/1 var(--ui); }
+.workbench-state-acts > .workbench-wiki-action:hover { background: var(--overlay); }
 
 .tabmenu { min-width: 220px; padding: 4px; }
 .tabmenu-head { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px 8px; margin-bottom: 2px; border-bottom: 1px solid var(--hair); }

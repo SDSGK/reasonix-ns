@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SideProgress } from "../port/side";
 import type { RuntimeView, TreeWorkspace, WorkspaceWiki } from "../port/hub";
-import { clearWikiSummary, subscribeWikiSummary, wikiSummaryRun, writeWikiSummary } from "./projectWikiSummary";
+import { clearWikiSummary, parseWikiAnswer, subscribeWikiSummary, wikiSummaryRun, writeWikiSummary } from "./projectWikiSummary";
 
 const ROOT = "/tmp/project";
 const WS: TreeWorkspace = { root: ROOT, name: "project" } as TreeWorkspace;
@@ -87,5 +87,65 @@ describe("the project wiki narrative", () => {
     expect(seen).toContain("scanning");
     expect(seen).toContain("writing");
     expect(seen).toContain("done");
+  });
+
+  it("keeps the two-argument save for a plain narrative", async () => {
+    const save = vi.fn(async () => ({ ...FACTS, summary: "written" }));
+    await writeWikiSummary({ ...hubWith(async () => "A project."), saveWorkspaceWikiSummary: save }, WS);
+    expect(save).toHaveBeenCalledWith(ROOT, "A project.");
+  });
+
+  it("passes parsed diagrams to the hub on save", async () => {
+    const answer = JSON.stringify({
+      summary: "A demo.",
+      diagrams: { architecture: { title: "Arch", mermaid: "flowchart TD\n  A-->B" } },
+    });
+    const save = vi.fn(async () => ({ ...FACTS, summary: "written" }));
+    await writeWikiSummary({ ...hubWith(async () => answer), saveWorkspaceWikiSummary: save }, WS);
+    expect(save).toHaveBeenCalledWith(ROOT, "A demo.", [
+      { kind: "architecture", title: "Arch", mermaid: "flowchart TD\n  A-->B" },
+    ]);
+    expect(wikiSummaryRun()?.phase).toBe("done");
+  });
+});
+
+describe("the wiki answer parser", () => {
+  it("reads strict JSON into a narrative and the three diagrams", () => {
+    const answer = JSON.stringify({
+      summary: "一个演示项目。",
+      diagrams: {
+        architecture: { title: "总体架构", mermaid: "flowchart TD\n  A-->B" },
+        flow: { title: "启动流程", mermaid: "flowchart LR\n  A-->B" },
+        sequence: { title: "登录时序", mermaid: "sequenceDiagram\n  A->>B: login" },
+      },
+    });
+    expect(parseWikiAnswer(answer)).toEqual({
+      summary: "一个演示项目。",
+      diagrams: [
+        { kind: "architecture", title: "总体架构", mermaid: "flowchart TD\n  A-->B" },
+        { kind: "flow", title: "启动流程", mermaid: "flowchart LR\n  A-->B" },
+        { kind: "sequence", title: "登录时序", mermaid: "sequenceDiagram\n  A->>B: login" },
+      ],
+    });
+  });
+
+  it("pulls JSON out of a code fence and ignores the preamble", () => {
+    const json = JSON.stringify({ summary: "A demo.", diagrams: { flow: { title: "Boot", mermaid: "flowchart LR\n A-->B" } } });
+    expect(parseWikiAnswer("Here is the wiki:\n```json\n" + json + "\n```")).toEqual({
+      summary: "A demo.",
+      diagrams: [{ kind: "flow", title: "Boot", mermaid: "flowchart LR\n A-->B" }],
+    });
+  });
+
+  it("falls back to the whole answer when the model writes prose, not JSON", () => {
+    const prose = "一个演示项目，用 Vite 和 Vue。";
+    expect(parseWikiAnswer(prose)).toEqual({ summary: prose });
+    expect(parseWikiAnswer("{not json}")).toEqual({ summary: "{not json}" });
+    expect(parseWikiAnswer('{"other":1}')).toEqual({ summary: '{"other":1}' });
+  });
+
+  it("keeps a JSON narrative even when no diagram could be drawn", () => {
+    expect(parseWikiAnswer(JSON.stringify({ summary: "A demo.", diagrams: {} }))).toEqual({ summary: "A demo." });
+    expect(parseWikiAnswer(JSON.stringify({ summary: "A demo.", diagrams: { flow: { title: "Boot" } } }))).toEqual({ summary: "A demo." });
   });
 });

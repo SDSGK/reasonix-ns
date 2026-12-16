@@ -22,6 +22,9 @@ type CommitProposal struct {
 	Files          []gitcommit.File `json:"files"`
 	Truncated      bool             `json:"truncated"`
 	ContentSecrets bool             `json:"contentSecrets"`
+	// SecretHits names where a secret-like value was seen. Locations only: no
+	// matched text is ever carried here. File-level hits have Line == 0.
+	SecretHits []gitcommit.SecretHit `json:"secretHits,omitempty"`
 	// DraftFailure says why Message is empty when the model could not draft one:
 	// the staged set above is still real, and the person writes the message.
 	DraftFailure string `json:"draftFailure,omitempty"`
@@ -109,13 +112,19 @@ func (c *Controller) ProposeCommit(ctx context.Context, repoDir string) (CommitP
 	} else if repoDir != "" {
 		workspace = filepath.Base(repo.WorkTree)
 	}
-	msg, err := c.committer.Generate(ctx, commitmsg.Input{
-		Files: files, Diff: snap.Diff, Truncated: snap.Truncated, Recent: snap.Recent, Workspace: workspace,
-	})
 	proposal := CommitProposal{
-		Message: msg, Fingerprint: snap.Fingerprint, Files: snap.Files,
+		Fingerprint: snap.Fingerprint, Files: snap.Files, SecretHits: snap.SecretHits,
 		Truncated: snap.Truncated || len(snap.Diff) > commitmsg.MaxDiffBytes, ContentSecrets: snap.ContentSecrets,
 	}
+	drafter := c.commitDrafter()
+	if drafter == nil {
+		proposal.DraftFailure = CommitDraftNoModel
+		return proposal, nil
+	}
+	msg, err := drafter.Generate(ctx, commitmsg.Input{
+		Files: files, Diff: snap.Diff, Truncated: snap.Truncated, Recent: snap.Recent, Workspace: workspace,
+	})
+	proposal.Message = msg
 	if err != nil {
 		// The person leaving is not a failed draft: nobody is left to read it.
 		if ctx.Err() != nil {

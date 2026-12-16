@@ -25,6 +25,8 @@ export type { MemoryEdit } from "./memory";
 export type { Money, UploadDay, UploadProvider, UploadReport, UsageDay, UsageHour, UsageModel, UsageProvider, UsageQuery, UsageReport } from "./usage";
 import type { CompactionSettings, Completion, CompletionItem, ModelEntry, ModelMode, ModelPrice, RoleAssignments, RoleOverride } from "./model";
 import type { NetworkProbe, NetworkSettings } from "./network";
+import type { EnvironmentPort } from "./environment";
+export type { EnvironmentReport, EnvironmentRuntime } from "./environment";
 import type { ApprovalDefault, ApprovalMode, WorkspaceTrust, ApprovalVerdict, BrowserTab, Checkpoint, HistoryMessage, HostTodo, JobEntry, JobOutput, Preset, RewindPlan, ToolOutputPage, RewindResult, RewindUndo, RewindScope, SessionEntry, SessionStatus, SessionUsage, SourceUsage, WalletLine, WalletReading, PlanAction } from "./session";
 import type { ContextBreakdown, ShellOption, ShellSettings } from "./shell";
 import type { SkillCatalog, SkillEntry, SkillUpdateChange, SkillUpdatePlan } from "./skill";
@@ -94,8 +96,7 @@ export interface ChipCall {
 export interface Queued {
   itemId: string;
   disposition?: string;
-  // The queue was held when the line arrived: it waits there as a follow-up and
-  // nothing dispatches it until the queue is resumed.
+  // Held on arrival: it waits as a follow-up until the queue is resumed.
   paused?: boolean;
 }
 
@@ -121,8 +122,7 @@ export interface Queue {
 export interface QueueItem {
   id: string;
   intent: "followup" | "steer";
-  // Absent means the user wrote it. "host" is the runtime's own continuation —
-  // a finished background job asking the session to pick the work back up.
+  // Absent means the user wrote it; "host" is a finished background job's ask.
   origin?: "host";
   state: "queued" | "steer_accepted" | "steer_consumed" | "running" | "blocked" | "uncertain";
   preview: string;
@@ -182,7 +182,7 @@ export interface TrayPrefs {
   closeToTray: boolean;
 }
 
-export interface AgentPort extends RunningWorkPort, MemoryHoldPort, WorkspacePreviewPort, SessionTailPort, UploadUsagePort, TerminalPort {
+export interface AgentPort extends RunningWorkPort, MemoryHoldPort, WorkspacePreviewPort, SessionTailPort, UploadUsagePort, TerminalPort, EnvironmentPort {
   providerSetup(): Promise<ProviderSetup | null>;
   saveProviderKey(apiKey: string): Promise<void>;
   // The models that answer the job asked about; "chat" when none is named.
@@ -682,7 +682,7 @@ export interface AgentPort extends RunningWorkPort, MemoryHoldPort, WorkspacePre
   // /submit 409s once a turn holds the session. Mid-turn input is durable and
   // goes through the inbox, which delivers it at the next tool boundary. The
   // receipt is what makes it cancellable while it waits there.
-  steer(text: string): Promise<Queued>;
+  steer(text: string, opts?: { origin?: "host" }): Promise<Queued>;
   // A whole turn, queued because one is already running. The kernel
   // refuses /submit with a code rather than a sentence, so this is what
   // the client does about it instead of showing anyone the refusal.

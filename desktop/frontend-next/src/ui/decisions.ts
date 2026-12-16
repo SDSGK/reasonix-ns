@@ -41,8 +41,10 @@ export function runState(f: { blocked: boolean; running: boolean; hasItems: bool
   if (!f.hasItems) return "idle";
   // A restored transcript says nothing about how its last turn ended, and
   // nothing is running or waiting on the reader: amber there told every
-  // reopened session it was waiting on someone, with nothing to answer.
-  if (f.terminal?.kind === "unread") return "idle";
+  // reopened session it was waiting on someone, with nothing to answer. A
+  // turn the person stopped themselves is the same: they know they cancelled
+  // it, so amber there would ask them to answer something they chose to end.
+  if (f.terminal?.kind === "unread" || f.terminal?.kind === "cancelled") return "idle";
   return f.terminal?.kind === "completed" ? "done" : "halt";
 }
 

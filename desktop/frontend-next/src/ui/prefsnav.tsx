@@ -8,7 +8,7 @@ import { rankTerms, type SettingTerms } from "./settingRank";
 /** The settings table of contents: which sections exist, what each is called,
  *  what mark it carries and which question it answers. Kept out of Settings
  *  itself because it is a table, not a screen — the screen reads it. */
-export type Section = "common" | "display" | "controls" | "session" | "persona" | "model" | "providers" | "tools" | "peers" | "hooks" | "ext" | "network" | "remote" | "memory" | "usage" | "storage" | "account" | "versions" | "appearance" | "advanced";
+export type Section = "common" | "display" | "controls" | "session" | "persona" | "model" | "providers" | "tools" | "peers" | "hooks" | "ext" | "network" | "environment" | "remote" | "memory" | "usage" | "storage" | "account" | "versions" | "appearance" | "advanced";
 
 export const ICON: Record<Section, ReactNode> = {
   display: <StudioIcon name="monitor" />,
@@ -23,6 +23,7 @@ export const ICON: Record<Section, ReactNode> = {
   hooks: <StudioIcon name="bolt" />,
   ext: <StudioIcon name="plug" />,
   network: <StudioIcon name="globe" />,
+  environment: <StudioIcon name="terminal" />,
   remote: <StudioIcon name="server" />,
   storage: <StudioIcon name="storage" />,
   memory: <StudioIcon name="bookmark" />,
@@ -51,6 +52,7 @@ export const NAV: [string, [Section, string][]][] = [
       ["appearance", "settings.appearance"],
       ["storage", "settings.data"],
       ["network", "usage.connections"],
+      ["environment", "settings.local_environment"],
       ["account", "settings.account_and_about"],
       ["advanced", "settings.advanced"],
     ],
@@ -68,6 +70,7 @@ export const SECTION_DESC: Partial<Record<Section, string>> = {
   appearance: "settings.light_or_dark_colours_fonts",
   storage: "settings.memory_usage_storage_backup",
   network: "settings.network_remote_machines_phone",
+  environment: "settings.local_environment_desc",
   account: "settings.account_version_logs_community",
 };
 
@@ -214,6 +217,10 @@ export const SETTINGS: SettingEntry[] = [
   { section: "ext", anchor: "skills", title: "settings.skills", scope: "chosen", apply: "immediate", keywords: ["skill", "技能包"] },
 
   { section: "network", anchor: "network", title: "common.network", scope: "machine", apply: "immediate", keywords: ["代理", "proxy", "抓取", "超时"] },
+  // A report, not a setting: nothing is written here, so it promises no apply
+  // timing. It names itself because the reader searches for it and the nav
+  // tree hangs a leaf on it.
+  { section: "environment", anchor: "environment", title: "settings.local_environment", scope: "machine", apply: "none", keywords: ["环境", "运行时", "版本", "探测", "node", "java", "environment", "runtime", "version", "probe"] },
   { section: "remote", anchor: "remote", title: "settings.remote", scope: "machine", apply: "immediate", keywords: ["ssh", "机器", "远端工作区"] },
   // Machine rather than session: the door is this window's, and a phone that
   // walks through it reaches every pane. Nothing is written, so nothing outlives

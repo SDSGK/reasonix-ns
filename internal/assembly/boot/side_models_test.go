@@ -63,6 +63,38 @@ func TestSideProviderEffortsUsed(t *testing.T) {
 	}
 }
 
+func TestCommitDrafterFactoryUsesTheCurrentModelsEffort(t *testing.T) {
+	orig := newCommitProvider
+	var efforts []string
+	newCommitProvider = func(e *config.ProviderEntry, proxy netclient.ProxySpec) (provider.Provider, error) {
+		efforts = append(efforts, config.EffectiveEffort(e))
+		return orig(e, proxy)
+	}
+	t.Cleanup(func() { newCommitProvider = orig })
+	e := sideEntry(t, config.ProviderEntry{
+		Name: "luna", Kind: "openai", BaseURL: "https://relay.example.com/v1",
+		Model: "gpt-6-luna", Effort: "high",
+	})
+	cfg := &config.Config{Providers: []config.ProviderEntry{*e}}
+	f := CommitDrafterFactory(cfg, netclient.ProxySpec{}, nil)
+	if f == nil {
+		t.Fatal("factory is nil")
+	}
+	if d := f("luna/gpt-6-luna"); d == nil {
+		t.Fatal("drafter for the current model is nil")
+	}
+	// The boot-time side provider disables reasoning; drafting on the session's
+	// own model must keep its configured effort instead.
+	if len(efforts) != 1 || efforts[0] != "high" {
+		t.Fatalf("efforts tried = %q, want [high]", efforts)
+	}
+	for _, ref := range []string{"missing/model", config.UnconfiguredRef, ""} {
+		if d := f(ref); d != nil {
+			t.Fatalf("unresolved ref %q built a drafter; controller must fall back", ref)
+		}
+	}
+}
+
 func TestSideProviderRetriesOnlyAnEffortRefusal(t *testing.T) {
 	got := recordSideEfforts(t)
 	if _, err := sideProvider(nil, netclient.ProxySpec{}); !errors.Is(err, errSideModelUnconfigured) {

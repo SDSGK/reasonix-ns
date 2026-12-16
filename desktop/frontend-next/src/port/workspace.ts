@@ -184,6 +184,14 @@ export interface CommitFile {
   sensitive?: boolean;
 }
 
+// A location a secret-like value was seen. The kernel sends no matched text.
+// line === 0 means a file-level hit (for example a sensitive file name).
+export interface CommitSecretHit {
+  path: string;
+  line: number;
+  reason: string;
+}
+
 // The staged set as read, and the message the model proposed for it.
 // fingerprint names that set: committing hands it back, and the kernel refuses
 // an index that has since changed.
@@ -193,6 +201,8 @@ export interface CommitProposal {
   files: CommitFile[];
   truncated: boolean;
   contentSecrets: boolean;
+  // Optional for older proposals: where the secret-like values were seen.
+  secretHits?: CommitSecretHit[];
   // Why message is empty when the model could not draft one; the staged set above is still real.
   draftFailure?: CommitDraftFailure;
 }

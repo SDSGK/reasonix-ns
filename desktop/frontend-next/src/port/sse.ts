@@ -519,8 +519,8 @@ export class SsePort extends SseTerminal implements AgentPort {
   submit(text: string, chips?: ChipCall) {
     return this.postMaybe<Queued>("/submit", { input: text, ...chips });
   }
-  steer(text: string) {
-    return this.post0<Queued>("/inbox/items", { input: text, intent: "steer" });
+  steer(text: string, opts?: { origin?: "host" }) {
+    return this.post0<Queued>("/inbox/items", { input: text, intent: "steer", ...(opts?.origin ? { origin: opts.origin } : {}) });
   }
   queueFollowup(text: string, chips?: ChipCall) {
     return this.post0<Queued>("/inbox/items", { input: text, intent: "followup", ...chips });

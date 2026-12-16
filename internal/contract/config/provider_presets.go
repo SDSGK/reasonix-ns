@@ -825,4 +825,4 @@ var curatedProviderPresets = slices.Concat([]ProviderPreset{
 			APIKeyEnv: "OLLAMA_API_KEY",
 		}},
 	},
-}, globalProviderPresets)
+}, siliconFlowPresets, globalProviderPresets)

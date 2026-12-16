@@ -1,8 +1,12 @@
 import type { CSSProperties } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { t } from "../i18n";
+import type { TreeWorkspace } from "../port/hub";
 import { StudioIcon } from "./StudioIcon";
-import { clearWikiSummary, useWikiSummary, type WikiSummaryPhase } from "./projectWikiSummary";
+import {
+  clearWikiSummary, useWikiSummary, wikiSummaryRun, writeWikiSummary,
+  type WikiSummaryHub, type WikiSummaryPhase,
+} from "./projectWikiSummary";
 
 // The window one wiki generation opens. It is drawn on a root of its own
 // because the menu that starts it closes on the click, and the person has to be
@@ -86,4 +90,15 @@ export function closeWikiSummaryWindow(): void {
   host?.remove();
   host = null;
   clearWikiSummary();
+}
+
+/** The generation path used by both the project-menu entry and the workbench
+ *  wiki page: open the window first so the person can watch the narrative,
+ *  then write it. A wiki that was saved closes its window on its own; a run
+ *  that failed keeps the window so the reason stays readable on screen. */
+export function generateWikiInWindow(hub: WikiSummaryHub, ws: TreeWorkspace): Promise<void> {
+  openWikiSummaryWindow();
+  return writeWikiSummary(hub, ws).then(() => {
+    if (wikiSummaryRun()?.phase === "done") closeWikiSummaryWindow();
+  });
 }

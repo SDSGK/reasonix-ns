@@ -27,7 +27,7 @@
 .rail .kids { margin: 0 15px 0 22px; padding-left: 10px; border-left: 0; }
 .rail .rmtws-node .sessdel { opacity: 0; }
 .rail :is(.sessage, .unread-dot) + .sesscopies { margin-inline-start: 6px; }
-.rail .sessmore { width: calc(100% - 12px); margin: 2px 0 5px 3px; padding-left: 9px; text-align: left; }
+.rail .sessmore { width: calc(100% - 12px); margin: 2px 0 5px 3px; padding-inline: 9px; text-align: center; }
 .project-connection { display: flex; align-items: center; gap: 5px; margin: 0 22px 4px 48px; color: var(--warn-ink); font: var(--w-reg) var(--fs-micro)/1.5 var(--ui); }
 .project-connection .studio-icon { width: 12px; height: 12px; flex: none; }
 .project-connection > span { overflow-wrap: anywhere; }
@@ -68,3 +68,40 @@
 .recent-inline-pages > button:hover:not(:disabled) { color: var(--text); border-color: var(--accent); }
 .recent-inline-pages > button:disabled { opacity: .4; cursor: default; }
 .recent-inline-pages .recent-page { order: 0; flex: none; }
+
+/* Recent rows borrow the project tree's .sessrow motion. The pseudo-element
+   washes need a positioning context; the two count/spinner colours reuse the
+   same attention palette so state reads identically in both places. */
+.recent-inline .recent-session.sessrow { position: relative; overflow: hidden; }
+.recent-counts { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 8px 2px; }
+.recent-count { display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px; border-radius: var(--r-xs); font: var(--w-med) var(--fs-micro) var(--ui); }
+.recent-count-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.recent-count[data-count="running"] { color: var(--net); background: color-mix(in srgb, var(--net) 14%, var(--overlay)); }
+.recent-count[data-count="running"] .recent-count-dot { animation: m-pulse var(--t-live) ease-in-out infinite; }
+.recent-count[data-count="awaiting"] { color: var(--warn-ink); background: color-mix(in srgb, var(--warn) 18%, var(--overlay)); }
+.recent-count[data-count="failed"] { color: var(--err-ink); background: color-mix(in srgb, var(--err) 16%, var(--overlay)); }
+.recent-loading { display: inline-flex; align-items: center; gap: 7px; }
+.recent-spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: m-spin var(--t-live) linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .recent-count[data-count="running"] .recent-count-dot,
+  .recent-spinner { animation: none; }
+}
+
+/* Files tab: a project's roots read as small sections, each row draggable into
+   the composer. The rows reuse the workbench tree look, not its wiring. */
+.sidebar-filetree .sidebar-fileproj { cursor: pointer; }
+.sidebar-file-root-head {
+  display: flex; align-items: center; gap: 5px;
+  margin: 4px 8px 2px 22px; min-height: 24px;
+  overflow: hidden; color: var(--faint);
+  font: var(--w-med) var(--fs-micro)/1.4 var(--mono);
+  text-overflow: ellipsis; white-space: nowrap;
+}
+.sidebar-file-root-head .studio-icon { width: 13px; height: 13px; flex: none; color: var(--muted); }
+.sidebar-filelist { display: flex; flex-direction: column; }
+.sidebar-file-row { display: flex; min-height: 26px; align-items: center; gap: 6px; border: 0; background: transparent; color: var(--text); cursor: grab; font: var(--w-reg) var(--fs-meta)/1.4 var(--ui); text-align: left; }
+.sidebar-file-row .studio-icon { width: 14px; height: 14px; flex: none; color: var(--muted); }
+.sidebar-file-row:hover { background: var(--overlay); }
+.sidebar-file-row:focus-visible { outline: 2px solid var(--focus); outline-offset: -1px; }
+.sidebar-file-error { margin: 2px 8px 2px 22px; color: var(--warn-ink); font: var(--w-reg) var(--fs-micro)/1.4 var(--ui); }
+.addws-file .picknote { margin: 4px 0 0; color: var(--muted); font: var(--w-reg) var(--fs-meta)/1.5 var(--ui); }

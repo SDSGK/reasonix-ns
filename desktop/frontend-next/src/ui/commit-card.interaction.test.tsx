@@ -81,6 +81,40 @@ describe("committing the staged changes", () => {
     await waitFor(() => expect(port.commitStaged).toHaveBeenCalledWith(expect.objectContaining({ acknowledgeSecrets: true })));
   });
 
+  it("names the file and new-file line of every suspected secret", async () => {
+    const { container, act } = draw(
+      proposal({
+        secretHits: [
+          { path: "src/config/settings.go", line: 42, reason: "credential_pattern" },
+          { path: "src/config/private.pem", line: 7, reason: "private_key" },
+          { path: ".env", line: 0, reason: "sensitive_file_name" },
+        ],
+      }),
+    );
+    fireEvent.click(act("commit.draft"));
+    await waitFor(() => expect(container.querySelector(".commit-secret-hits")).not.toBeNull());
+    const hits = container.querySelector(".commit-secret-hits") as HTMLElement;
+    expect(hits.querySelectorAll("li")).toHaveLength(3);
+    expect(hits.textContent).toMatch(/src\/config\/settings\.go:42/);
+    expect(hits.textContent).toMatch(/src\/config\/private\.pem:7/);
+    expect(hits.textContent).toMatch(/\.env/);
+    expect(hits.textContent).toMatch(/文件级/);
+    expect(hits.textContent).toMatch(/形似凭据的值/);
+    expect(hits.textContent).toMatch(/私钥标记/);
+    expect(hits.textContent).toMatch(/敏感文件名/);
+  });
+
+  it("older proposals without secretHits still warn and render", async () => {
+    const { container, act } = draw(proposal({ contentSecrets: true }));
+    fireEvent.click(act("commit.draft"));
+    await waitFor(() => expect(container.querySelector(".commit-warn")).not.toBeNull());
+    expect(container.querySelector(".commit-secret-hits")).toBeNull();
+    expect(container.querySelector(".commit-warn")?.textContent).toMatch(/形似密钥/);
+    expect(act("commit.confirm").disabled).toBe(true);
+    fireEvent.click(container.querySelector('.commit-warn input[type="checkbox"]') as HTMLInputElement);
+    expect(act("commit.confirm").disabled).toBe(false);
+  });
+
   it("says why a draft or a commit was refused and keeps the text", async () => {
     const port = new MockPort() as unknown as AgentPort;
     port.proposeCommit = vi.fn(async () => proposal());

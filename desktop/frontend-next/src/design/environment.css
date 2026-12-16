@@ -1,0 +1,18 @@
+.env-actions { display: inline-flex; gap: 6px; align-items: center; }
+.env-actions .act { display: inline-flex; align-items: center; gap: 5px; min-height: 24px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--r-sm); background: none; color: var(--muted); font: var(--w-med) var(--fs-meta)/1 var(--ui); cursor: pointer; }
+.env-actions .act:hover:not(:disabled) { background: var(--overlay); color: var(--text); }
+.env-actions .act:disabled { opacity: .5; cursor: default; }
+.env-actions .studio-icon { width: 14px; height: 14px; flex: none; }
+.env-runtimes { display: flex; flex-direction: column; gap: 4px; padding: 4px 0; }
+.env-runtime { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 2px 10px; align-items: baseline; padding: 8px 10px; border: 1px solid var(--hair); border-radius: var(--r-sm); background: var(--raised); font: var(--w-reg) var(--fs-ui)/1.4 var(--ui); }
+.env-runtime[data-found=""] { border-left: 2px solid var(--net-ink); }
+.env-name { color: var(--text); font: var(--w-med) var(--fs-ui)/1.4 var(--mono); }
+.env-version { color: var(--text); }
+.env-runtime:not([data-found=""]) .env-version { color: var(--faint); }
+.env-path, .env-others, .env-flag { grid-column: 2; color: var(--muted); font: var(--w-reg) var(--fs-meta)/1.4 var(--mono); overflow-wrap: anywhere; }
+.env-flag { color: var(--warn-ink); font-family: var(--ui); }
+.env-inputs { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--hair); }
+.env-inputs > div { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; align-items: baseline; font: var(--w-reg) var(--fs-meta)/1.5 var(--ui); }
+.env-key { color: var(--muted); }
+.env-val { color: var(--text); font-family: var(--mono); overflow-wrap: anywhere; }
+.env-prompt { margin: 4px 0 0; padding: 10px 12px; max-height: 220px; overflow: auto; border: 1px solid var(--hair); border-radius: var(--r-sm); background: var(--page); color: var(--muted); font: var(--w-reg) var(--fs-meta)/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -77,6 +77,7 @@ import { useStatusRefresh } from "./useStatusRefresh";
 import { useCheckpointRefresh } from "./useCheckpointRefresh";
 import { LiveWork, useLiveWork } from "../state/foldpref";
 import { loadChangedFilesPref, useShowsChangedFiles } from "../state/changedfiles";
+import { sessionChangesOf, useSessionChanges } from "../state/sessionchanges";
 import { loadFoldWorkPref, useFoldsTurnWork } from "../state/foldwork";
 import { ChangedFilesPill } from "./ChangedFilesPill";
 import { TurnDeliveries } from "./TurnDeliveries";
@@ -112,11 +113,8 @@ const totalsOf = (st: SessionStatus) => ({
   incompleteReason: st.sessionCostQuote?.incompleteReason,
 });
 
-// Which rows the shrink-out marks. The checkpoint pairing names the turn on
-// each user row; everything from that row on is the suffix the kernel cuts, so
-// the retained prefix is never animated and never flashes back. When the turn
-// cannot be named, the last user row is the honest fallback: taking the whole
-// visible transcript would shrink away a prefix that is about to stay.
+// Which rows shrink out: the paired checkpoint's user row onward is the cut
+// suffix; with no name, the last user row is the honest fallback.
 function exitSuffixIds(items: Item[], paired: Map<string, Checkpoint>, turn?: number): string[] {
   let start = -1;
   if (turn !== undefined) {
@@ -202,9 +200,7 @@ function PaneView({ port, hub, rt, title, active, visible, sideHost, side, onFoc
   const tps = useRate(s.outWindow, running);
   const live = useLiveWork(s.items, running);
   const thoughtFolds = useThoughtFolds(s.items, rt.sessionPath ?? "");
-  // The shape of the last minute, kept while a turn runs. A number alone says
-  // how fast it is now; the line says whether it is climbing, stalling or
-  // arriving in bursts, which is the question someone watching a run has.
+  // The last minute's shape: the line shows climbing vs stalling vs bursts.
   const trail = useTrail(tps, running);
   // What this turn has actually put on the wire: input counted whether or not
   // the prefix cache took it, and output as it comes back.
@@ -221,9 +217,7 @@ function PaneView({ port, hub, rt, title, active, visible, sideHost, side, onFoc
     void port.mcp().then((c) => setMcp(c.servers)).catch(() => setMcp([]));
   }, [port]);
 
-  // What the pane already does on mount, reused as the answer to a gap the
-  // stream could not close: the transcript is the record, so rebuilding from it
-  // is how a hole gets filled rather than rendered as a quiet turn.
+  // A stream gap is filled by rebuilding from the transcript, the record.
   const rebuild = useCallback(() => {
     void surfaceReplay.refresh();
     void readHistory().catch(() => {});
@@ -263,6 +257,7 @@ function PaneView({ port, hub, rt, title, active, visible, sideHost, side, onFoc
         (ev) => {
           surfaceReplay.observe(ev);
           compact.onEvent(ev);
+          if (ev.kind === "session_changes_updated" && ev.sessionChanges) sessionChangesOf(rt.id).adopt(ev.sessionChanges);
           pacer.push(ev); if (ev.kind === "turn_done") onTurnDone?.(rt.id);
           // A server finishing its handshake changes what /mcp answers, and this
           // is the only precise signal for it — the turn boundary below is the
@@ -475,6 +470,8 @@ function PaneView({ port, hub, rt, title, active, visible, sideHost, side, onFoc
   useCheckpointRefresh(port, status?.sessionPath, running, setCheckpoints);
   // A call that may write can have moved the tree before the turn ends.
   const pillOn = useShowsChangedFiles(port);
+  // This conversation's own net (session-scoped; a new pane starts empty).
+  const sessionChanges = useSessionChanges(rt.id);
   const changeCount = tree?.repo ? tree.changes.length : 0;
   const pill = pillOn && !!tree?.repo;
   const [revealChanges, setRevealChanges] = useState(0);
@@ -789,7 +786,7 @@ function PaneView({ port, hub, rt, title, active, visible, sideHost, side, onFoc
             child of this region may grow without bound. */}
         <PlanFold plan={s.plan} goal={status?.goal} goalStatus={status?.goalStatus} goalRuntime={status?.goalRuntime} shown={tab === "flow"} running={running} paused={blocked}
           cardInView={!!planStarted && planSeen} onJump={planStarted ? () => setLandAt((was) => ({ item: planStarted, n: (was?.n ?? 0) + 1 })) : undefined}
-          onGoal={(command) => void port.submit(`/goal ${command}`).then(refreshStatus, notify)} />
+          onGoal={(command) => void port.submit(`/goal ${command}`).then(refreshStatus, notify)} port={port} />
         {tab === "flow" && <RunLine label={worktreePhase ? t(["failed", "cleanup_failed"].includes(worktreePhase) ? "app.creation_failed" : worktreePhase === "cancelled" ? "app.creation_cancelled" : "app.preparing_workspace") : chipLabel(s, running)} running={running} blocked={blocked} since={s.running ? s.runSince : undefined} sent={sent} received={received} estimated={s.outLive > 0}>
           <AgentCompositionPicker port={port} binding={status?.agentComposition} locked={status?.agentCompositionLocked} running={running} onChanged={refreshStatus} onSettings={() => onSettings("persona")} onError={notify} />
         </RunLine>}
@@ -817,7 +814,7 @@ function PaneView({ port, hub, rt, title, active, visible, sideHost, side, onFoc
         </div>
         {alert && <div className="cmpalert">{alert}</div>}
         <RootMissingBanner items={s.items} onPick={onOpenProject} />
-        {pill && <ChangedFilesPill changes={tree?.changes ?? []} onOpen={openChanges} />}
+        {pill && <ChangedFilesPill changes={tree?.changes ?? []} session={sessionChanges} onOpen={openChanges} />}
         <TurnDeliveries items={s.items} />
         <Composer queueStrip={<Queue queue={queue} running={running} shown={steerShown} onSendNow={onQueueSendNow} onToSteer={onQueueToSteer} onCancel={onQueueCancel} onRetry={onQueueRetry} onPause={onQueuePause} />} queued={waiting(queue).length > 0} scope={scope} newAt={newAt} worktreeTarget={worktreeTarget} onWorktreePhase={setWorktreePhase} port={port} workspace={workspace} fresh={ready && !historyPaging.hasMore && !historyPaging.busy && !historyPaging.failed && !rt.host && s.items.length === 0} status={status} running={running} quote={quote} restore={restored} inject={inserted} focus={askFocus} onSubmit={submit} onChanged={refreshStatus} onError={notify} onSettings={onSettings} changeCount={changeCount} countElsewhere={pill} git={git} onTreeChanged={refreshTree} pulse={pulse} draftKey={draftKey(rt.host ?? "", rt.root, rt.sessionPath || status?.sessionPath || "")} />
         <MeterRail
@@ -829,7 +826,6 @@ function PaneView({ port, hub, rt, title, active, visible, sideHost, side, onFoc
           onClearJobs={(ids) => setClearedJobs((was) => new Set([...was, ...ids]))}
           onOpenJob={jobsLive.open}
           usage={status?.sessionUsage} quote={status?.sessionCostQuote} tariff={status?.tariff} onTariffFlip={refreshStatus}
-          changes={tree?.repo ? tree.changes : []} onOpenChanges={openChanges}
         />
         {reloadFailure && <ReloadNotice failure={reloadFailure} onReload={onReloadSession} />}
         {/* Below the box, under a ceiling of their own. Both arrive unbidden and

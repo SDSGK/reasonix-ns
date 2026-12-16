@@ -1,5 +1,5 @@
 import { inScope, sessionRuntime, type SessionScope } from "./sessionScope";
-import { Fragment, type ReactNode, memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, type ReactNode, memo, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { hidesLegacySessions, onHidesLegacySessionsChange } from "../state/prefs";
 import { onSessionQuickActionsChange, showsSessionQuickActions } from "../state/sessionQuick";
 import { createPortal } from "react-dom";
@@ -13,6 +13,7 @@ import { useRailQuery } from "./railsearch";
 import { StudioIcon } from "./StudioIcon";
 import { TreeEmpty, TreeReading } from "./TreeReading";
 import { ListingProgress } from "./ListingProgress";
+import { SessionPagingMore } from "./SessionPagingMore";
 import { copyText } from "./CopyButton";
 import { sessionInfoText } from "./sessionInfo";
 import { saveSessionFile } from "./sessionExport";
@@ -32,7 +33,8 @@ import { useSessionOutcome } from "./useSessionOutcome";
 import { PeerThreadMark } from "./peerthreads";
 import { NO_PAGING, atCap, answers, unloaded, type TreePaging, type TreeView } from "./treewindow";
 import { SessionBatch, useSelectedRows } from "./SessionBatch";
-import { ProjectsHeader } from "./ProjectsHeader";
+import { ProjectsHeader, type SidebarView } from "./ProjectsHeader";
+import { SidebarFilesView } from "./sidebar_filetree";
 import { useWorkspaceDrag } from "./useWorkspaceDrag";
 import { SessionTail } from "./SessionAge";
 import { SessionArchiveAction, SessionMoreAction, SessionPinAction } from "./SessionRowActions";
@@ -47,37 +49,32 @@ const parentOf = (root: string) => root.replace(/[/\\]+$/, "").split(/[/\\]/).sl
 interface Props {
   hub: HubPort;
   tree: TreeWorkspace[];
-  // False until the kernel first answers; an empty tree before then is unread.
-  treeRead: boolean;
+  treeRead: boolean; // false until the kernel first answers; an empty tree before then is unread.
   answered?: TreeView | null;
   runtimes: RuntimeView[];
   active: string;
-  // Collapsed workspaces are the window's own state, not the kernel's, so the
-  // sidebar keeps them here rather than asking for them back every reload.
-  folded: Set<string>;
+  folded: Set<string>; // the window's own state, not the kernel's; kept here across reloads.
   onFold: (root: string, folded: boolean) => void;
   reload: () => Promise<void>;
   retry?: () => void;
   paging?: TreePaging;
   previewLimit?: number;
   onToggleAll?: () => void;
-  /** Which side of the projects/recent tabs is showing. */
-  view?: "projects" | "recent";
-  onView?: (view: "projects" | "recent") => void;
-  /** The recent-sessions list, mounted only while that tab is active. */
-  recentPane?: ReactNode;
+  view?: SidebarView; // which top tab is showing.
+  onView?: (view: SidebarView) => void;
+  recentPane?: ReactNode; // mounted only while the recent tab is active.
   allFolded?: boolean;
   canFold?: boolean;
-  // The session path being opened, or empty. The row shows it selected and busy
-  // before the kernel answers; the owner clears it on failure.
-  opening?: string;
+  fileFolded?: Set<string>; // kept apart from project folds so switching tabs does not collapse either.
+  onFileFold?: (root: string, folded: boolean) => void;
+  onOpenFile?: (path: string) => void;
+  currentRoot?: string; // the focused session's project opens its first file level.
+  draftFiles?: Record<string, string[]>; // files tab names shown until a kernel can write them.
+  opening?: string; // session path being opened; selected and busy until the kernel answers.
   onOpen: (req: { root?: string; sessionPath?: string }) => Promise<void>;
   onFocus: (id: string) => void;
   onClose: (ids: string[]) => Promise<void>;
-  // Which of these panes are mid-turn. A callback rather than a prop: run state
-  // changes constantly and this is only ever asked at confirmation time.
-  liveIds: (ids: string[]) => string[];
-  // Which of these belong in the running list: the live ones, and the ones that finished within the chosen grace.
+  liveIds: (ids: string[]) => string[]; // a callback: run state changes constantly.
   listedIds?: (ids: string[]) => string[];
   runs: Record<string, { run: string; live: boolean }>;
   scope?: SessionScope;
@@ -95,16 +92,15 @@ interface Props {
   hasOtherRows?: (needle: string, hideLegacy: boolean) => boolean;
 }
 
-// A conversation a pane holds before its first turn is written has only a file
-// name; calling it that would show a timestamp where every other row shows words.
+// A pre-first-turn session has only a file name; call it "new" not a timestamp.
 const rowLabel = (session: TreeSession) =>
   session.title || (session.runtimeId && !session.turns ? t("common.new_session") : session.name);
 
-function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active, folded, reload, retry, paging = NO_PAGING, previewLimit = Infinity, onFold, onToggleAll, view = "projects", onView, recentPane, allFolded, canFold, opening = "", onOpen, onFocus, onClose, liveIds, listedIds = liveIds, runs, scope = "all", pinned = new Set(), onPin = () => {}, onPause = () => {}, onBranch, onArchive = async () => {}, onRename, onError, adder, children, hasOtherRows }: Props) {
+function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active, folded, reload, retry, paging = NO_PAGING, previewLimit = Infinity, onFold, onToggleAll, view = "projects", onView, recentPane, allFolded, canFold, fileFolded = new Set(), onFileFold = () => {}, onOpenFile = () => {}, currentRoot = "", draftFiles = {}, opening = "", onOpen, onFocus, onClose, liveIds, listedIds = liveIds, runs, scope = "all", pinned = new Set(), onPin = () => {}, onPause = () => {}, onBranch, onArchive = async () => {}, onRename, onError, adder, children, hasOtherRows }: Props) {
   const [busy, setBusy] = useState("");
   const outcome = useSessionOutcome(hub);
   const [confirm, setConfirm] = useState("");
-  // The project whose folder an open just found gone: the question is asked about it, not about a removal chosen from the menu.
+  // A project whose folder went missing: ask about it, not a manual removal.
   const [gone, setGone] = useState("");
   const failIn = (ws: TreeWorkspace, e: unknown) => {
     if (e instanceof HttpError && e.reason?.code === "workspace.folder_missing") { setGone(ws.root); setConfirm(ws.root); } else onError(e);
@@ -112,8 +108,7 @@ function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active
   const [selection, setSelection] = useState<Set<string> | null>(null);
   const selectFrom = useRef("");
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  // The row a Delete key asked about. The question replaces that row, so focus
-  // goes back to it once the question is gone, or a keyboard is left nowhere.
+  // The row a Delete key asked about; focus returns here when the question closes.
   const askedByKey = useRef("");
   const needle = useRailQuery();
   // Every project's own mark, read from this machine's store.
@@ -121,6 +116,11 @@ function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active
   // Display aliases, keyed by the same root; an alias is never the disk name.
   const aliases = useProjectAliases();
   const label = (ws: TreeWorkspace) => aliases[ws.root] || ws.name;
+  // A root's own runtime lists it; otherwise the machine port is the reader.
+  const portOf = useCallback((root: string) => {
+    const held = runtimes.find((rt) => !rt.host && rt.root === root);
+    return held ? hub.portFor(held) : hub.machinePort();
+  }, [hub, runtimes]);
   useEffect(() => { setSelection((current) => current === null ? null : new Set()); }, [needle, scope]);
   const toggleSelection = (path: string) => setSelection((current) => {
     if (!current) return current;
@@ -134,8 +134,7 @@ function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active
   const hideLegacy = useSyncExternalStore(onHidesLegacySessionsChange, hidesLegacySessions, hidesLegacySessions);
   const quickActions = useSyncExternalStore(onSessionQuickActionsChange, showsSessionQuickActions, showsSessionQuickActions);
   const [sessionMenu, setSessionMenu] = useState("");
-  // Whether the menu is showing the panel that gives a project its own icon
-  // and colour. It opens inside the menu, so it needs no position of its own.
+  // The icon/colour panel opens inside the menu, so it needs no position of its own.
   const [iconPanel, setIconPanel] = useState(false);
   const order = useSessionMove(hub, reload, onError, !!needle);
   const moveTo = useSessionMoveTo(hub, tree, reload, rowLabel, () => adder.add());
@@ -150,8 +149,7 @@ function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active
   };
   const openRowMenu = (root: string, trigger: HTMLElement, at?: { x: number; y: number }) => {
     menuTrigger.current = trigger;
-    // Each project's menu opens with the panel shut: the panel belongs to the
-    // project whose menu is open, not to the last one that was.
+    // Each project's menu opens with its own panel shut.
     setIconPanel(false);
     const anchor = trigger.getBoundingClientRect();
     setSessionMenuAt(at ?? { x: anchor.right + 8, y: anchor.top - 7 });
@@ -166,15 +164,11 @@ function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active
   useLayoutEffect(() => {
     if (sessionMenuPortal.current) pinToViewport(sessionMenuPortal.current, sessionMenuAt.x, sessionMenuAt.y, 12);
   }, [sessionMenu, sessionMenuAt]);
-  // Finishing is a transition this run witnessed, not a state a row can hold: a
-  // persisted done replays nothing when the window opens or the scope changes.
+  // Finishing is a transition this run witnessed, not a state a row can hold.
   const priorRun = useRef<Record<string, string>>({});
   const [justDone, setJustDone] = useState<Set<string>>(new Set());
 
-  // A first sighting only records what the state already was, so a row that is
-  // done as it mounts is history and says so silently. Each timer clears only
-  // the ids it added, which is why nothing has to be cancelled when `runs`
-  // moves on: the animation has already been spent by then.
+  // Done-at-mount is history; each timer clears only its own ids.
   useEffect(() => {
     const fresh = newlyDone(priorRun.current, runs);
     if (fresh.length === 0) return;
@@ -199,20 +193,14 @@ function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active
     }
   };
   const [spread, setSpread] = useState<Set<string>>(new Set());
-  // Two folders can share a name — a worktree copy carries the project's own.
-  // Only then is the extra word worth the room it takes.
+  // Only a name shared by two folders earns the extra disambiguating word.
   const twice = new Set(tree.map((w) => w.name).filter((n, i, all) => all.indexOf(n) !== i));
 
-  // A row that is already open is a pane to focus, never a second runtime for
-  // one transcript — the kernel refuses that, and it is what forked a recovery
-  // branch on every save when two writers shared a file.
+  // An open row focuses its pane; a second runtime for one transcript is refused.
   const pick = async (ws: TreeWorkspace, session: TreeSession) => {
-    // The tree and runtime list arrive from separate reads. During a close or
-    // restore the tree can briefly retain an id that no longer exists; focusing
-    // that stale id changes no pane and makes the row look unclickable.
+    // The two reads can disagree during a close; focusing a stale id does nothing.
     const held = sessionRuntime(session, runtimes);
-    // Looking at the conversation is what clears its dot; the kernel is told
-    // too, so the other windows of the app clear it as well.
+    // Looking clears the dot; the kernel is told so other windows clear it too.
     outcome.markSeen(session);
     if (held) {
       onFocus(held.id);
@@ -260,9 +248,8 @@ function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active
     setConfirm("");
     setGone("");
     try {
-      // Closed here for the same reason dropSession does it: the kernel will not
-      // pull a folder out from under a pane that is writing, and leaving that to
-      // the reader only means asking which of eight tabs belong to this one.
+      // Close panes first: the kernel will not pull a folder out from under a
+      // writer, and the reader cannot tell which of eight tabs belong here.
       const open = panesOf(ws.root);
       if (open.length && liveIds(open).length === 0) await onClose(open);
       await hub.removeWorkspace(ws.root);
@@ -287,12 +274,10 @@ function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active
     setConfirm(path);
   };
 
-  // The row the keyboard was last on inside the tree; a fold that hides it
-  // takes the focus with it unless the row that folded takes it back.
+  // Last keyboard row; a fold that hides it hands focus back to the folder row.
   const focused = useRef<HTMLElement | null>(null);
 
-  // A branch that closes while the focus stands in it leaves the keyboard
-  // nowhere: the rows are still in the page but they are folded away.
+  // A branch closing under the focus would leave the keyboard in folded-away rows.
   const shutBefore = useRef(new Set<string>());
   useLayoutEffect(() => {
     const panels = [...(treeKeys.ref.current?.querySelectorAll<HTMLElement>("[data-kids]") ?? [])];
@@ -321,20 +306,16 @@ function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active
       setConfirm(session.path);
       return;
     }
-    // The row is about to go, and focus with it: the next row takes it, or the
-    // one before when this was the last.
+    // The row and its focus go together; the next row (or the last) takes over.
     const rows = [...(treeKeys.ref.current?.querySelectorAll<HTMLElement>('[role="treeitem"]') ?? [])];
     const asked = treeKeys.ref.current?.querySelector('[role="alertdialog"]');
     const after = asked ? rows.findIndex((el) => asked.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) : -1;
     const heir = after >= 0 ? rows[after] : rows[rows.length - 1];
     setConfirm("");
     try {
-      // An idle pane is closed and waited on, since its runtime holds the
-      // transcript's lease until it is down. A running one is left for the
-      // kernel to refuse: a delete never stops work in progress.
+      // Close an idle pane first; a running one is left for the kernel to refuse.
       if (session.runtimeId && liveIds([session.runtimeId]).length === 0) await onClose([session.runtimeId]);
-      // A plain delete keeps copies that hold content the conversation lacks; taking
-      // them along removes each first, so a refused copy leaves the conversation in place.
+      // Take copies first so a refused one leaves the conversation in place.
       if (withCopies) for (const copy of session.copies ?? []) await hub.removeSession(copy.path);
       await hub.removeSession(session.path);
       clearDraftForSession("", session.path);
@@ -387,13 +368,10 @@ function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active
         inScope(session, scope, !!needle, !!session.runtimeId && listedIds([session.runtimeId]).length > 0, pinned.has(session.path), hideLegacy, !!session.runtimeId && runs[session.runtimeId]?.run === "halt")), pinned),
     }))
     .filter((ws) => scope === "all" || ws.sessions.length > 0 || ws.countsComplete === false);
-  // A fold is a resting-state preference: while a word is being typed it would
-  // hide the very rows that word just found.
+  // Folds rest while a search is on, so they cannot hide matched rows.
   const searching = !!needle;
   const loadedRows = (root: string) => tree.find((x) => x.root === root)?.sessions.length ?? 0;
-  // What the kernel is asked to count: the archived rows when that is the view,
-  // otherwise the active ones, and everything while a word is being searched
-  // for, since a search is allowed to find an archived conversation.
+  // Count archived in that view, active otherwise, all during a search.
   const kernelScope = scope === "archived" ? "archived" : searching ? "" : "active";
   const [asked, setAsked] = useState(needle);
   useEffect(() => {
@@ -422,20 +400,21 @@ function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active
       <ProjectsHeader adder={adder} view={view} onView={onView} onToggleAll={onToggleAll} allFolded={needle ? false : allFolded} canFold={canFold} searching={!!needle} />
       {view === "recent" ? (
         <div className="scroll">{recentPane}</div>
+      ) : view === "files" ? (
+        <SidebarFilesView shownTree={shownTree} label={label} portOf={portOf}
+          fileFolded={fileFolded} onFileFold={onFileFold} currentRoot={currentRoot}
+          onOpenFile={onOpenFile} draftFiles={draftFiles} treeKeys={treeKeys} focused={focused} />
       ) : (
       <div className="scroll">
         <div role="tree" aria-label={t("session.projects_and_conversations")} aria-multiselectable={selection !== null} inert={busy === "batch"} data-action-keydown="tree.navigate" ref={treeKeys.ref} onKeyDown={treeKeys.onKeyDown}
           onFocus={(ev) => { focused.current = ev.target as HTMLElement; }}>
           {shownTree.map((ws) => {
-            // A fold is a resting-state preference; while a query is on it would hide
-            // the very rows the query just found.
             const hasChildren = ws.sessions.length > 0 || ws.countsComplete === false || ws.listingState === "degraded" || (pagedScope && unloaded(ws, loadedRows(ws.root)) > 0);
             const visible = visibleSessions(ws);
             const hidden = ws.sessions.length - visible.length;
             const shut = hasChildren && !needle && folded.has(ws.root);
             const mark = marks[ws.root];
-            // Only while the question is on screen: panesOf walks every runtime.
-            const doomed = confirm === ws.root ? panesOf(ws.root) : [];
+            const doomed = confirm === ws.root ? panesOf(ws.root) : []; // only while the question is on screen
             const busyPanes = liveIds(doomed).length;
             return (
               <div className="wsnode" key={ws.root} data-current={panesOf(ws.root).includes(active) ? "" : undefined} data-missing={ws.missing ? "" : undefined}>
@@ -782,27 +761,10 @@ function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active
                   })}
 
                 <ListingProgress workspace={ws} searching={searching} onRetry={retry} />
-                {pagedScope && (hidden > 0 || unloaded(ws, loadedRows(ws.root)) > 0) && (
-                  hidden === 0 && atCap(loadedRows(ws.root)) ? (
-                    <small className="sessnote">{ws.countsComplete === false ? t("session.search_to_find_more_conversations") : t("session.n_older_conversations_use_search", { n: unloaded(ws, loadedRows(ws.root)) })}</small>
-                  ) : (
-                    <button
-                      className="sessmore"
-                      disabled={paged[ws.root] === "loading"}
-                      data-action="session.more"
-                      onClick={() => {
-                        setExpanded((current) => new Set(current).add(ws.root));
-                        if (unloaded(ws, loadedRows(ws.root)) > 0 && !atCap(loadedRows(ws.root))) void more(ws.root);
-                      }}
-                    >
-                      {paged[ws.root] === "loading"
-                        ? t("session.loading")
-                        : paged[ws.root] === "failed"
-                          ? t("common.failed_to_load_retry")
-                          : ws.countsComplete === false ? t("session.show_more") : t("common.show_more_n_left", { n: hidden + unloaded(ws, loadedRows(ws.root)) })}
-                    </button>
-                  )
-                )}
+                <SessionPagingMore ws={ws} paging={paged} pagedScope={pagedScope} hidden={hidden}
+                  remaining={unloaded(ws, loadedRows(ws.root))} atCap={atCap(loadedRows(ws.root))}
+                  onReveal={() => setExpanded((current) => new Set(current).add(ws.root))}
+                  onMore={() => void more(ws.root)} />
                   </div>
                   </div>
                 )}
@@ -824,13 +786,10 @@ function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active
   );
 }
 
-// Panes report upward on every usage round, so the window repaints often; the
-// tree it holds does not change nearly that often.
+// Panes report every round; the tree changes far less often.
 export const Workspaces = memo(WorkspacesView);
 
-// Which runs reached "done" since `before` last recorded them. A state is not
-// an event: `done` persists, so only a change no first sighting can produce —
-// both sides known and different — is the completion this window watched.
+// Runs that reached "done" since `before`; only a known-then-changed state counts.
 export function newlyDone(
   before: Record<string, string>,
   runs: Record<string, { run: string; live: boolean }>,

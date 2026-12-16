@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { t } from "../i18n";
 import type { HubPort, TreeWorkspace } from "../port/hub";
 import { StudioIcon } from "./StudioIcon";
-import { openWikiSummaryWindow } from "./ProjectWikiSummaryPanel";
-import { canWriteWikiSummary, useWikiSummary, writeWikiSummary } from "./projectWikiSummary";
+import { closeWikiSummaryWindow, generateWikiInWindow, openWikiSummaryWindow } from "./ProjectWikiSummaryPanel";
+import { canWriteWikiSummary, useWikiSummary } from "./projectWikiSummary";
 
 // The project's wiki: what it is made of, written once so a new session starts
 // from that map instead of scanning the tree again. The menu offers the write
@@ -54,6 +54,23 @@ export function ProjectWikiAction({ ws, hub, dismiss, onError }: {
 
   if (!canRead || !canWrite) return null;
 
+  // Both paths open the same window: the work is watched where the person can
+  // see it, whether or not this hub can also have a model write the narrative.
+  const start = () => {
+    setBusy(true);
+    dismiss();
+    if (canNarrate) {
+      void generateWikiInWindow(hub, ws).finally(() => setBusy(false));
+      return;
+    }
+    openWikiSummaryWindow();
+    void Promise.resolve()
+      .then(() => hub.generateWorkspaceWiki!(ws.root))
+      .then((w) => setExists(w.exists))
+      .catch(onError)
+      .finally(() => { closeWikiSummaryWindow(); setBusy(false); });
+  };
+
   return (
     <div className="session-pop-group">
       <button
@@ -62,25 +79,10 @@ export function ProjectWikiAction({ ws, hub, dismiss, onError }: {
         data-target={ws.root}
         data-busy={busy ? "" : undefined}
         disabled={busy || ws.missing}
-        onClick={() => {
-          setBusy(true);
-          if (canNarrate) {
-            // The window outlives this menu, so the run is started here and
-            // left to finish on its own.
-            openWikiSummaryWindow();
-            dismiss();
-            void writeWikiSummary(hub, ws).finally(() => setBusy(false));
-            return;
-          }
-          Promise.resolve()
-            .then(() => hub.generateWorkspaceWiki!(ws.root))
-            .then((w) => { setExists(w.exists); dismiss(); })
-            .catch(onError)
-            .finally(() => setBusy(false));
-        }}
+        onClick={start}
       >
         <StudioIcon name={exists ? "refresh" : "book"} />
-        <span>{exists ? t("session.regenerate_project_wiki") : t("session.generate_project_wiki")}</span>
+        <span>{exists ? t("session.update_project_wiki") : t("session.generate_project_wiki")}</span>
       </button>
     </div>
   );

@@ -290,6 +290,7 @@ type RuntimeSettings interface {
 	NetworkSettings() NetworkSettings
 	SaveNetworkSettings(in NetworkSettings, password string, clearPassword bool) error
 	DiagnoseNetwork(ctx context.Context) []NetworkProbe
+	EnvironmentProbe(ctx context.Context, force bool) EnvironmentProbe
 	ProviderHealth(ctx context.Context, name string) (ProviderHealthReading, error)
 	ProviderHealthSettings() (ProviderHealthSettings, error)
 	SaveProviderHealthSettings(enabled bool) error

@@ -283,9 +283,11 @@ export function CompletionMenu({ id, items, active, kind, query, kb, onPick, onH
               <span className="dot" />
               <span className="tx">
                 <span className="lb">
-                  {before}
-                  {hit && <b className="hit">{hit}</b>}
-                  {after}
+                  <span className="lb-name">
+                    {before}
+                    {hit && <b className="hit">{hit}</b>}
+                    {after}
+                  </span>
                   {it.descend && <i className="ah" aria-hidden="true"><StudioIcon name="chevron" /></i>}
                 </span>
                 {it.hint && <span className="ds">{it.hint}</span>}

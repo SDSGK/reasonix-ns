@@ -68,6 +68,7 @@
 @import "./modelusage.css" layer(legacy);
 @import "./editdelta.css" layer(legacy);
 @import "./addworkspace.css" layer(legacy);
+@import "./rollingnumber.css" layer(legacy);
 /* Four interaction/view additions (2026-12-11). Last in the layer so their
    state-scoped rules win over the older .ptab/.compose/.run-* definitions. */
 @import "./sessiontab-motion.css" layer(legacy);

@@ -72,7 +72,7 @@ it("keeps the pages the reader opened across a tree refresh", async () => {
   const { hub, asked, change } = pagedHub();
   render(<App hub={hub} />);
 
-  await userEvent.click(await screen.findByRole("button", { name: /显示更多（还有 \d+ 个）/ }));
+  await userEvent.click(await screen.findByRole("button", { name: "加载更多" }));
   await waitFor(() => expect(asked.at(-1)).toMatchObject({ limit: 50, limits: { "/w": 100 }, scope: "active" }));
 
   await act(async () => change());
@@ -82,7 +82,7 @@ it("keeps the pages the reader opened across a tree refresh", async () => {
 it("filters by the word on the kernel and never asks for every row", async () => {
   const { hub, asked } = pagedHub();
   render(<App hub={hub} />);
-  await screen.findByRole("button", { name: /显示更多/ });
+  await screen.findByRole("button", { name: "加载更多" });
 
   await userEvent.type(screen.getByRole("searchbox", { name: "搜索会话 / 项目" }), "release plan");
   await waitFor(() => expect(asked.at(-1)).toMatchObject({ scope: "", q: "release plan" }));
@@ -94,22 +94,20 @@ it("filters by the word on the kernel and never asks for every row", async () =>
   await waitFor(() => expect(asked.at(-1)).toMatchObject({ scope: "active", q: "" }));
 });
 
-it("keeps what is left to load against the full project total while its window grows, without local-only filter badges", async () => {
-  const { hub } = pagedHub();
+it("grows its kernel window while loading more, without local-only filter badges", async () => {
+  const { hub, asked } = pagedHub();
   render(<App hub={hub} />);
-  const more = await screen.findByRole("button", { name: /显示更多/ });
-  const left = (label: string | null) => Number(/(\d+)/.exec(label ?? "")?.[1]);
-  const before = left(more.textContent);
+  const more = await screen.findByRole("button", { name: "加载更多" });
   for (const scope of [/^全部/, /^归档/, /^置顶/]) expect(filter(scope).querySelector("b")).toBeNull();
   await userEvent.click(more);
-  await waitFor(() => expect(left(screen.getByRole("button", { name: /显示更多/ }).textContent)).toBe(29));
-  expect(before).toBeGreaterThan(29);
+  await waitFor(() => expect(asked.at(-1)).toMatchObject({ limits: { "/w": 100 }, scope: "active" }));
+  expect(asked.every((window) => window?.limit !== 0)).toBe(true);
 });
 
 it("reaches an archived conversation far outside the window instead of a dead end", async () => {
   const { hub, asked } = pagedHub();
   render(<App hub={hub} />);
-  await screen.findByRole("button", { name: /显示更多/ });
+  await screen.findByRole("button", { name: "加载更多" });
 
   await userEvent.click(document.querySelector(".session-filter-trigger")!);
   await userEvent.click(filter(/^归档/));
@@ -122,7 +120,7 @@ it("reaches an archived conversation far outside the window instead of a dead en
 it("shows the pinned conversation that is far outside the window", async () => {
   const { hub } = pagedHub();
   render(<App hub={hub} />);
-  await screen.findByRole("button", { name: /显示更多/ });
+  await screen.findByRole("button", { name: "加载更多" });
   await userEvent.click(document.querySelector(".session-filter-trigger")!);
   await userEvent.click(filter(/^置顶/));
   expect(await screen.findByText("chat 5")).toBeTruthy();

@@ -28,12 +28,14 @@
 .fmain:has(> .composer-expand-toggle) textarea { padding-left: 26px; }
 
 .composer-expand-backdrop {
+  --composer-expand-edge: 24px;
+  --composer-expand-icon-gutter: 28px;
   position: fixed;
   inset: 0;
   z-index: 1000;
   display: grid;
   place-items: center;
-  padding: 24px;
+  padding: var(--composer-expand-edge);
   background: color-mix(in srgb, var(--page, #000) 72%, transparent);
 }
 .composer-expand-panel,
@@ -54,6 +56,46 @@
 }
 .composer-held-panel,
 .composer-edit-panel { width: min(720px, calc(100vw - 48px)); }
+
+/* 悬浮面板在输入区外、紧贴其上沿；左侧留出图标通道，图标不被面板盖住。
+   fixed 让面板脱离 backdrop 的 grid 居中，held/edit 两层仍照旧居中。 */
+.composer-expand-panel {
+  position: fixed;
+  z-index: 1001;
+  left: calc(var(--composer-expand-anchor-left, var(--composer-expand-edge)) + var(--composer-expand-icon-gutter));
+  bottom: calc(100vh - var(--composer-expand-anchor-top, var(--composer-expand-edge)) + 8px);
+  width: min(860px, calc(100vw - var(--composer-expand-anchor-left, var(--composer-expand-edge)) - var(--composer-expand-icon-gutter) - var(--composer-expand-edge)));
+  max-height: max(180px, calc(var(--composer-expand-anchor-top, 40vh) - 32px));
+}
+/* 容纳不下「面板 + 图标位」时改挂输入区左上角，宽度按视口夹住不溢出。 */
+.composer-expand-panel[data-fallback="corner"] {
+  top: var(--composer-expand-anchor-top, var(--composer-expand-edge));
+  bottom: auto;
+  left: var(--composer-expand-anchor-left, var(--composer-expand-edge));
+  width: min(860px, calc(100vw - var(--composer-expand-anchor-left, var(--composer-expand-edge)) - var(--composer-expand-edge)));
+  max-height: calc(100vh - 48px);
+}
+.composer-expand-panel[data-fallback="corner"] .composer-expand-head { padding-left: 24px; }
+/* 悬浮图标留在输入区原位上方，z-index 高于面板，窄屏回退时也不被盖住。 */
+.composer-expand-float-toggle {
+  position: fixed;
+  z-index: 1002;
+  top: var(--composer-expand-anchor-top, var(--composer-expand-edge));
+  left: var(--composer-expand-anchor-left, var(--composer-expand-edge));
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--page);
+  color: var(--muted, var(--text));
+  cursor: pointer;
+}
+.composer-expand-float-toggle .studio-icon { width: 13px; height: 13px; }
+.composer-expand-float-toggle:hover,
+.composer-expand-float-toggle:focus-visible { color: var(--accent-ink); }
 .composer-expand-head {
   display: flex;
   flex: 0 0 auto;

@@ -1,0 +1,21 @@
+/* Odometer-style numeric roll. Each digit is a window one line tall over a
+   strip of 0-9; the inline transform picks the glyph and CSS carries the move.
+   Non-digits (, + − k %) are single glyphs and never slide. */
+.rollnum {
+  position: relative; display: inline-flex; align-items: baseline; white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.rollnum-cell {
+  display: inline-block; position: relative; overflow: hidden;
+  height: 1em; line-height: 1em; vertical-align: baseline;
+}
+.rollnum-strip {
+  display: flex; flex-direction: column; will-change: transform;
+  transition: transform 420ms var(--ease-out, ease-out);
+}
+.rollnum-strip > span { display: block; height: 1em; line-height: 1em; }
+.rollnum-glyph { display: inline-block; }
+.rollnum-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) {
+  .rollnum-strip { transition: none; }
+}

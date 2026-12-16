@@ -50,12 +50,15 @@ func (c *Controller) readSteerCandidate(st *sessioninbox.Store, id string) (sess
 	if err != nil || (meta.State != sessioninbox.StateRunning && meta.State != sessioninbox.StateSteerAccepted && meta.State != sessioninbox.StateSteerConsumed) {
 		return meta, env, err
 	}
-	recovered, err := st.RecoverOrphanedInFlightOwnedBy(c.inbox.ownsItem)
+	report, err := st.RecoverOrphanedInFlightOwnedBy(c.inbox.ownsItem)
 	if err != nil {
 		return sessioninbox.InboxItemMeta{}, sessioninbox.PromptEnvelope{}, err
 	}
-	if recovered > 0 {
-		sessioninbox.NoteRecovered(recovered)
+	if report.Uncertain > 0 {
+		sessioninbox.NoteRecovered(report.Uncertain)
+	}
+	if report.Requeued > 0 {
+		go c.maybeDispatchInbox()
 	}
 	return st.ReadItem(id)
 }

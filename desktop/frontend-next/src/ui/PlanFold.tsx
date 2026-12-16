@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { t } from "../i18n";
 import { currentStep, stepDone, stepLabel, type PlanStep } from "../state/session";
 import { onPlanProgressChange, showsPlanProgress } from "../state/prefs";
-import { PlanSteps, stepOrdinal } from "./PlanSteps";
+import { PlanSteps, stepOrdinal, type PlanSteerPort } from "./PlanSteps";
 import type { GoalRuntime } from "../port/session";
 import { goalStatusText, goalStopText, goalTone, goalUsageLine, goalUsageText, workTime } from "./goalusage";
 import { StudioIcon } from "./StudioIcon";
@@ -23,13 +23,15 @@ interface Props {
   onJump?: () => void;
   /** Pauses, resumes or ends the goal; absent where the window cannot send commands. */
   onGoal?: (command: "pause" | "resume" | "clear") => void;
+  /** Sends a step removal to the model quietly; absent where there is no port. */
+  port?: PlanSteerPort;
 }
 
 /** The plan's stand-in above the input box while its card is out of view. A
  *  question waiting on a person is read at the transcript's end, so the strip
  *  gives way to it. Mounted whether or not it is shown, so the fold survives a
  *  visit to another view. */
-export function PlanFold({ plan, goal, goalStatus, goalRuntime, shown, running, paused, cardInView, onJump, onGoal }: Props) {
+export function PlanFold({ plan, goal, goalStatus, goalRuntime, shown, running, paused, cardInView, onJump, onGoal, port }: Props) {
   const [open, setOpen] = useState(false);
   const progress = useSyncExternalStore(onPlanProgressChange, showsPlanProgress, showsPlanProgress);
   const bar = useRef<HTMLButtonElement>(null);
@@ -156,7 +158,7 @@ export function PlanFold({ plan, goal, goalStatus, goalRuntime, shown, running, 
               <button type="button" data-action="goal.clear" onClick={() => onGoal("clear")}>{t("plan.goal.end")}</button>
             </div>
           )}
-          <PlanSteps steps={plan} state={moving ? "moving" : "still"} />
+          <PlanSteps steps={plan} state={moving ? "moving" : "still"} port={port} />
         </div>
       )}
     </div>

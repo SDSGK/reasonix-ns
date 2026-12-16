@@ -61,6 +61,15 @@ type File struct {
 	Sensitive  bool   `json:"sensitive,omitempty"`
 }
 
+// SecretHit is where a secret-like value was seen in the staged set. Reason is
+// a fixed code; none of these fields carries the matched text, so reporting a
+// location never echoes a credential into the UI or a model context.
+type SecretHit struct {
+	Path   string `json:"path"`
+	Line   int    `json:"line"` // 0 for a file-level hit, such as a sensitive name
+	Reason string `json:"reason"`
+}
+
 // Snapshot is the index as it stood when read, frozen as a tree object: every
 // later read and the commit itself use that tree, so an index that moves on
 // cannot change what is reviewed or recorded. Fingerprint names HEAD and tree.
@@ -69,6 +78,7 @@ type Snapshot struct {
 	Diff           string // diff of the non-sensitive files, up to MaxDiffBytes
 	Truncated      bool
 	ContentSecrets bool // an added line is shaped like a credential
+	SecretHits     []SecretHit
 	Fingerprint    string
 	Recent         []string // subjects of the latest commits, newest first
 	head, tree     string
@@ -133,6 +143,11 @@ func Staged(ctx context.Context, repo gitcmd.Repo) (Snapshot, error) {
 		return Snapshot{}, ErrNothingStaged
 	}
 	snap := Snapshot{Files: files, Fingerprint: head + ":" + tree, head: head, tree: tree}
+	for _, f := range files {
+		if f.Sensitive {
+			snap.SecretHits = append(snap.SecretHits, SecretHit{Path: f.Path, Reason: "sensitive_file_name"})
+		}
+	}
 	if numstat, err := top.Command(ctx, "diff", "--numstat", "--no-renames", "-z", base, tree).Output(); err == nil {
 		applyNumstat(snap.Files, numstat)
 	}
@@ -182,7 +197,45 @@ func atoi(s string) *int {
 	return &n
 }
 
-var privateKeyMarker = regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----`)
+var (
+	privateKeyMarker = regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----`)
+	// hunkNewLine takes the new-file starting line of `@@ -a,b +c,d @@` so an
+	// added line can be reported as path:line in the language the user sees.
+	hunkNewLine = regexp.MustCompile(`^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@`)
+)
+
+// hunkStart reads the new-file line from a hunk header; a header that does not
+// match leaves the counter at zero rather than guessing at a location.
+func hunkStart(line string) int {
+	m := hunkNewLine.FindStringSubmatch(line)
+	if m == nil {
+		return 0
+	}
+	n, _ := strconv.Atoi(m[1])
+	return n
+}
+
+// filePathAt is the staged path a diff section belongs to, by position.
+func filePathAt(files []File, idx int) string {
+	if idx < 0 || idx >= len(files) {
+		return ""
+	}
+	return files[idx].Path
+}
+
+// recordAddedSecret reports one added line's location and says whether it
+// carried a private-key marker. The matched value is never retained.
+func recordAddedSecret(snap *Snapshot, path, line string, newLine int, overlong bool) bool {
+	pem := privateKeyMarker.MatchString(line)
+	if pem {
+		snap.SecretHits = append(snap.SecretHits, SecretHit{Path: path, Line: newLine, Reason: "private_key"})
+	}
+	if overlong || secrets.Redact(line) != line {
+		snap.ContentSecrets = true
+		snap.SecretHits = append(snap.SecretHits, SecretHit{Path: path, Line: newLine, Reason: "credential_pattern"})
+	}
+	return pem
+}
 
 const (
 	maxScanLine = 64 << 10
@@ -209,6 +262,7 @@ func scanDiff(ctx context.Context, top gitcmd.Repo, base, tree string, snap *Sna
 		idx     = -1
 		inHunk  bool
 		pem     bool
+		newLine int // next line number in the new file, from the hunk header
 	)
 	flush := func() {
 		if idx < 0 || idx >= len(snap.Files) {
@@ -231,21 +285,23 @@ func scanDiff(ctx context.Context, top gitcmd.Repo, base, tree string, snap *Sna
 	for {
 		line, overlong, err := readLine(rd)
 		if len(line) > 0 || err == nil {
-			if strings.HasPrefix(line, "diff --git ") {
+			switch {
+			case strings.HasPrefix(line, "diff --git "):
 				flush()
 				section.Reset()
 				idx++
-				inHunk, pem = false, false
-			} else if strings.HasPrefix(line, "@@") {
-				inHunk = true
+				inHunk, pem, newLine = false, false, 0
+			case strings.HasPrefix(line, "@@"):
+				inHunk, newLine = true, hunkStart(line)
 			}
-			if inHunk && strings.HasPrefix(line, "+") {
-				if privateKeyMarker.MatchString(line) {
-					pem = true
-				}
-				if overlong || secrets.Redact(line) != line {
-					snap.ContentSecrets = true
-				}
+			hitPath := filePathAt(snap.Files, idx)
+			added := inHunk && strings.HasPrefix(line, "+")
+			if added {
+				pem = pem || recordAddedSecret(snap, hitPath, line, newLine, overlong)
+			}
+			// Context lines advance the new file too; deletions do not.
+			if inHunk && (added || strings.HasPrefix(line, " ")) {
+				newLine++
 			}
 			if idx >= 0 && idx < len(snap.Files) && !snap.Files[idx].Sensitive && !pem && section.Len() <= MaxDiffBytes {
 				section.WriteString(line + "\n")

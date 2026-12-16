@@ -1,8 +1,8 @@
-import { MockHook } from "./mock_hook";
+import { MockEnvironment } from "./mock_environment";
 import type { NetworkProbe, NetworkSettings } from "./port";
 
 // Network settings and the probe that reports on them.
-export class MockNetwork extends MockHook {
+export class MockNetwork extends MockEnvironment {
   private net: NetworkSettings = {
     mode: "auto",
     effective: "auto (env)",

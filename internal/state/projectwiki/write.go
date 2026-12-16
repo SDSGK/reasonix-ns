@@ -56,8 +56,20 @@ func Ensure(root string) (Facts, bool, error) {
 // UpdateSummary writes a narrative into a wiki that exists: the facts are read
 // back under the wiki's lock and written again with the summary replaced and
 // everything else as the scan left it, so a model's prose never reshapes the
-// structured file. An empty narrative is refused rather than written.
+// structured file. An empty narrative is refused rather than written. Diagrams
+// already in the wiki are left untouched.
 func UpdateSummary(root, text string) (Facts, error) {
+	return updateSummary(root, text, nil, false)
+}
+
+// UpdateSummaryWithDiagrams writes a narrative and the diagrams a model drew
+// into a wiki that exists. The diagrams travel through the same lock as the
+// prose: an explicitly empty set clears them, while UpdateSummary never does.
+func UpdateSummaryWithDiagrams(root, text string, diagrams []Diagram) (Facts, error) {
+	return updateSummary(root, text, diagrams, true)
+}
+
+func updateSummary(root, text string, diagrams []Diagram, withDiagrams bool) (Facts, error) {
 	if strings.TrimSpace(root) == "" {
 		return Facts{}, errors.New("projectwiki: empty project root")
 	}
@@ -82,6 +94,9 @@ func UpdateSummary(root, text string) (Facts, error) {
 		return Facts{}, ErrNoWiki
 	}
 	facts.SetSummary(text)
+	if withDiagrams {
+		facts.SetDiagrams(diagrams)
+	}
 	facts.GeneratedAt = time.Now()
 	if err := saveLocked(root, facts); err != nil {
 		return Facts{}, err

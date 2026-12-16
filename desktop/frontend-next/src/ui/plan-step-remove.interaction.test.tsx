@@ -1,0 +1,102 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import "./testkit";
+import { Plan } from "./Plan";
+import { PlanSteps, removePlanStep, resetRemovedSteps, stepKeys, type PlanSteerPort } from "./PlanSteps";
+import type { PlanStep } from "../state/session";
+
+const steps: PlanStep[] = [
+  { text: "A", status: "completed" },
+  { text: "B", status: "completed" },
+  { text: "C", status: "in_progress", activeForm: "正在做C" },
+  { text: "D", status: "pending" },
+];
+
+const steer = vi.fn(async (_text: string, _opts?: { origin?: "host" }) => (
+  { itemId: "q1", disposition: "steer_accepted" } as const
+));
+const port = { steer } as unknown as PlanSteerPort;
+
+const btn = (root: HTMLElement, key: string) =>
+  root.querySelector<HTMLButtonElement>(`[data-action="plan.step-remove"][data-target="${key}"]`)!;
+
+beforeEach(() => { resetRemovedSteps(); steer.mockClear(); });
+afterEach(() => { cleanup(); resetRemovedSteps(); vi.restoreAllMocks(); });
+
+describe("manually removing a plan step", () => {
+  it("draws a remove control on every row in both views", () => {
+    const view = render(<>
+      <div data-testid="card"><Plan steps={steps} port={port} /></div>
+      <div data-testid="peek"><PlanSteps steps={steps} state="moving" port={port} /></div>
+    </>);
+    const card = view.getByTestId("card");
+    const peek = view.getByTestId("peek");
+    expect(card.querySelectorAll('[data-action="plan.step-remove"]')).toHaveLength(4);
+    expect(peek.querySelectorAll('[data-action="plan.step-remove"]')).toHaveLength(4);
+    expect(within(card).getAllByRole("button", { name: "移除该步" })).toHaveLength(4);
+  });
+
+  it("removes the clicked step from both views and recomputes done / total", () => {
+    const view = render(<>
+      <div data-testid="card"><Plan steps={steps} port={port} /></div>
+      <div data-testid="peek"><PlanSteps steps={steps} state="moving" port={port} /></div>
+    </>);
+    const card = view.getByTestId("card");
+    const peek = view.getByTestId("peek");
+    expect(card.querySelector(".lbl .c")?.textContent).toBe("2 / 4");
+
+    fireEvent.click(btn(card, "B"));
+
+    expect(card.querySelector(".lbl .c")?.textContent).toBe("1 / 3");
+    expect(card.textContent).not.toContain("B");
+    expect(peek.querySelectorAll(".plan-step")).toHaveLength(3);
+    expect(peek.textContent).not.toContain("B");
+    // The step in hand is recomputed on the remaining rows, not the old index.
+    expect(card.querySelectorAll(".s[data-now]")).toHaveLength(1);
+  });
+
+  it("keeps the two views in sync when the delete is clicked in the peek", () => {
+    const view = render(<>
+      <div data-testid="card"><Plan steps={steps} port={port} /></div>
+      <div data-testid="peek"><PlanSteps steps={steps} state="moving" port={port} /></div>
+    </>);
+    const card = view.getByTestId("card");
+    const peek = view.getByTestId("peek");
+
+    fireEvent.click(btn(peek, "A"));
+
+    // A was a completed step, so both done and total drop by one.
+    expect(card.querySelector(".lbl .c")?.textContent).toBe("1 / 3");
+    expect(card.textContent).not.toContain("A");
+    expect(peek.querySelectorAll(".plan-step")).toHaveLength(3);
+  });
+
+  it("silently notifies the model with a host-authored steer, never a user turn", () => {
+    const view = render(<Plan steps={steps} port={port} />);
+    fireEvent.click(btn(view.container, "B"));
+
+    expect(steer).toHaveBeenCalledTimes(1);
+    const [text, opts] = steer.mock.calls[0]!;
+    expect(text).toContain("用户手动取消了该计划步");
+    expect(text).toContain("B");
+    expect(opts).toEqual({ origin: "host" });
+    // The notice is never painted as a visible message or composer draft.
+    expect(document.body.textContent).not.toContain("用户手动取消了该计划步");
+  });
+
+  it("never sends the same cancellation twice", () => {
+    const key = stepKeys(steps)[1]!;
+    removePlanStep(key, "B", port);
+    removePlanStep(key, "B", port);
+    expect(steer).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides the block once the last step is removed", () => {
+    const one: PlanStep[] = [{ text: "only", status: "pending" }];
+    const view = render(<Plan steps={one} port={port} />);
+    expect(view.container.querySelector('[data-b="plan"]')).not.toBeNull();
+    fireEvent.click(btn(view.container, "only"));
+    expect(view.container.querySelector('[data-b="plan"]')).toBeNull();
+  });
+});

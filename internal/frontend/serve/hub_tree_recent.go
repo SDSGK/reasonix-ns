@@ -32,7 +32,9 @@ func recentRows(tree []treeWorkspace) []recentTreeRow {
 
 // Each project supplies its first offset+limit activity-ordered rows, so none
 // beyond those prefixes can precede the global page. Remaining excludes rows
-// before the page and counts every matching conversation after it.
+// before the page and counts every matching conversation after it. A `since`
+// bound is applied upstream in matchesRow, so both the candidate prefixes and
+// Remaining already exclude conversations outside the time window.
 func pageRecentTree(tree []treeWorkspace, offset, limit int) {
 	rows := recentRows(tree)
 	for i := range tree {

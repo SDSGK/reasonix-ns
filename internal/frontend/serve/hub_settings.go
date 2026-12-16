@@ -31,6 +31,8 @@ func (s *Server) registerMachineSettingsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /network", s.network)
 	mux.HandleFunc("POST /network", s.saveNetwork)
 	mux.HandleFunc("POST /network/diagnose", s.diagnoseNetwork)
+	mux.HandleFunc("GET /environment", s.environment)
+	mux.HandleFunc("POST /environment/refresh", s.reProbeEnvironment)
 	mux.HandleFunc("POST /default-model", s.setDefaultModel)
 }
 

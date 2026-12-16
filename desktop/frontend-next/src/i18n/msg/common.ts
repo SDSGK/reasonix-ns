@@ -177,7 +177,6 @@ export const COMMON: Messages = {
   "common.session_actions": { zh: "会话操作", en: "Session actions" },
   "common.settings": { zh: "设置", en: "Settings" },
   "common.show": { zh: "显示", en: "Show" },
-  "common.show_more_n_left": { zh: "显示更多（还有 {n} 个）", en: "Show more ({n} left)" },
   "common.sign_in": { zh: "登录", en: "Sign in" },
   "common.source": { zh: "来源", en: "Source" },
   "common.source_branch": { zh: "起始分支", en: "Source branch" },

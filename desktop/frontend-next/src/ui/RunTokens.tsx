@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { t } from "../i18n";
 import { StudioIcon } from "./StudioIcon";
 import { tokens as tokenCount } from "../i18n/format";
+import { RollingNumber } from "./RollingNumber";
 
 /** What this turn has spent and produced. Sent steps when a round bills;
  *  received climbs while the model writes, from the chunks themselves, because
@@ -15,11 +16,11 @@ export function RunTokens({ sent, received, estimated }: { sent: number; receive
     <span className="studio-runtokens" title={estimated ? t("composer.tokens_sent_this_turn_arriving") : t("composer.tokens_sent_and_received_this")}>
       <span data-io="up" data-landed={up ? "" : undefined}>
         <StudioIcon name="arrow" />
-        <b>{tokenCount(sent)}</b>
+        <b><RollingNumber value={sent} format={tokenCount} className="rollruntok" title={tokenCount(sent)} /></b>
       </span>
       <span data-io="down" data-landed={down ? "" : undefined} data-est={estimated ? "" : undefined}>
         <StudioIcon name="arrow" />
-        <b>{tokenCount(received)}</b>
+        <b><RollingNumber value={received} format={tokenCount} className="rollruntok" title={tokenCount(received)} /></b>
       </span>
       <small>{estimated ? t("tokens ≈") : "tokens"}</small>
     </span>

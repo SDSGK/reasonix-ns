@@ -1,0 +1,124 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import "./testkit";
+import { boot, STORAGE } from "../i18n";
+import { MockPort } from "../port/mock";
+import type { HubPort, RuntimeView, WikiDiagram, WorkspaceWiki } from "../port/hub";
+import type { AgentPort } from "../port/port";
+import type { SideProgress } from "../port/side";
+import { closeWikiSummaryWindow } from "./ProjectWikiSummaryPanel";
+import { WorkbenchPanel } from "./WorkbenchPanel";
+import { keyOf, labelOf, type Surface } from "./workbench_tabs";
+
+beforeEach(() => { localStorage.setItem(STORAGE, "zh"); boot(); });
+afterEach(() => { closeWikiSummaryWindow(); cleanup(); localStorage.clear(); });
+
+const ROOT = "/projects/demo";
+const pane: RuntimeView = { id: "r1", base: "/rt/r1", root: ROOT, name: "demo" };
+
+/** A hub that can read, scan and narrate a wiki; the read can be made to fail. */
+function wikiHub(over: { exists?: boolean; summary?: string; failRead?: boolean; diagrams?: WikiDiagram[] } = {}) {
+  const wiki: WorkspaceWiki = {
+    root: ROOT, exists: over.exists ?? false, path: ".reasonix/wiki.md",
+    ...(over.summary ? { summary: over.summary } : {}),
+    ...(over.diagrams ? { diagrams: over.diagrams } : {}),
+  };
+  const port = {
+    openSide: vi.fn().mockResolvedValue({ id: "side-1", idleSeconds: 300 }),
+    askSide: vi.fn().mockImplementation(async (_id: string, _q: string, _quotes: string[], onProgress?: (p: SideProgress) => void) => {
+      onProgress?.({ kind: "text", text: "演示项目。" });
+      return "演示项目。";
+    }),
+    closeSide: vi.fn().mockResolvedValue(undefined),
+  };
+  const calls = {
+    openWith: vi.fn(), openWithTargets: vi.fn().mockResolvedValue([]),
+    workspaceWiki: vi.fn().mockImplementation(() =>
+      over.failRead ? Promise.reject(new Error("no hub")) : Promise.resolve(wiki)),
+    generateWorkspaceWiki: vi.fn().mockResolvedValue({ ...wiki, exists: true }),
+    saveWorkspaceWikiSummary: vi.fn().mockResolvedValue({ ...wiki, exists: true, summary: "演示项目。" }),
+    runtimes: vi.fn().mockResolvedValue([pane]),
+    portFor: vi.fn().mockReturnValue(port as unknown as AgentPort),
+  };
+  return { calls, hub: calls as unknown as HubPort };
+}
+
+function draw(hub: HubPort) {
+  const container = render(<WorkbenchPanel port={new MockPort()} tabs={[]} manual shown scheme="light" changes={[]}
+    hub={hub} workspaceRoot={ROOT}
+    onCloseManual={vi.fn()} onSurfaces={vi.fn()} onExternal={vi.fn()} />).container;
+  fireEvent.click(container.querySelector<HTMLElement>('[data-action="workbench.launch-wiki"]')!);
+  return container;
+}
+
+const view = (c: HTMLElement) => c.querySelector<HTMLElement>('[data-surface="wiki-view"]');
+const text = (c: HTMLElement) => c.querySelector<HTMLElement>('[data-surface="wiki-text"]');
+const opens = (c: HTMLElement) => Array.from(c.querySelectorAll<HTMLElement>('[data-action="workspace.wiki.open"]'));
+
+describe("the workbench wiki tab", () => {
+  it("gives the wiki surface its own key and label", () => {
+    const surface: Surface = { kind: "wiki" };
+    expect(keyOf(surface)).toBe("wiki:");
+    expect(labelOf(surface, {})).toContain("Wiki");
+  });
+
+  it("opens from the launcher as a tab and shows the not-generated state", async () => {
+    const container = draw(wikiHub().hub);
+    await waitFor(() => expect(view(container)).not.toBeNull());
+    expect(document.querySelector('[role="tab"][data-key="wiki:"]')).not.toBeNull();
+    expect(text(container)).toBeNull();
+    expect(opens(container).length).toBe(2);
+  });
+
+  it("shows a saved wiki and calls its button update", async () => {
+    const container = draw(wikiHub({ exists: true, summary: "演示项目的说明。" }).hub);
+    await waitFor(() => expect(text(container)?.textContent).toContain("演示项目的说明。"));
+    expect(opens(container).length).toBe(1);
+    expect(opens(container)[0].textContent).toContain("更新");
+  });
+
+  it("generates through the new window and closes it once the wiki is saved", async () => {
+    const made = wikiHub();
+    const container = draw(made.hub);
+    await waitFor(() => expect(opens(container).length).toBe(2));
+    const buttons = opens(container);
+    fireEvent.click(buttons[buttons.length - 1]);
+
+    await waitFor(() => expect(made.calls.saveWorkspaceWikiSummary).toHaveBeenCalledWith(ROOT, "演示项目。"));
+    expect(made.calls.generateWorkspaceWiki).toHaveBeenCalledWith(ROOT);
+    await waitFor(() => expect(document.querySelector('[data-action="workspace.wiki.summary"]')).toBeNull());
+  });
+
+  it("says so when the wiki could not be read", async () => {
+    const container = draw(wikiHub({ failRead: true }).hub);
+    await waitFor(() => expect(container.querySelector('[role="alert"]')?.textContent).toContain("读取项目 Wiki 失败"));
+    // The read failed, but generating is still offered in the header.
+    expect(opens(container)).toHaveLength(1);
+  });
+
+  it("shows the three diagrams with their titles and Mermaid source", async () => {
+    const diagrams: WikiDiagram[] = [
+      { kind: "architecture", title: "总体架构", mermaid: "flowchart TD\n  A-->B" },
+      { kind: "flow", title: "启动流程", mermaid: "flowchart LR\n  A-->B" },
+      { kind: "sequence", title: "登录时序", mermaid: "sequenceDiagram\n  A->>B: login" },
+    ];
+    const container = draw(wikiHub({ exists: true, summary: "说明。", diagrams }).hub);
+    await waitFor(() => expect(text(container)?.textContent).toContain("说明。"));
+    expect(container.querySelector('[data-surface="wiki-diagrams"]')?.textContent).toContain("项目图表");
+    const drawn = Array.from(container.querySelectorAll<HTMLElement>('[data-surface="wiki-diagram"]'));
+    expect(drawn).toHaveLength(3);
+    expect(drawn.map((d) => d.dataset.kind)).toEqual(["architecture", "flow", "sequence"]);
+    expect(drawn[0].textContent).toContain("架构图");
+    expect(drawn[0].textContent).toContain("总体架构");
+    expect(drawn[0].querySelector("pre")?.textContent).toContain("flowchart TD");
+    expect(drawn[2].querySelector("pre")?.textContent).toContain("sequenceDiagram");
+  });
+
+  it("shows diagrams even when there is no written summary", async () => {
+    const diagrams: WikiDiagram[] = [{ kind: "flow", title: "流程", mermaid: "flowchart LR\n A-->B" }];
+    const container = draw(wikiHub({ exists: true, diagrams }).hub);
+    await waitFor(() => expect(container.querySelector('[data-surface="wiki-diagrams"]')).not.toBeNull());
+    expect(text(container)).toBeNull();
+  });
+});

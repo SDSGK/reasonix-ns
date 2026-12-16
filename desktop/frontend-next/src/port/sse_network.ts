@@ -1,9 +1,9 @@
-import { SseHook } from "./sse_hook";
+import { SseEnvironment } from "./sse_environment";
 import type { NetworkProbe, NetworkSettings, UpdateMode } from "./port";
 import { SseHttp } from "./sse_http";
 
 // How the kernel reaches the outside, and what probing that found.
-export class SseNetwork extends SseHook {
+export class SseNetwork extends SseEnvironment {
   network() {
     return this.get<NetworkSettings>("/network");
   }

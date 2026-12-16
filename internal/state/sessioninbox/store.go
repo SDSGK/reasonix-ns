@@ -226,26 +226,36 @@ func (s *Store) loadOrInitLocked() error {
 		}
 		man.SchemaVersion = SchemaVersion
 	}
-	// Cross-process recovery: another run left in-flight items.
+	// Cross-process recovery: another run left in-flight items. Host-authored
+	// continuations are replayed back onto the queue; only user items become
+	// reviewable work that pauses the queue and counts in the recovery notice.
 	recovered := 0
 	if man.RunID != "" && man.RunID != s.runID {
 		for i := range man.Items {
 			switch man.Items[i].State {
 			case StateRunning, StateSteerAccepted, StateSteerConsumed:
-				man.Items[i].State = StateUncertain
-				man.Items[i].BlockReason = "in-flight owner is no longer active"
-				man.Items[i].BlockCode = BlockOwnerInactive
 				man.Items[i].UpdatedAt = time.Now().UTC()
-				recovered++
+				if man.Items[i].Origin.IsHost() {
+					man.Items[i].State = StateQueued
+					man.Items[i].Intent = IntentFollowup
+					man.Items[i].BlockReason, man.Items[i].BlockCode = "", ""
+				} else {
+					man.Items[i].State = StateUncertain
+					man.Items[i].BlockReason = "in-flight owner is no longer active"
+					man.Items[i].BlockCode = BlockOwnerInactive
+					recovered++
+				}
 			case StateQueued, StateBlocked, StateUncertain:
-				recovered++
+				if !man.Items[i].Origin.IsHost() {
+					recovered++
+				}
 			}
 		}
-		if recovered > 0 || len(man.Items) > 0 {
+		if len(man.Items) > 0 {
 			man.Paused = true
 			man.PauseCode = PauseRecovered
 			man.Recovered = true
-			man.RecoveredN = recovered
+			man.RecoveredN = recovered // host continuations are replayed, never counted as work to review
 		}
 	}
 	man.RunID = s.runID

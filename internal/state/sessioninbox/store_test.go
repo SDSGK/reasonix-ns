@@ -526,6 +526,53 @@ func TestCrossProcessRecoveryPauses(t *testing.T) {
 	}
 }
 
+func TestCrossProcessRecoveryRequeuesHostAndCountsOnlyUser(t *testing.T) {
+	dir := testenv.TempDir(t)
+	session := filepath.Join(dir, "s.jsonl")
+	_ = os.WriteFile(session, []byte("{}\n"), 0o644)
+	s, err := Open(session, Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, err := s.Enqueue(EnqueueRequest{Origin: OriginHost, Intent: IntentSteer, Envelope: PromptEnvelope{SubmitText: "host job"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	user, err := s.Enqueue(EnqueueRequest{Envelope: PromptEnvelope{SubmitText: "user work"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetState(host.ItemID, StateRunning, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetState(user.ItemID, StateRunning, ""); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+
+	manPath := filepath.Join(store.SessionInboxDir(session), "manifest.json")
+	data, _ := os.ReadFile(manPath)
+	data = []byte(strings.Replace(string(data), ProcessRunID(), "other-run-id-0000", 1))
+	_ = os.WriteFile(manPath, data, 0o600)
+
+	s2, err := Open(session, Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s2.Close()
+	snap := s2.Snapshot()
+	if snap.RecoveredN != 1 {
+		t.Fatalf("RecoveredN = %d, want 1 (only the user item)", snap.RecoveredN)
+	}
+	states := make(map[string]InboxState, len(snap.Items))
+	for _, item := range snap.Items {
+		states[item.ID] = item.State
+	}
+	if states[host.ItemID] != StateQueued || states[user.ItemID] != StateUncertain {
+		t.Fatalf("cross-process recovery states = %+v", states)
+	}
+}
+
 func TestPreviewDoesNotMaterializeHugeBody(t *testing.T) {
 	huge := strings.Repeat("x", 1<<20)
 	p := PreviewText(huge, 40)

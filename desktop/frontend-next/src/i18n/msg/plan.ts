@@ -29,6 +29,8 @@ export const PLAN: Messages = {
   "plan.show_collapsed_plan_progress": { zh: "收起时显示计划进度", en: "Show collapsed plan progress" },
   "plan.step.done": { zh: "已完成", en: "Done" },
   "plan.step.now": { zh: "进行中", en: "In progress" },
+  "plan.step.remove": { zh: "移除该步", en: "Remove this step" },
+  "plan.step.removed_notice": { zh: "用户手动取消了该计划步：{step}", en: "The user manually cancelled this plan step: {step}" },
   "plan.step.todo": { zh: "未开始", en: "Not started" },
   "plan.stopped": { zh: "已停止", en: "Stopped" },
   "plan.stopped_at": { zh: "停在第 {n} 步：{step}", en: "Stopped at step {n}: {step}" },

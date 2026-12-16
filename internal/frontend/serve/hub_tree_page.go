@@ -204,6 +204,12 @@ func rowTitle(titles titleSnapshot, si sessionstore.SessionInfo, name string) fu
 // The word is read against the title, or the name where there is none, and a
 // folder whose own name holds it keeps every row.
 func (w treeWindow) matchesRow(si sessionstore.SessionInfo, title func() string, name string, workspaceNamed bool) bool {
+	// A recency-bounded recent view drops conversations older than `since`.
+	// Rows with no activity time cannot be placed in the window and are left
+	// out too. Filtering here keeps Remaining inside the same window.
+	if w.recent && w.since > 0 && activeAtMs(si) < w.since {
+		return false
+	}
 	if w.hideLegacy && w.query == "" && sessionstore.IsForeignSessionLog(si.Path) {
 		return false
 	}

@@ -104,6 +104,66 @@ func TestRemoteTreeForwardsRecentPagination(t *testing.T) {
 	}
 }
 
+func TestRecentTreeSinceFiltersOldRowsAndCountsOnlyTheWindow(t *testing.T) {
+	t.Setenv("REASONIX_HOME", testenv.TempDir(t))
+	root := testenv.TempDir(t)
+	rememberWorkspace(root)
+	// Six conversations one hour apart; the oldest is six hours back.
+	paths := seedAged(t, root, 6)
+	listed, err := sessionstore.ListSessions(SessionDirFor(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	times := map[string]int64{}
+	for _, si := range listed {
+		times[si.Path] = si.LastActivityAt.UnixMilli()
+	}
+	// Keep only the newest three: anything below this instant is out of window.
+	since := times[paths[3]]
+	h := NewHub(HubOptions{})
+	srv := httptest.NewServer(operatorHandler(h))
+	defer srv.Close()
+
+	all := treeFor(t, srv, fmt.Sprintf("?order=recent&scope=active&limit=0&since=%d", since))
+	if len(all.Sessions) != 3 || all.Remaining != 0 {
+		t.Fatalf("since window: %d rows, remaining %d; want 3 newest, none remaining", len(all.Sessions), all.Remaining)
+	}
+	for _, row := range all.Sessions {
+		if row.LastActiveAt < since {
+			t.Fatalf("row %s at %d predates since %d", row.Name, row.LastActiveAt, since)
+		}
+	}
+
+	// A page of one must count the other two inside the window, not the three
+	// conversations that fell outside it.
+	first := treeFor(t, srv, fmt.Sprintf("?order=recent&scope=active&limit=1&since=%d", since))
+	if len(first.Sessions) != 1 || first.Remaining != 2 {
+		t.Fatalf("since page: %d rows, remaining %d; want 1 row, 2 more in window", len(first.Sessions), first.Remaining)
+	}
+}
+
+func TestTreeRefusesAnInvalidRecentSince(t *testing.T) {
+	t.Setenv("REASONIX_HOME", testenv.TempDir(t))
+	h := NewHub(HubOptions{})
+	hubRuntime(t, h, testenv.TempDir(t))
+	srv := httptest.NewServer(operatorHandler(h))
+	defer srv.Close()
+	for _, q := range []string{
+		"?order=recent&since=-1",
+		"?order=recent&since=many",
+		"?since=1000", // since only meaningful on a recent page
+	} {
+		resp, err := http.Get(srv.URL + "/tree" + q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("%s: status %d, want 400", q, resp.StatusCode)
+		}
+	}
+}
+
 func TestRecentWindowIgnoresPerProjectSidebarLimits(t *testing.T) {
 	for _, limit := range []int{0, 50} {
 		window := treeWindow{recent: true, limit: limit, offset: 350, limits: map[string]int{"root": 1}}

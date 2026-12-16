@@ -184,6 +184,20 @@ func renderEnvironmentConfig(b *strings.Builder, cfg EnvironmentConfig) {
 		enabled = *cfg.Enabled
 	}
 	fmt.Fprintf(b, "enabled = %v   # inject a stable startup environment summary into the model prompt\noffline = %v   # declare that outbound network access is unavailable; prevents futile retries\n", enabled, cfg.Offline)
+	if len(cfg.Probes) > 0 {
+		b.WriteString("probes = [\n")
+		for _, probe := range cfg.Probes {
+			fmt.Fprintf(b, "  %q,\n", probe)
+		}
+		b.WriteString("]   # override the built-in runtime version-command list\n")
+	}
+	if len(cfg.ExtraPaths) > 0 {
+		b.WriteString("extra_paths = [\n")
+		for _, pattern := range cfg.ExtraPaths {
+			fmt.Fprintf(b, "  %q,\n", pattern)
+		}
+		b.WriteString("]   # additional glob patterns scanned for version-managed runtimes\n")
+	}
 	if len(cfg.Tools) == 0 {
 		b.WriteString("# [environment.tools]\n")
 		b.WriteString("# go = \"/opt/homebrew/bin/go\"   # trusted executable path; workspace-local paths are not auto-executed\n\n")

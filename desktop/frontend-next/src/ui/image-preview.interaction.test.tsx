@@ -3,6 +3,9 @@ import "./testkit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { t } from "../i18n";
 import { UserCard } from "./cards/UserCard";
 import { ToolCard } from "./cards/ToolCard";
 import { openCards } from "./cards/openCards";
@@ -20,6 +23,18 @@ const path = ".reasonix/attachments/preview.png";
 const src = `/rt/picture/workspace/image?path=${encodeURIComponent(path)}`;
 const item = { t: "user" as const, id: "picture", text: `@${path} Read this`, attachments: [{ path }] };
 const shot = "data:image/png;base64,aW1hZ2U=";
+
+// jsdom does not compute stylesheet cascades; reading the authored rules keeps
+// the stack-order assertion tied to the real CSS instead of a duplicated number.
+function zIndexRule(relativePath: string, selector: string): number {
+  const css = readFileSync(resolve(process.cwd(), relativePath), "utf8");
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const rule = css.match(new RegExp(`${escaped}\\s*\\{[^}]*\\}`));
+  if (!rule) throw new Error(`missing CSS rule: ${selector}`);
+  const z = rule[0].match(/z-index:\s*(\d+)/);
+  if (!z) throw new Error(`missing z-index in: ${selector}`);
+  return Number(z[1]);
+}
 
 describe("shared image preview entrances", () => {
   it("opens a stored user image on double click, keeps its original URL, and restores focus", async () => {
@@ -120,5 +135,84 @@ describe("shared image preview entrances", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(document.body.style.overflow).not.toBe("hidden");
     expect(submit).not.toHaveBeenCalled();
+  });
+});
+
+describe("image preview above the expanded composer", () => {
+  it("stacks above the composer expand layer but below confirm and picker layers", () => {
+    const previewZ = zIndexRule("src/ui/image-preview.css", ".image-preview");
+    const expandZ = zIndexRule("src/styles/composer-expand.css", ".composer-expand-backdrop");
+    const confirmZ = zIndexRule("src/styles/composition-presets.css", ".preset-confirm-veil");
+    const pickerZ = zIndexRule("src/styles/composition-modules.css", ".composition-module-picker");
+    expect(previewZ).toBeGreaterThan(expandZ);
+    expect(previewZ).toBeLessThan(confirmZ);
+    expect(previewZ).toBeLessThan(pickerZ);
+  });
+
+  it("opens over the expanded input, keeps zoom/download/close usable, and Escape only dismisses the preview", async () => {
+    const user = userEvent.setup();
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const port = new MockPort();
+    vi.spyOn(port, "attach").mockResolvedValue({ path, ref: `@${path}`, image: true });
+    render(
+      <Composer
+        port={port as AgentPort}
+        status={{ modelRef: "deepseek/m" } as SessionStatus}
+        running={false}
+        onSubmit={vi.fn(async () => true)}
+        onChanged={vi.fn()}
+        onError={vi.fn()}
+      />,
+    );
+    const file = new File(["image"], "preview.png", { type: "image/png" });
+    fireEvent.paste(screen.getByRole("combobox", { name: "任务输入" }), {
+      clipboardData: { files: [file], getData: () => "" },
+    });
+    await screen.findByRole("button", { name: "查看图片 preview.png" });
+    const toggle = await screen.findByRole("button", { name: t("composer.expand_input") });
+    await user.click(toggle);
+    const expanded = screen.getByRole("dialog", { name: t("composer.expand_editor") });
+
+    const openPreview = async () => {
+      await user.click(within(expanded).getByRole("button", { name: "查看图片 preview.png" }));
+      return screen.getByRole("dialog", { name: "preview.png" });
+    };
+    const preview = await openPreview();
+    expect(preview.parentElement).toBe(document.body);
+    expect(expanded.contains(preview)).toBe(false);
+
+    const image = within(preview).getByRole("img");
+    const zoomIn = preview.querySelector('[data-action="image.zoom"][data-value="in"]') as HTMLButtonElement;
+    const zoomOut = preview.querySelector('[data-action="image.zoom"][data-value="out"]') as HTMLButtonElement;
+    const download = preview.querySelector('[data-action="image.download"]') as HTMLButtonElement;
+    expect(zoomIn && zoomOut && download).toBeTruthy();
+
+    await user.click(zoomIn);
+    expect(image.style.transform).toContain("scale(1.25)");
+    await user.click(zoomOut);
+    expect(image.style.transform).not.toContain("scale(1.25)");
+    await user.click(download);
+    expect(anchorClick).toHaveBeenCalled();
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "preview.png" })).toBeNull());
+    expect(screen.getByRole("dialog", { name: t("composer.expand_editor") })).toBe(expanded);
+
+    const again = await openPreview();
+    await user.click(within(again).getByRole("button", { name: t("chat.close_image_preview") }));
+    expect(screen.queryByRole("dialog", { name: "preview.png" })).toBeNull();
+    expect(screen.getByRole("dialog", { name: t("composer.expand_editor") })).toBe(expanded);
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("keeps the ordinary non-expanded entrance on the same body-portal viewer", () => {
+    render(<UserCard item={item} port={{ workspaceImageURL: () => src }} />);
+    fireEvent.click(screen.getByRole("button", { name: "查看图片 preview.png" }));
+    const preview = screen.getByRole("dialog", { name: "preview.png" });
+    expect(preview.className).toContain("image-preview");
+    expect(preview.parentElement).toBe(document.body);
+    expect(within(preview).getByRole("img").getAttribute("src")).toBe(src);
   });
 });

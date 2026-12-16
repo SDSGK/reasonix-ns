@@ -216,6 +216,8 @@ var table = []Entry{
 	{ID: "environment.enabled", Class: Guarded, Effect: OnOpen},
 	{ID: "environment.offline", Class: Guarded, Effect: OnOpen},
 	{ID: "environment.tools", Class: Guarded, Effect: OnOpen},
+	{ID: "environment.probes", Class: Guarded, Effect: OnOpen},
+	{ID: "environment.extra_paths", Class: Guarded, Effect: OnOpen},
 	{ID: "plugins", Class: Guarded, Effect: OnOpen},
 	{ID: "skills.paths", Class: Guarded, Effect: OnOpen},
 	{ID: "skills.excluded_paths", Class: Guarded, Effect: OnOpen},

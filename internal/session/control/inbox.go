@@ -395,10 +395,15 @@ func (c *Controller) InboxSnapshot() sessioninbox.InboxSnapshot {
 	if err != nil {
 		return sessioninbox.InboxSnapshot{}
 	}
-	if recovered, recoverErr := st.RecoverOrphanedInFlightOwnedBy(c.inbox.ownsItem); recoverErr != nil {
+	if report, recoverErr := st.RecoverOrphanedInFlightOwnedBy(c.inbox.ownsItem); recoverErr != nil {
 		slog.Warn("controller: recover orphaned inbox items", "err", recoverErr)
-	} else if recovered > 0 {
-		sessioninbox.NoteRecovered(recovered)
+	} else {
+		if report.Uncertain > 0 {
+			sessioninbox.NoteRecovered(report.Uncertain)
+		}
+		if report.Requeued > 0 {
+			go c.maybeDispatchInbox()
+		}
 	}
 	c.inbox.mu.Lock()
 	beforeSnapshotRead := c.inbox.beforeSnapshotRead

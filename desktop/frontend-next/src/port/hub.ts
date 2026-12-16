@@ -147,6 +147,10 @@ export function workspaceContains(workspace: TreeWorkspace, root: string | undef
   return root !== undefined && (workspace.root === root || !!workspace.workspaceRoots?.includes(root));
 }
 
+// One Mermaid diagram the model drew for the wiki. The full source lives in
+// the wiki file; the workbench draws it from the view the hub returns.
+export interface WikiDiagram { kind: string; title: string; mermaid: string }
+
 // What the kernel knows about a project's generated wiki: whether there is
 // one, when it was written, and what it says about the project.
 export interface WorkspaceWiki {
@@ -157,6 +161,7 @@ export interface WorkspaceWiki {
   generatedAt?: string;
   generator?: string;
   summary?: string;
+  diagrams?: WikiDiagram[];
   languages?: string[];
   topDirs?: string[];
   dependencies?: number;
@@ -173,6 +178,8 @@ export interface TreeWindow {
   order?: "recent";
   // Recent pages are global across projects, unlike each project's tree window.
   offset?: number;
+  // Recent pages only: drop conversations inactive before this unix-ms instant.
+  since?: number;
   hideLegacy?: boolean;
   // 0 means all rows; `limits` overrides this per project in ordinary windows.
   limit?: number;
@@ -186,6 +193,7 @@ export function treeQuery(window: TreeWindow | undefined): string {
   if (window?.retryMetadata) q.set("retryMetadata", "1");
   if (window?.order) q.set("order", window.order);
   if (window?.offset !== undefined) q.set("offset", String(window.offset));
+  if (window?.since !== undefined) q.set("since", String(window.since));
   if (window?.hideLegacy) q.set("hideLegacy", "1");
   if (window?.limit !== undefined) q.set("limit", String(window.limit));
   if (window?.limits && Object.keys(window.limits).length > 0) q.set("limits", JSON.stringify(window.limits));
@@ -252,7 +260,7 @@ export interface HubPort extends SharePort {
   /** Writes the project's wiki: what it is made of, so a new session need not scan it again. */
   generateWorkspaceWiki(path: string): Promise<WorkspaceWiki>;
   /** Puts a narrative the model wrote into that wiki: the scanned facts stay as they are. */
-  saveWorkspaceWikiSummary(path: string, summary: string): Promise<WorkspaceWiki>;
+  saveWorkspaceWikiSummary(path: string, summary: string, diagrams?: WikiDiagram[]): Promise<WorkspaceWiki>;
   removeSession(path: string): Promise<void>;
   /** The conversation moves into the named project; originalRemoved is false when the copy arrived but the original could not be taken away. */
   moveSessionTo(path: string, target: string): Promise<{ path: string; originalRemoved: boolean }>;
@@ -479,8 +487,8 @@ export class SseHub implements HubPort {
     return this.post<WorkspaceWiki>("/tree/workspaces/wiki", { root: path });
   }
 
-  saveWorkspaceWikiSummary(path: string, summary: string) {
-    return this.put<WorkspaceWiki>("/tree/workspaces/wiki/summary", { root: path, summary });
+  saveWorkspaceWikiSummary(path: string, summary: string, diagrams?: WikiDiagram[]) {
+    return this.put<WorkspaceWiki>("/tree/workspaces/wiki/summary", { root: path, summary, ...(diagrams ? { diagrams } : {}) });
   }
 
   async moveSessionTo(path: string, target: string) {

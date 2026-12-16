@@ -25,7 +25,7 @@ it("previews five recent conversations and keeps an older active conversation re
   expect(screen.getAllByText(/^Task \d$/)).toHaveLength(6);
   expect(screen.getByText("Task 7")).toBeTruthy();
   expect(document.querySelectorAll("time")).toHaveLength(6);
-  await userEvent.click(screen.getByRole("button", { name: "显示更多（还有 2 个）" }));
+  await userEvent.click(screen.getByRole("button", { name: "加载更多" }));
   expect(screen.getAllByText(/^Task \d$/)).toHaveLength(8);
 });
 

@@ -12,6 +12,7 @@ import (
 	"reasonix/internal/runtime/commitmsg"
 	"reasonix/internal/runtime/goaleval"
 	"reasonix/internal/runtime/promptrefine"
+	"reasonix/internal/session/control"
 )
 
 // goalEvaluator uses the same zero-config model fallback as the recovery
@@ -48,6 +49,10 @@ func goalEvaluator(cfg *config.Config, modelRef string, proxy netclient.ProxySpe
 
 // newSideProvider is the construction seam tests count calls through.
 var newSideProvider = provider.New
+
+// newCommitProvider is the construction seam for drafting on the current
+// session model; unlike newSideProvider it keeps the configured effort.
+var newCommitProvider = NewProviderWithProxy
 
 // sideProvider builds the provider for a one-shot side task on the entry the
 // session resolved, not a name resolved again: an alias or a preset reference
@@ -109,4 +114,31 @@ func commitMessenger(e *config.ProviderEntry, proxy netclient.ProxySpec, sink ev
 		return nil
 	}
 	return commitmsg.New(prov, e.Price, modelRefFromEntry(e), sink)
+}
+
+// CommitDrafterFactory resolves the ref named at draft time against the live
+// config and builds a one-shot generator for it. Unlike sideProvider it keeps
+// the session's own effort (no "disabled" reasoning), because the person is
+// asking the conversation's model to write in its own voice. An unresolved or
+// unconfigured ref yields nil so the controller keeps its boot-time messenger.
+func CommitDrafterFactory(cfg *config.Config, proxy netclient.ProxySpec, sink event.Sink) func(string) control.CommitDrafter {
+	if cfg == nil {
+		return nil
+	}
+	return func(ref string) control.CommitDrafter {
+		ref = strings.TrimSpace(ref)
+		if ref == "" || ref == config.UnconfiguredRef {
+			return nil
+		}
+		e, ok := cfg.ResolveModel(ref)
+		if !ok || e == nil || !e.Configured() {
+			return nil
+		}
+		prov, err := newCommitProvider(e, proxy)
+		if err != nil {
+			slog.Warn("commit drafter for the current model could not be built", "model", ref, "err", err)
+			return nil
+		}
+		return commitmsg.New(prov, e.Price, modelRefFromEntry(e), sink)
+	}
 }

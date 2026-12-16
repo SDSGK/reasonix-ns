@@ -14,16 +14,17 @@ import (
 // wikiView is what the sidebar needs to show a project's wiki: whether there
 // is one, when it was written, and what it says about the project.
 type wikiView struct {
-	Root         string    `json:"root"`
-	Exists       bool      `json:"exists"`
-	Path         string    `json:"path"`
-	GeneratedAt  time.Time `json:"generatedAt,omitempty"`
-	Generator    string    `json:"generator,omitempty"`
-	Summary      string    `json:"summary,omitempty"`
-	Languages    []string  `json:"languages,omitempty"`
-	TopDirs      []string  `json:"topDirs,omitempty"`
-	Dependencies int       `json:"dependencies"`
-	Doc          string    `json:"doc,omitempty"`
+	Root         string                `json:"root"`
+	Exists       bool                  `json:"exists"`
+	Path         string                `json:"path"`
+	GeneratedAt  time.Time             `json:"generatedAt,omitempty"`
+	Generator    string                `json:"generator,omitempty"`
+	Summary      string                `json:"summary,omitempty"`
+	Diagrams     []projectwiki.Diagram `json:"diagrams,omitempty"`
+	Languages    []string              `json:"languages,omitempty"`
+	TopDirs      []string              `json:"topDirs,omitempty"`
+	Dependencies int                   `json:"dependencies"`
+	Doc          string                `json:"doc,omitempty"`
 }
 
 // wikiViewOf is the one place a facts record becomes what the sidebar reads.
@@ -35,6 +36,7 @@ func wikiViewOf(dir string, facts projectwiki.Facts) wikiView {
 		GeneratedAt:  facts.GeneratedAt,
 		Generator:    facts.Generator,
 		Summary:      facts.Summary,
+		Diagrams:     facts.Diagrams,
 		Languages:    facts.Languages,
 		TopDirs:      facts.TopDirs,
 		Dependencies: len(facts.Dependencies),
@@ -101,8 +103,9 @@ func (h *Hub) generateWorkspaceWiki(w http.ResponseWriter, r *http.Request) {
 // left them, so prose can never reshape the structured file.
 func (h *Hub) saveWorkspaceWikiSummary(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Root    string `json:"root"`
-		Summary string `json:"summary"`
+		Root     string                 `json:"root"`
+		Summary  string                 `json:"summary"`
+		Diagrams *[]projectwiki.Diagram `json:"diagrams,omitempty"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
 		badBody(w)
@@ -113,12 +116,10 @@ func (h *Hub) saveWorkspaceWikiSummary(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
-	facts, ok, err := projectwiki.Load(dir)
-	if err != nil {
+	if _, ok, err := projectwiki.Load(dir); err != nil {
 		writeErr(w, http.StatusInternalServerError, err)
 		return
-	}
-	if !ok {
+	} else if !ok {
 		// A narrative with no scan under it says nothing about the project, so
 		// the scan has to have run first. The refusal writes nothing.
 		saveFailed(w, http.StatusConflict, "wiki.scan_failed", errors.New("the project wiki has not been generated yet"))
@@ -130,9 +131,16 @@ func (h *Hub) saveWorkspaceWikiSummary(w http.ResponseWriter, r *http.Request) {
 		missingField(w, "summary")
 		return
 	}
-	facts.SetSummary(body.Summary)
-	facts.GeneratedAt = time.Now()
-	if err := projectwiki.Save(dir, facts); err != nil {
+	var facts projectwiki.Facts
+	// Only a supplied field speaks for the diagrams; an older caller that
+	// sends prose alone must not wipe what a previous run drew. Both writers
+	// take the wiki lock, so prose and pictures land together.
+	if body.Diagrams != nil {
+		facts, err = projectwiki.UpdateSummaryWithDiagrams(dir, body.Summary, *body.Diagrams)
+	} else {
+		facts, err = projectwiki.UpdateSummary(dir, body.Summary)
+	}
+	if err != nil {
 		saveFailed(w, http.StatusInternalServerError, "wiki.scan_failed", err)
 		return
 	}

@@ -245,7 +245,7 @@ function RemoteHostsView({ hub, hosts, runtimes, active, onOpen, onFocus, reload
                 {!tree && !working && <button className="sessmore" data-action="remote.read" data-target={host.name} disabled={!!busy}
                   onClick={() => void readBook(host.name)}>{t("remote.read_the_sessions_on_name", { name: host.name })}</button>}
                 {visible.length < ws.sessions.length && <button className="sessmore" data-action="session.more"
-                  onClick={() => setExpanded((value) => new Set(value).add(key))}>{t("common.show_more_n_left", { n: ws.sessions.length - visible.length })}</button>}
+                  onClick={() => setExpanded((value) => new Set(value).add(key))}>{t("session.load_more")}</button>}
                 {older > 0 && scope === "all" && (
                   <small className="rmtolder">{t("remote.n_older_conversations_see_them", { n: older })}</small>
                 )}

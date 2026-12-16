@@ -51,6 +51,9 @@ export const ACTIONS: UIAction[] = [
   {id:"agent-preset.delete-cancel",kind:"view",target:"none",proof:"interaction"},
   {id:"agent-preset.export",kind:"view",target:"none",proof:"interaction"},
   {id:"agent-preset.import",kind:"view",target:"none",proof:"interaction"},
+  {id:"plan.step-remove",kind:"view",target:"entity",proof:"interaction"},
+  {id:"workbench.launch-wiki",kind:"view",target:"none",proof:"interaction"},
+  {id:"workspace.wiki.open",kind:"kernel-mutation",target:"entity",proof:"authority-effect"},
   // ── The window's own switches, and the way into the turn's policy ────────
   // Completion verification is adaptive now, rather than a user-facing preset.
   // The legacy endpoint remains in the port for older clients and sessions,
@@ -97,7 +100,7 @@ export const ACTIONS: UIAction[] = [
   { id: "workspace.worktree-toggle", kind: "view", target: "none", proof: "interaction" },
   { id: "workspace.search", kind: "view", target: "none", proof: "interaction" },
   { id: "session.filter", kind: "view", target: "none", proof: "interaction" }, { id: "session.view", kind: "view", target: "entity", proof: "interaction" },
-  { id: "session.recent-environment", kind: "view", target: "none", proof: "interaction" }, { id: "session.recent-page", kind: "view", target: "none", proof: "interaction" },
+  { id: "session.recent-environment", kind: "view", target: "none", proof: "interaction" }, { id: "session.load-history", kind: "view", target: "none", proof: "interaction" },
   { id: "session.recent-retry", kind: "repeatable", target: "none", proof: "interaction" }, { id: "session.more", kind: "repeatable", target: "none", proof: "interaction" },
   { id: "session.selection", kind: "view", target: "optional", proof: "interaction" },
   { id: "session.batch-archive", kind: "kernel-mutation", target: "none", proof: "authority-effect" },
@@ -607,13 +610,9 @@ export const ACTIONS: UIAction[] = [
   { id: "usage.range.month", kind: "view", target: "none", proof: "interaction" },
 
   // ── How the window looks ─────────────────────────────────────────────────
-  // Named for what a person is doing, not for the control they reached for.
-  // The interface scale has a row of presets and a slider beside it, and both
-  // are the same intent; changing the background's darkening is not a
-  // different capability from changing its opacity, so the four sliders share
-  // one id and say which parameter on data-value.
-  //
-  // A pack supplies colours; the scheme decides when its light or dark set is used.
+  // Named for the intent, not the control: the scale's presets and slider are
+  // one intent, and the four background sliders share an id via data-value.
+  // A pack supplies colours; the scheme picks when its light or dark set is used.
   { id: "appearance.language", kind: "kernel-mutation", target: "none", proof: "authority-effect" },
   { id: "appearance.zoom", kind: "kernel-mutation", target: "none", proof: "authority-effect" },
   { id: "web-access.backend", kind: "kernel-mutation", target: "none", proof: "authority-effect" },
@@ -696,6 +695,8 @@ export const ACTIONS: UIAction[] = [
   { id: "session.import-legacy", kind: "kernel-mutation", target: "none", proof: "authority-effect" },
   { id: "session.import-native", kind: "kernel-mutation", target: "none", proof: "authority-effect" },
   { id: "network.diagnose", kind: "repeatable", target: "none", proof: "interaction" },
+  { id: "environment.reprobe", kind: "repeatable", target: "none", proof: "interaction" },
+  { id: "environment.copy", kind: "shell-native", target: "none", proof: "interaction" },
 
   // ── Permissions, the sandbox, and the endpoints a session can reach.
   { id: "permissions.recipe", kind: "kernel-mutation", target: "entity", proof: "authority-effect" },
@@ -795,6 +796,5 @@ export const ACTIONS: UIAction[] = [
   ...DOCUMENT_ACTIONS,
 ];
 
-// No action in Studio is reachable from the keyboard alone: every shortcut in
-// the table has a control on screen that means the same thing. So there is no
-// "keyboard-only" flag here — the day one exists, it is a field with a reader.
+// No action in Studio is keyboard-only: every shortcut has an on-screen control,
+// so there is no "keyboard-only" flag until one has a reader.

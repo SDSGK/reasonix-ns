@@ -110,12 +110,19 @@ func (s *Server) inboxEnqueue(w http.ResponseWriter, r *http.Request) {
 		chipLine
 		Intent         string `json:"intent"`
 		IdempotencyKey string `json:"idempotencyKey"`
+		Origin         string `json:"origin"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.empty() {
 		missingField(w, "input")
 		return
 	}
 	req := body.request(r)
+	// Only the runtime's own "host" attribution is recognised. Every other
+	// value — empty, mixed case, arbitrary strings — stays the zero value, so a
+	// client cannot label its steer as the host's by sending a made-up origin.
+	if body.Origin == "host" {
+		req.Origin = sessioninbox.OriginHost
+	}
 	req.Intent = sessioninbox.IntentFollowup
 	if strings.EqualFold(body.Intent, "steer") {
 		req.Intent = sessioninbox.IntentSteer

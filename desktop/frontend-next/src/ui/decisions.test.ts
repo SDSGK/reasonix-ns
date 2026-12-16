@@ -89,3 +89,11 @@ it("says nothing is happening when a restored transcript never said how it ended
   // A live turn that vanished mid-flight is still the turn stopping short.
   expect(runState({ blocked: false, running: false, hasItems: true, terminal: null })).toBe("halt");
 });
+
+// The person stopped the turn themselves: they know why it ended, so amber
+// asking them to answer something they chose to end is noise. A real pending
+// decision still wins — that is someone waiting for an answer, not a stop.
+it("does not ask the person to confirm a turn they stopped themselves", () => {
+  expect(runState({ blocked: false, running: false, hasItems: true, terminal: { kind: "cancelled" } })).toBe("idle");
+  expect(runState({ blocked: true, running: false, hasItems: true, terminal: { kind: "cancelled" } })).toBe("halt");
+});

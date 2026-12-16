@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import "./testkit";
 import { ProjectWikiAction } from "./ProjectWikiAction";
 import { closeWikiSummaryWindow } from "./ProjectWikiSummaryPanel";
+import { wikiSummaryRun } from "./projectWikiSummary";
 import type { HubPort, RuntimeView, TreeWorkspace, WorkspaceWiki } from "../port/hub";
 import type { AgentPort } from "../port/port";
 import type { SideProgress } from "../port/side";
@@ -65,9 +66,10 @@ it("scans the project, then has the model write its narrative into the wiki", as
   expect(calls.portFor).toHaveBeenCalledWith(pane);
   expect(calls.saveWorkspaceWikiSummary).toHaveBeenCalledWith("/projects/demo", "一个演示项目。");
 
-  await waitFor(() => expect(window()?.dataset.phase).toBe("done"));
-  expect(window()?.textContent).toContain("一个演示项目。");
-  expect(window()?.textContent).toContain("TypeScript");
+  // Once the wiki is saved the window closes itself, and the run it was
+  // showing is cleared: a page that displays the wiki re-reads it on its own.
+  await waitFor(() => expect(wikiSummaryRun()).toBeNull());
+  expect(window()).toBeNull();
 });
 
 // A narrative that fails leaves the scan where it is: the facts were written
@@ -108,4 +110,32 @@ it("generates the scan alone when the hub cannot write a narrative", async () =>
   await waitFor(() => expect(dismiss).toHaveBeenCalled());
   expect(calls.generateWorkspaceWiki).toHaveBeenCalledWith("/projects/demo");
   expect(window()).toBeNull();
+});
+
+// A model that answers in the new JSON contract writes its diagrams into the
+// same wiki as its narrative, in the order the host promises.
+it("writes the diagrams the model drew into the wiki", async () => {
+  const answer = JSON.stringify({
+    summary: "一个演示项目。",
+    diagrams: {
+      architecture: { title: "总体架构", mermaid: "flowchart TD\n  A-->B" },
+      flow: { title: "启动流程", mermaid: "flowchart LR\n  A-->B" },
+      sequence: { title: "登录时序", mermaid: "sequenceDiagram\n  A->>B: login" },
+    },
+  });
+  const { calls } = draw({
+    portFor: vi.fn().mockReturnValue({
+      openSide: vi.fn().mockResolvedValue({ id: "side-1", idleSeconds: 300 }),
+      askSide: vi.fn().mockResolvedValue(answer),
+      closeSide: vi.fn().mockResolvedValue(undefined),
+    } as unknown as AgentPort),
+  });
+  await act(async () => { fireEvent.click(entry()); });
+
+  await waitFor(() => expect(calls.saveWorkspaceWikiSummary).toHaveBeenCalledTimes(1));
+  expect(calls.saveWorkspaceWikiSummary).toHaveBeenCalledWith("/projects/demo", "一个演示项目。", [
+    { kind: "architecture", title: "总体架构", mermaid: "flowchart TD\n  A-->B" },
+    { kind: "flow", title: "启动流程", mermaid: "flowchart LR\n  A-->B" },
+    { kind: "sequence", title: "登录时序", mermaid: "sequenceDiagram\n  A->>B: login" },
+  ]);
 });

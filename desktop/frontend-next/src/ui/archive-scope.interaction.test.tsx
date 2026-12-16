@@ -96,7 +96,7 @@ it("a long archive loads further pages in the archived view, and a search still 
   await screen.findByText("活跃的会话 1");
   await chooseScope(/归档/);
   await screen.findByText("归档的会话 50");
-  await userEvent.click(await screen.findByRole("button", { name: /显示更多/ }));
+  await userEvent.click(await screen.findByRole("button", { name: /加载更多/ }));
   await screen.findByText("归档的会话 100");
   expect(asked.at(-1)).toMatchObject({ scope: "archived", limits: { "/w": 100 } });
   await chooseScope(/全部/);

@@ -126,7 +126,7 @@ export const Metrics = memo(function Metrics({
     context: <Context key="context" ctx={ctx} legend port={port} onCtx={onCtx} compact={compact} />,
     agents: <Agents key="agents" tasks={tasks} />,
     runtime: <Runtime key="runtime" rate={rate} done={done} stats={stats} />,
-    plan: <Plan key="plan" steps={plan} shownElsewhere={planShownElsewhere} paused={blocked} />,
+    plan: <Plan key="plan" steps={plan} shownElsewhere={planShownElsewhere} paused={blocked} port={port} />,
     files: (
       <Files key="files" changes={changes} yolo={yolo} tree={tree} open={openPath}
         onOpen={tree?.repo ? openPreview : undefined} />

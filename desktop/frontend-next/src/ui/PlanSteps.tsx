@@ -1,7 +1,16 @@
+import { useSyncExternalStore } from "react";
 import { t } from "../i18n";
 import { currentStep, stepDone, stepLabel, type PlanStep } from "../state/session";
 import { RMark } from "./RMark";
 import { StudioIcon } from "./StudioIcon";
+
+/** The steer surface the plan views need. Declared here rather than importing
+ *  AgentPort so the agreed `origin` option typechecks before port.ts widens
+ *  AgentPort.steer (t02/main thread); an AgentPort is structurally assignable
+ *  to this shape both before and after that widening. */
+export interface PlanSteerPort {
+  steer(text: string, opts?: { origin?: "host" }): Promise<unknown>;
+}
 
 // Keyed by text, not index: todo_write rewrites the whole list every call, and
 // under index keys row one morphs into a different sentence instead of the old
@@ -18,6 +27,42 @@ export function stepKeys(steps: PlanStep[]): string[] {
 
 export const stepIndent = (s: PlanStep) => (s.level ? Math.min(s.level, 4) * 12 : undefined);
 
+// Removal lives outside React because the rail card (Plan) and the peek/card
+// (PlanSteps) are two views over one s.plan: a step taken out in either must
+// leave both, and a second click must not send the notice twice. The identity
+// is a stepKeys string — both views receive the same steps, so they agree.
+let removed: ReadonlySet<string> = new Set<string>();
+const listeners = new Set<() => void>();
+const snapshot = () => removed;
+const subscribe = (fn: () => void): (() => void) => {
+  listeners.add(fn);
+  return () => { listeners.delete(fn); };
+};
+
+/** The step keys the local views have taken out. */
+export function useRemovedSteps(): ReadonlySet<string> {
+  return useSyncExternalStore(subscribe, snapshot, snapshot);
+}
+
+/** Take one step out of both plan views and tell the model quietly. Idempotent
+ *  by key: the sibling view or a double click never produces a second notice.
+ *  The notice goes straight to steer — never through useSubmit — so no user
+ *  row is added to the transcript and no draft is touched. */
+export function removePlanStep(key: string, text: string, port?: PlanSteerPort): void {
+  if (removed.has(key)) return;
+  removed = new Set(removed).add(key);
+  for (const fn of listeners) fn();
+  if (!port) return;
+  void Promise.resolve(port.steer(t("plan.step.removed_notice", { step: text }), { origin: "host" })).catch(() => {});
+}
+
+/** Test seam: clear local removals between cases. */
+export function resetRemovedSteps(): void {
+  if (removed.size === 0) return;
+  removed = new Set<string>();
+  for (const fn of listeners) fn();
+}
+
 type Mark = "done" | "now" | "todo";
 
 /** How the list is moving: a proposal has not started, so every row is numbered
@@ -25,22 +70,30 @@ type Mark = "done" | "now" | "todo";
  *  is ringed while it waits on a person, and is only emphasised otherwise. */
 export type StepsState = "proposed" | "moving" | "waiting" | "still";
 
-export function PlanSteps({ steps, state }: { steps: PlanStep[]; state: StepsState }) {
-  if (steps.length === 0) return null;
+export function PlanSteps({ steps, state, port }: { steps: PlanStep[]; state: StepsState; port?: PlanSteerPort }) {
+  const removed = useRemovedSteps();
+  const keys = stepKeys(steps);
+  const rows = steps.map((st, i) => ({ st, key: keys[i] })).filter((row) => !removed.has(row.key));
+  if (rows.length === 0) return null;
   const proposed = state === "proposed";
-  const now = proposed ? -1 : currentStep(steps);
-  const id = stepKeys(steps);
+  const now = proposed ? -1 : currentStep(rows.map((r) => r.st));
   return (
     <ol className="plan-steps" data-state={state}>
-      {steps.map((st, i) => {
+      {rows.map(({ st, key }, i) => {
         const mark: Mark = proposed ? "todo" : stepDone(st) ? "done" : i === now ? "now" : "todo";
         return (
-          <li key={id[i]} className="plan-step" data-state={mark} style={{ marginInlineStart: stepIndent(st) }}>
+          <li key={key} className="plan-step" data-state={mark} style={{ marginInlineStart: stepIndent(st) }}>
             <span className="plan-step-mark" aria-label={mark === "done" ? t("plan.step.done") : mark === "now" ? t("plan.step.now") : t("plan.step.todo")}>
               {mark === "done" ? <StudioIcon name="check" /> : mark === "now" && state === "moving" ? <RMark className="plan-spin" />
                 : mark === "now" && state === "waiting" ? null : i + 1}
             </span>
             <span className="plan-step-text">{proposed ? st.text : stepLabel(st)}</span>
+            {port && <button type="button" className="act plan-step-remove" data-action="plan.step-remove" data-target={key}
+              aria-label={t("plan.step.remove")} title={t("plan.step.remove")}
+              style={{ flex: "none", padding: "0 4px", marginInlineStart: "auto" }}
+              onClick={() => removePlanStep(key, st.text, port)}>
+              <StudioIcon name="trash" />
+            </button>}
           </li>
         );
       })}

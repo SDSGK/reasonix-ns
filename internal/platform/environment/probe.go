@@ -30,6 +30,10 @@ const probeCacheTTL = 5 * time.Minute
 
 const maxRenderedTools = 24
 
+// maxRenderedVersions caps the "other versions" list per runtime so a machine
+// with many installs cannot bloat the cached prompt prefix.
+const maxRenderedVersions = 8
+
 var probeTimeout = ProbeTimeout
 
 type probeCacheEntry struct {
@@ -59,20 +63,36 @@ type ProbeResult struct {
 	// workspace can be re-checked against another's deny roots without
 	// resolving again; nothing renders it.
 	Path string
+	// OtherVersions are additional versions of the same runtime found in
+	// version-manager directories (nvm/pyenv/rbenv/…) that are not on PATH.
+	// Sorted lexically so the rendered section stays byte-stable.
+	OtherVersions []string
+	// InstalledOffPath marks a runtime found only in a version-manager
+	// directory — installed, but not resolvable from PATH. It changes the
+	// "not found" wording so the model does not claim the user lacks it.
+	InstalledOffPath bool
 }
 
 type ProbeOptions struct {
 	Overrides map[string]string
 	DenyRoots []string
-	// SnapshotDir, when set, persists probe results across process restarts
-	// (one snapshot per fingerprint under SnapshotDir/environment). A snapshot
-	// younger than probeSnapshotTTL is served without re-probing, and a
-	// refresh merges transient failures against the previous snapshot — both
-	// keep the rendered environment section byte-stable so the cached
-	// system-prompt prefix survives rebuilds. Empty disables persistence.
-	// The directory is host state, never model-visible, so it stays out of
-	// the probe fingerprint.
+	// ScanToolchains opts into version-manager discovery (nvm/pyenv/rbenv/…).
+	// It is off by default so callers probing an arbitrary command list do not
+	// surface unrelated host state; boot enables it for DefaultProbes.
+	ScanToolchains bool
+	// ExtraPaths are additional glob patterns scanned for version-managed
+	// runtimes (in addition to the built-in nvm/pyenv/rbenv/… families).
+	// They are host config, never model-visible text.
+	ExtraPaths []string
+	// SnapshotDir persists results across restarts (one snapshot per fingerprint).
+	// A fresh snapshot is served without re-probing and a refresh merges transient
+	// failures, keeping the cached prompt prefix byte-stable. Host state, never
+	// model-visible, so it stays out of the fingerprint. Empty disables it.
 	SnapshotDir string
+	// Force skips snapshot/cache reads for a fresh observation but still writes
+	// back under the same key, so a settings re-probe refreshes the next boot.
+	// Not in the fingerprint — a read mode, not a new question.
+	Force bool
 }
 
 func DefaultProbes() []string {
@@ -82,11 +102,23 @@ func DefaultProbes() []string {
 		"python --version",
 		"node --version",
 		"npm --version",
+		"pnpm --version",
+		"yarn --version",
+		"bun --version",
+		"deno --version",
+		"java -version",
+		"ruby --version",
+		"php --version",
+		"dotnet --version",
 		"rustc --version",
 		"cargo --version",
 		"git version",
 		"make --version",
 		"rg --version",
+		"cmake --version",
+		"gradle --version",
+		"mvn --version",
+		"zig version",
 		"docker --version",
 	}
 }
@@ -95,26 +127,29 @@ func RunProbesWithOptions(ctx context.Context, commands []string, opts ProbeOpti
 	key := probeFingerprint(commands, opts)
 	now := probeNow()
 	snapshot, hasSnapshot := loadProbeSnapshot(opts.SnapshotDir, key)
-	if hasSnapshot && now.Sub(snapshot.StoredAt) < probeSnapshotTTL && reusableHere(snapshot.Results, opts.DenyRoots) {
-		return cloneProbeResults(snapshot.Results)
-	}
-	if results, ok := cachedProbeResults(key, now); ok && reusableHere(results, opts.DenyRoots) {
-		return adoptSharedProbe(opts, key, snapshot, results, now)
-	}
-	if call, ok := beginProbe(key); ok {
-		<-call.done
-		if reusableHere(call.results, opts.DenyRoots) {
-			return adoptSharedProbe(opts, key, snapshot, call.results, now)
+	if !opts.Force {
+		if hasSnapshot && now.Sub(snapshot.StoredAt) < probeSnapshotTTL && reusableHere(snapshot.Results, opts.DenyRoots) {
+			return cloneProbeResults(snapshot.Results)
 		}
-		// Someone else's answer ran something this workspace will not. Its own
-		// run below is not shared back, so it neither reads nor writes the key.
-		return runProbesUncached(ctx, commands, opts)
+		if results, ok := cachedProbeResults(key, now); ok && reusableHere(results, opts.DenyRoots) {
+			return adoptSharedProbe(opts, key, snapshot, results, now)
+		}
+		if call, ok := beginProbe(key); ok {
+			<-call.done
+			if reusableHere(call.results, opts.DenyRoots) {
+				return adoptSharedProbe(opts, key, snapshot, call.results, now)
+			}
+			// Someone else's answer ran something this workspace will not. Its own
+			// run below is not shared back, so it neither reads nor writes the key.
+			return runProbesUncached(ctx, commands, opts)
+		}
 	}
 	results := runProbesUncached(ctx, commands, opts)
-	if hasSnapshot && reusableHere(snapshot.Results, opts.DenyRoots) {
+	if !opts.Force && hasSnapshot && reusableHere(snapshot.Results, opts.DenyRoots) {
 		// Even an expired snapshot anchors the flap merge: transient failures
 		// (timeout, nonzero exit) keep the previous successful observation so
-		// a slow tool cannot rewrite the prompt prefix.
+		// a slow tool cannot rewrite the prompt prefix. A forced re-probe asks
+		// for what is true now, so it keeps no answer from the old snapshot.
 		results = mergeProbeSnapshot(snapshot.Results, results)
 	}
 	// Shared only when nothing was refused: a run that denied a binary
@@ -176,6 +211,9 @@ func runProbesUncached(ctx context.Context, commands []string, opts ProbeOptions
 		}(i, command)
 	}
 	wg.Wait()
+	if opts.ScanToolchains {
+		results = mergeToolchainVersions(ctx, results, opts)
+	}
 	sortResults(results)
 	return results
 }
@@ -248,6 +286,17 @@ func probeFingerprint(commands []string, opts ProbeOptions) string {
 	b.WriteByte('\x00')
 	b.WriteString("path=")
 	b.WriteString(os.Getenv("PATH"))
+	// Version-manager scanning changes the rendered answer, so it and its
+	// extra paths must invalidate a cache entry produced without them.
+	if opts.ScanToolchains {
+		b.WriteByte('\x00')
+		b.WriteString("toolchains=1")
+	}
+	for _, pattern := range opts.ExtraPaths {
+		b.WriteByte('\x00')
+		b.WriteString("extra=")
+		b.WriteString(expandHome(strings.TrimSpace(pattern)))
+	}
 	return b.String()
 }
 
@@ -356,6 +405,26 @@ func firstLine(s string) string {
 	return s
 }
 
+// renderOtherVersions appends the sorted, capped list of additional versions
+// in a fixed shape. Input is already sorted by the scanner; capping keeps the
+// cached prefix bounded on machines with many installs.
+func renderOtherVersions(b *strings.Builder, versions []string) {
+	if len(versions) == 0 {
+		return
+	}
+	shown := limitStrings(versions, maxRenderedVersions)
+	b.WriteString("; other versions: ")
+	for i, v := range shown {
+		if i > 0 {
+			b.WriteString(", ")
+		}
+		b.WriteString(v)
+	}
+	if omitted := len(versions) - len(shown); omitted > 0 {
+		fmt.Fprintf(b, "; ... %d more versions", omitted)
+	}
+}
+
 // FormatSection renders the machine-wide facts only. The workspace's version
 // control is deliberately absent: it varies per project while this section sits
 // ahead of the whole prompt, so stating it here diverges the cached prefix
@@ -399,7 +468,9 @@ func FormatSection(results []ProbeResult, osName, shellPath string, overrides ma
 				if out == "" {
 					out = "available"
 				}
-				fmt.Fprintf(&b, "- %s: %s\n", r.Binary, out)
+				fmt.Fprintf(&b, "- %s: %s", r.Binary, out)
+				renderOtherVersions(&b, r.OtherVersions)
+				b.WriteByte('\n')
 				foundShown++
 			}
 		}
@@ -419,7 +490,19 @@ func FormatSection(results []ProbeResult, osName, shellPath string, overrides ma
 				if reason == "" {
 					reason = "not found"
 				}
-				fmt.Fprintf(&b, "- %s: %s\n", r.Binary, reason)
+				fmt.Fprintf(&b, "- %s: %s", r.Binary, reason)
+				if r.InstalledOffPath {
+					b.WriteString(" (versions:")
+					for i, v := range limitStrings(r.OtherVersions, maxRenderedVersions) {
+						if i > 0 {
+							b.WriteByte(',')
+						}
+						b.WriteByte(' ')
+						b.WriteString(v)
+					}
+					b.WriteString("); configure PATH to use")
+				}
+				b.WriteByte('\n')
 				missingShown++
 			}
 		}

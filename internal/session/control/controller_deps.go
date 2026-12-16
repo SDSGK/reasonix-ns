@@ -48,6 +48,10 @@ type controllerDeps struct {
 	evaluator goaleval.Evaluator
 	refiner   *promptrefine.Refiner
 	committer CommitDrafter
+	// commitDrafterFactory, when set, builds a drafter for the ref named at
+	// draft time so a model switch is honoured without rebuilding the session.
+	// Nil keeps the boot-time committer as the compatibility path.
+	commitDrafterFactory func(string) CommitDrafter
 	// commitMu serialises commits so two confirmations cannot interleave.
 	commitMu sync.Mutex
 	// repos keeps the workspace's repositories until its structure changes.

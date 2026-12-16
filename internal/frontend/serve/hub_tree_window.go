@@ -19,8 +19,12 @@ type treeWindow struct {
 	limit         int
 	recent        bool
 	offset        int
-	hideLegacy    bool
-	limits        map[string]int
+	// since bounds a recent page to conversations touched at or after this
+	// unix-millisecond instant. 0 means no time bound. The kernel owns this
+	// filter so Remaining counts only the rows inside the window.
+	since      int64
+	hideLegacy bool
+	limits     map[string]int
 	// scope counts every row, only active rows, or only archived rows.
 	// Ordinary windows also include open and pinned active rows; recent
 	// pages contain only their matching activity-ordered rows.
@@ -85,6 +89,14 @@ func parseTreeWindow(w http.ResponseWriter, r *http.Request) (treeWindow, bool) 
 			return window, false
 		}
 		window.offset = n
+	}
+	if raw := q.Get("since"); raw != "" {
+		n, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || n < 0 || !window.recent {
+			badValue(w, "since", "a non-negative recent-page timestamp in milliseconds")
+			return window, false
+		}
+		window.since = n
 	}
 	if raw := q.Get("limit"); raw != "" {
 		n, err := strconv.Atoi(raw)

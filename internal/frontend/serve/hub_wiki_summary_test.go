@@ -235,3 +235,116 @@ func TestWikiSummaryRefusalLeavesTheWikiIntact(t *testing.T) {
 		}
 	}
 }
+
+// The three diagrams come back through the hub and land in the document the
+// reader opens. The full Mermaid source lives in the file, while the view only
+// carries what a renderer needs to draw it.
+func TestWikiSummarySavesDiagrams(t *testing.T) {
+	srv := wikiHub(t)
+	root := wikiProject(t)
+	if status, _ := wikiCall(t, srv, http.MethodPost, "/tree/workspaces/wiki", map[string]string{"root": root}); status != http.StatusOK {
+		t.Fatalf("generate = %d, want 200", status)
+	}
+
+	diagrams := []map[string]string{
+		{"kind": "architecture", "title": "总体架构", "mermaid": "flowchart TD\n  A-->B"},
+		{"kind": "flow", "title": "启动流程", "mermaid": "flowchart LR\n  start-->run"},
+		{"kind": "sequence", "title": "登录时序", "mermaid": "sequenceDiagram\n  A->>B: login"},
+	}
+	status, view := wikiCall(t, srv, http.MethodPut, "/tree/workspaces/wiki/summary", map[string]any{
+		"root": root, "summary": "一段叙述", "diagrams": diagrams,
+	})
+	if status != http.StatusOK {
+		t.Fatalf("summary = %d, want 200", status)
+	}
+	if len(view.Diagrams) != 3 {
+		t.Fatalf("view diagrams = %+v, want 3", view.Diagrams)
+	}
+	stored, ok, err := projectwiki.Load(root)
+	if err != nil || !ok {
+		t.Fatalf("load: ok=%v err=%v", ok, err)
+	}
+	if len(stored.Diagrams) != 3 || stored.Diagrams[0].Kind != projectwiki.DiagramArchitecture {
+		t.Fatalf("stored diagrams = %+v", stored.Diagrams)
+	}
+	doc, err := os.ReadFile(projectwiki.DocPath(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(string(doc), "```mermaid"); n != 3 {
+		t.Fatalf("document has %d diagrams, want 3", n)
+	}
+}
+
+// A caller that only sends a narrative never wipes the diagrams a previous
+// run drew; an explicit empty set is the one that clears them.
+func TestWikiSummaryDiagramFieldIsOptional(t *testing.T) {
+	srv := wikiHub(t)
+	root := wikiProject(t)
+	if status, _ := wikiCall(t, srv, http.MethodPost, "/tree/workspaces/wiki", map[string]string{"root": root}); status != http.StatusOK {
+		t.Fatalf("generate = %d, want 200", status)
+	}
+	diagrams := []map[string]string{{"kind": "flow", "title": "启动流程", "mermaid": "flowchart LR\n  start-->run"}}
+	put := func(body map[string]any) {
+		t.Helper()
+		if status, _ := wikiCall(t, srv, http.MethodPut, "/tree/workspaces/wiki/summary", body); status != http.StatusOK {
+			t.Fatalf("summary = %d, want 200", status)
+		}
+	}
+	load := func() projectwiki.Facts {
+		t.Helper()
+		facts, ok, err := projectwiki.Load(root)
+		if err != nil || !ok {
+			t.Fatalf("load: ok=%v err=%v", ok, err)
+		}
+		return facts
+	}
+
+	put(map[string]any{"root": root, "summary": "第一段", "diagrams": diagrams})
+	if len(load().Diagrams) != 1 {
+		t.Fatal("the first write did not store the diagram")
+	}
+	put(map[string]any{"root": root, "summary": "只写叙述"})
+	if got := load(); len(got.Diagrams) != 1 || got.Summary != "只写叙述" {
+		t.Fatalf("a narrative-only write changed the diagrams: %+v", got)
+	}
+	put(map[string]any{"root": root, "summary": "清空", "diagrams": []map[string]string{}})
+	if got := load(); len(got.Diagrams) != 0 {
+		t.Fatalf("an empty set did not clear the diagrams: %+v", got.Diagrams)
+	}
+}
+
+// The read endpoint exposes the diagrams so the workbench can draw them
+// without parsing the rendered document itself.
+func TestWikiViewExposesDiagrams(t *testing.T) {
+	srv := wikiHub(t)
+	root := wikiProject(t)
+	if status, _ := wikiCall(t, srv, http.MethodPost, "/tree/workspaces/wiki", map[string]string{"root": root}); status != http.StatusOK {
+		t.Fatalf("generate = %d, want 200", status)
+	}
+	diagrams := []map[string]string{{"kind": "sequence", "title": "登录时序", "mermaid": "sequenceDiagram\n  A->>B: login"}}
+	if status, _ := wikiCall(t, srv, http.MethodPut, "/tree/workspaces/wiki/summary", map[string]any{
+		"root": root, "summary": "一段叙述", "diagrams": diagrams,
+	}); status != http.StatusOK {
+		t.Fatalf("summary = %d, want 200", status)
+	}
+	req, err := http.NewRequest(http.MethodGet, srv.URL+"/tree/workspaces/wiki?root="+root, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var view wikiView
+	if err := json.NewDecoder(resp.Body).Decode(&view); err != nil {
+		t.Fatal(err)
+	}
+	if len(view.Diagrams) != 1 || view.Diagrams[0].Kind != projectwiki.DiagramSequence || view.Diagrams[0].Title != "登录时序" {
+		t.Fatalf("view diagrams = %+v", view.Diagrams)
+	}
+	if !strings.Contains(view.Doc, "```mermaid") {
+		t.Fatalf("the view carries no rendered document: %q", view.Doc)
+	}
+}

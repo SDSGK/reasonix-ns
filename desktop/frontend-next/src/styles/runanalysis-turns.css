@@ -50,11 +50,11 @@
   overflow: hidden;
   transition: max-height 260ms ease, opacity 180ms ease;
 }
-.run-turn-body[data-open] { max-height: 2400px; opacity: 1; padding-bottom: 12px; }
+.run-turn-body[data-open] { max-height: 2400px; opacity: 1; padding-bottom: 12px; overflow-y: auto; }
 .run-turn-sticky { position: sticky; top: 0; z-index: 3; display: grid; gap: 12px; padding: 10px 8px; background: color-mix(in srgb, var(--surface) 94%, transparent); border: 1px solid var(--hair); border-radius: var(--r-sm); }
 .run-turn-prompt { display: grid; grid-template-columns: 1fr auto; align-items: start; gap: 8px 12px; }
 .run-turn-prompt small { grid-column: 1 / -1; color: var(--faint); font: var(--w-reg) var(--fs-micro) var(--ui); }
-.run-turn-prompt pre { margin: 0; padding: 9px 10px; border-radius: var(--r-sm); background: var(--overlay); color: var(--text); font: var(--w-reg) var(--fs-micro)/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow: auto; }
+.run-turn-prompt pre { margin: 0; padding: 9px 10px; border-radius: var(--r-sm); background: var(--overlay); color: var(--text); font: var(--w-reg) var(--fs-micro)/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .run-turn-prompt button { align-self: start; }
 
 .run-turn-activity > .run-section-head { margin-bottom: 4px; }
@@ -82,6 +82,10 @@
 .run-turn-activity .run-round-copy b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .run-turn-activity .run-round-copy small { color: var(--faint); font-family: var(--mono); white-space: nowrap; }
 .run-turn-activity .run-inspect { margin: 4px 6px 10px; }
+/* A single inspected row can hold a very long reply, reasoning or tool output.
+ * Bound that detail to a viewport-relative height and let it scroll on its own
+ * so the surrounding fold keeps its shape instead of clipping the tail. */
+.run-inspect { max-height: min(52vh, 640px); overflow-y: auto; }
 .run-inspect [data-missing] { color: var(--faint); font-style: normal; font-weight: var(--w-reg); }
 /* A model round carries two distinct texts; name each so a reader can tell the
    reply from the reasoning without reading the data attribute. */

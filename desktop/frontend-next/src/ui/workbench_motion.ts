@@ -24,10 +24,14 @@ export function useEnteringTabs(keys: string[]): ReadonlySet<string> {
   return entering;
 }
 
-/** Narrows a closing tab to nothing before it is removed; at once when motion is reduced. */
+/** Narrows a closing tab to nothing before it is removed, like a browser
+ *  window shrinking away. At once when motion is reduced. */
 export function leave(el: Element | null, then: () => void) {
   if (!(el instanceof HTMLElement) || typeof el.animate !== "function" || still()) return then();
-  el.animate([{ maxWidth: `${el.offsetWidth}px`, opacity: 1 }, { maxWidth: "0px", opacity: 0 }], { duration: 140, easing: "ease-out" }).finished.then(then, then);
+  el.animate([
+    { maxWidth: `${el.offsetWidth}px`, opacity: 1, transform: "none" },
+    { maxWidth: "0px", opacity: 0, transform: "translateY(4px) scale(.94)" },
+  ], { duration: 200, easing: "cubic-bezier(.4,0,1,1)" }).finished.then(then, then);
 }
 
 /** Fades the canvas in when the selected tab changes, never when it is first drawn. */
@@ -148,4 +152,28 @@ export function useOpenSlide(ref: RefObject<HTMLElement | null>, shown: boolean)
 export function slideAway(el: HTMLElement | null, then: () => void) {
   if (!el || typeof el.animate !== "function" || still()) return then();
   el.animate([{ transform: "none", opacity: 1 }, { transform: "translateX(24px)", opacity: 0 }], { duration: 160, easing: "ease-in" }).finished.then(then, then);
+}
+
+/** FLIP the workbench between its docked column and the full pane.
+ *
+ *  Full mode changes grid-area, which cannot be transitioned: the page jumps
+ *  from the right-hand column to the whole pane. Measuring before and after
+ *  the state change and animating the difference lets the same element grow
+ *  into place, like a browser window maximising and restoring. */
+export function flipFull(el: HTMLElement | null, toggle: () => void) {
+  const before = el?.getBoundingClientRect();
+  toggle();
+  if (!el || !before || typeof el.animate !== "function" || still()) return;
+  requestAnimationFrame(() => {
+    const after = el.getBoundingClientRect();
+    if (!after.width || !after.height) return;
+    const dx = before.left - after.left;
+    const dy = before.top - after.top;
+    const sx = before.width / after.width;
+    const sy = before.height / after.height;
+    el.animate([
+      { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`, opacity: 0.7 },
+      { transform: "none", opacity: 1 },
+    ], { duration: 260, easing: "cubic-bezier(.32, .72, 0, 1)" });
+  });
 }

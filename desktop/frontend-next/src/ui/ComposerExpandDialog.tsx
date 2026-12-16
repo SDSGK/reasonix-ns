@@ -2,7 +2,7 @@
 // 展开框编辑的是 Composer 的同一份 text（受控），主输入框和 chip 都留在原位；
 // 所以这里只叠一层，不做任何搬移。嵌套的段落编辑窗再叠一层，由 useEscape
 // 的栈保证一次 Escape 只关最里面那个。
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../i18n";
 import { useEscape } from "./dismiss";
@@ -29,6 +29,31 @@ function trapTab(panel: HTMLElement | null, e: KeyboardEvent) {
   }
 }
 
+const EXPAND_EDGE = 24;
+const EXPAND_ICON_GUTTER = 28;
+const EXPAND_PANEL_WIDTH = 860;
+
+type ExpandPlacement = {
+  viewportWidth: number;
+  anchorLeft: number;
+  anchorTop: number;
+  corner: boolean;
+};
+
+/**
+ * @description 读取输入区锚点并判定悬浮面板是否还能与图标并排。
+ * @param anchor 输入区元素，缺省时退回视口边距。
+ * @returns 锚点坐标与是否走左上角回退。
+ */
+function readExpandPlacement(anchor?: HTMLElement | null): ExpandPlacement {
+  const viewportWidth = typeof window === "undefined" ? 1024 : window.innerWidth;
+  const rect = anchor?.getBoundingClientRect();
+  const anchorLeft = rect && Number.isFinite(rect.left) && rect.width > 0 ? rect.left : EXPAND_EDGE;
+  const anchorTop = rect && Number.isFinite(rect.top) && rect.height > 0 ? rect.top : EXPAND_EDGE;
+  const available = Math.max(0, viewportWidth - EXPAND_EDGE * 2);
+  return { viewportWidth, anchorLeft, anchorTop, corner: available < EXPAND_PANEL_WIDTH + EXPAND_ICON_GUTTER };
+}
+
 function useLayer(open: boolean, onClose: () => void) {
   const panel = useRef<HTMLDivElement>(null);
   const restore = useRef<HTMLElement | null>(null);
@@ -42,7 +67,8 @@ function useLayer(open: boolean, onClose: () => void) {
       if (at?.isConnected) at.focus();
     };
   }, [open]);
-  return panel;
+  // 打开时拿到焦点的展开图标即锚点来源，调用方无需再传 ref。
+  return { panel, restore };
 }
 
 export function ComposerExpandDialog({
@@ -58,18 +84,54 @@ export function ComposerExpandDialog({
   onClose: () => void;
   children?: ReactNode;
 }) {
-  const panel = useLayer(open, onClose);
+  const { panel, restore } = useLayer(open, onClose);
   const area = useRef<HTMLTextAreaElement>(null);
   const title = useId();
+  const [placement, setPlacement] = useState<ExpandPlacement>(() => readExpandPlacement());
+  useEffect(() => {
+    if (!open) return;
+    // 打开与每次尺寸变化时重新量锚点；结论不变就不触发多余渲染。
+    const refresh = () => {
+      const anchor = restore.current?.closest?.(".fmain") as HTMLElement | null;
+      const next = readExpandPlacement(anchor);
+      setPlacement((prev) =>
+        prev.viewportWidth === next.viewportWidth && prev.anchorLeft === next.anchorLeft && prev.anchorTop === next.anchorTop ? prev : next,
+      );
+    };
+    refresh();
+    window.addEventListener("resize", refresh);
+    return () => window.removeEventListener("resize", refresh);
+  }, [open, restore]);
   useEffect(() => {
     if (open) queueMicrotask(() => area.current?.focus());
   }, [open]);
   if (!open) return null;
+  const anchorStyle = {
+    "--composer-expand-anchor-left": `${placement.anchorLeft}px`,
+    "--composer-expand-anchor-top": `${placement.anchorTop}px`,
+  } as CSSProperties;
   return createPortal(
-    <div className="composer-expand-backdrop" data-action="layer.dismiss" onMouseDown={(e) => {
+    <div className="composer-expand-backdrop" data-action="layer.dismiss" style={anchorStyle} onMouseDown={(e) => {
       if (e.target === e.currentTarget) onClose();
     }}>
-      <div className="composer-expand-panel" role="dialog" aria-modal="true" aria-labelledby={title} ref={panel} onKeyDown={(e) => trapTab(panel.current, e)}>
+      <button
+        type="button"
+        className="composer-expand-float-toggle"
+        data-action="composer.expand"
+        aria-label={t("composer.collapse_input")}
+        onClick={onClose}
+      >
+        <StudioIcon name="collapseAll" />
+      </button>
+      <div
+        className="composer-expand-panel"
+        data-fallback={placement.corner ? "corner" : undefined}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={title}
+        ref={panel}
+        onKeyDown={(e) => trapTab(panel.current, e)}
+      >
         <div className="composer-expand-head">
           <b id={title}>{t("composer.expand_editor")}</b>
           <button type="button" className="composer-expand-close" data-action="layer.dismiss" aria-label={t("common.close")} onClick={onClose}>
@@ -97,7 +159,7 @@ export function ComposerExpandDialog({
 
 /** 只读的原文窗。粘贴/引入的内容发出后收成下划线锚点，点开才占屏幕。 */
 export function HeldTextDialog({ open, title, body, onClose }: { open: boolean; title: string; body: string; onClose: () => void }) {
-  const panel = useLayer(open, onClose);
+  const { panel } = useLayer(open, onClose);
   const close = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   useEffect(() => {
@@ -161,7 +223,7 @@ export function HeldEditDialog({ open, kind, body, onChange, onSave, onClose }: 
   onSave: () => void;
   onClose: () => void;
 }) {
-  const panel = useLayer(open, onClose);
+  const { panel } = useLayer(open, onClose);
   const area = useRef<HTMLTextAreaElement>(null);
   const title = useId();
   useEffect(() => {

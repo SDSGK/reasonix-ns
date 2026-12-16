@@ -31,6 +31,7 @@ export const MARKS: Record<string, { file: string; name: string }> = {
   novita: { file: "", name: "Novita" },
   "token-rhythm": { file: "", name: "Token Rhythm" },
   vercel: { file: "", name: "Vercel" },
+  siliconflow: { file: "", name: "SiliconFlow" },
 };
 
 const SOURCE = new Map<string, string>();

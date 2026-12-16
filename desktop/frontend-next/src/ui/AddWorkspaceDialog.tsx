@@ -7,6 +7,10 @@ import { PROJECT_COLORS, PROJECT_ICONS, projectColorCss, type ProjectColorId } f
 import type { StudioIconName } from "./StudioIcon";
 
 interface Props {
+  /** "file" is the VSCode-like new-file form; the default adds a workspace. */
+  mode?: "workspace" | "file";
+  /** Where a new file lands: the current project (and folder) in the rail. */
+  targetLabel?: string;
   busy: boolean;
   /** The folders the person picked, the first one being the workspace itself. */
   sources: string[];
@@ -36,7 +40,16 @@ interface Props {
  *  rename endpoint, so the name typed here is kept as a display alias (see
  *  projectAlias.ts) — the folder, root and session ownership stay untouched.
  *  Left empty, the folder's own name is used as the placeholder and default. */
+function fileFormat(name: string) {
+  const ext = name.trim().toLowerCase().split(".").pop() ?? "";
+  if (["md", "markdown", "mdx"].includes(ext)) return "session.file_format_markdown";
+  if (ext === "go") return "session.file_format_go";
+  return "session.file_format_plain";
+}
+
 export function AddWorkspaceDialog({
+  mode = "workspace",
+  targetLabel = "",
   busy,
   sources,
   icon,
@@ -61,6 +74,36 @@ export function AddWorkspaceDialog({
   // matches the mark the project will wear in the sidebar.
   const previewColor = projectColorCss(color);
   const primary = sources[0] ?? "";
+
+  // The file form is a name, not a folder picker: whatever suffix is typed is
+  // the format, and anything unknown is treated as text.
+  if (mode === "file") return createPortal(
+    <div ref={sheet} className="pickveil" role="dialog" aria-modal="true" aria-labelledby="addfile-d">
+      <div className="pickcard addws addws-file">
+        <h2 id="addfile-d">{t("session.add_a_file")}</h2>
+        <div className="sublb">{t("session.target_project")}{targetLabel ? ` · ${targetLabel}` : ""}</div>
+        <div className="addws-name">
+          <StudioIcon name="file" />
+          <input autoFocus spellCheck={false} dir="ltr" value={nameDraft}
+            placeholder="notes.md" aria-label={t("session.file_name")}
+            data-action-change="workspace.add-name" data-action-keydown="workspace.add-name"
+            onChange={(ev) => onName(ev.target.value)}
+            onKeyDown={(ev) => {
+              if (ev.key !== "Enter" || ev.nativeEvent.isComposing) return;
+              ev.preventDefault();
+              if (nameDraft.trim()) onSubmit();
+            }} />
+        </div>
+        <p className="picknote">{t("session.file_format_hint", { format: t(fileFormat(nameDraft)) })}</p>
+        <p className="picknote">{t("session.new_file_draft_note")}</p>
+        <div className="pickact">
+          <button type="button" data-action="workspace.add-cancel" onClick={onClose}>{t("common.cancel")}</button>
+          <button type="button" className="pickgo" data-action="workspace.add" disabled={busy || !nameDraft.trim()} onClick={onSubmit}>{t("session.create_file")}</button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
 
   return createPortal(
     <div ref={sheet} className="pickveil" role="dialog" aria-modal="true" aria-labelledby="addws-d">
