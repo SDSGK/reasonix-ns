@@ -2,8 +2,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { t } from "../i18n";
 import { HttpError } from "../port/http_error";
 import type { HubPort, TreeWorkspace, WikiDiagram, WorkspaceWiki } from "../port/hub";
-import { generateWikiInWindow } from "./ProjectWikiSummaryPanel";
-import { canWriteWikiSummary, useWikiSummary, type WikiSummaryHub } from "./projectWikiSummary";
+import { generateWikiInSession } from "./wikiSession";
 import { StudioIcon } from "./StudioIcon";
 import { WorkbenchState } from "./WorkbenchState";
 
@@ -16,7 +15,7 @@ import { WorkbenchState } from "./WorkbenchState";
 // the window is gone, the run is cleared and nothing else will notify us.
 
 export type WorkbenchWikiHub = Partial<Pick<HubPort,
-  "workspaceWiki" | "generateWorkspaceWiki" | "saveWorkspaceWikiSummary" | "runtimes" | "portFor">>;
+  "workspaceWiki" | "generateWorkspaceWiki" | "saveWorkspaceWikiSummary" | "runtimes" | "portFor" | "open">>;
 
 const PANE: CSSProperties = { padding: 16, overflow: "auto", height: "100%", boxSizing: "border-box" };
 const HEAD: CSSProperties = { display: "flex", alignItems: "center", gap: 8, marginBottom: 12 };
@@ -62,18 +61,16 @@ function reasonOf(e: unknown): string {
   return e instanceof Error ? e.message : "";
 }
 
-export function WorkbenchWiki({ hub, root }: { hub?: WorkbenchWikiHub; root: string }) {
+export function WorkbenchWiki({ hub, root, onError = () => {} }: { hub?: WorkbenchWikiHub; root: string; onError?: (e: unknown) => void }) {
   const read = hub?.workspaceWiki;
   const [wiki, setWiki] = useState<WorkspaceWiki | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [errorText, setErrorText] = useState("");
   const [revision, setRevision] = useState(0);
-  const phase = useWikiSummary()?.phase;
-
-  useEffect(() => {
-    if (phase === "done") setRevision((n) => n + 1);
-  }, [phase]);
+  // Generation now happens in a separate conversation. This page re-reads the
+  // wiki whenever it mounts (switching back to the tab) and on retry, so a
+  // freshly generated wiki is seen without depending on that pane's run state.
 
   useEffect(() => {
     if (!read || !root) { setLoading(false); return; }
@@ -93,11 +90,11 @@ export function WorkbenchWiki({ hub, root }: { hub?: WorkbenchWikiHub; root: str
 
   const retry = () => setRevision((n) => n + 1);
 
-  const canWrite = !!hub && canWriteWikiSummary(hub as WikiSummaryHub);
+  const canWrite = !!hub && !!hub.open && !!hub.portFor && !!root;
   const generate = () => {
     if (!hub || !canWrite || !root) return;
     const name = root.split(/[\\/]/).filter(Boolean).at(-1) || root;
-    void generateWikiInWindow(hub as WikiSummaryHub, { root, name } as TreeWorkspace);
+    void generateWikiInSession(hub as Parameters<typeof generateWikiInSession>[0], { root, name } as TreeWorkspace).catch(onError);
   };
 
   const body = () => {

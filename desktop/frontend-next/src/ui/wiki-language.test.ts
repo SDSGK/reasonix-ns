@@ -10,35 +10,35 @@ vi.mock("../i18n", async (importOriginal) => {
   return { ...actual, current: () => held.lang };
 });
 
-import { summaryPrompt } from "./projectWikiSummary";
+import { wikiSessionPrompt } from "./wikiSession";
 
 describe("the project wiki prompt language", () => {
   it("asks for Chinese when the interface is Chinese", () => {
     held.lang = "zh";
-    const prompt = summaryPrompt();
+    const prompt = wikiSessionPrompt("/projects/demo");
     expect(prompt).toContain("Simplified Chinese");
     expect(prompt).toContain("中文");
   });
 
   it("asks for English when the interface is English", () => {
     held.lang = "en";
-    const prompt = summaryPrompt();
-    expect(prompt).toContain("Write the narrative in English");
+    const prompt = wikiSessionPrompt("/projects/demo");
+    expect(prompt).toContain("Write the wiki in English");
     expect(prompt).not.toContain("中文");
   });
 
   it("reads the language when asked, not when the module was loaded", () => {
     held.lang = "zh";
-    const zh = summaryPrompt();
+    const zh = wikiSessionPrompt("/projects/demo");
     held.lang = "en";
-    const en = summaryPrompt();
+    const en = wikiSessionPrompt("/projects/demo");
     expect(zh).not.toBe(en);
   });
 
-  it("keeps the reader-facing instructions in both languages", () => {
+  it("keeps the file instructions in both languages", () => {
     held.lang = "en";
-    expect(summaryPrompt()).toContain("no headings, no bullet list, no code fences");
+    expect(wikiSessionPrompt("/projects/demo")).toContain(".reasonix/wiki.md");
     held.lang = "zh";
-    expect(summaryPrompt()).toContain("no headings, no bullet list, no code fences");
+    expect(wikiSessionPrompt("/projects/demo")).toContain(".reasonix/wiki.json");
   });
 });

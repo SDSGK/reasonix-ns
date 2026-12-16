@@ -716,7 +716,7 @@ export function WorkbenchPanel({
             <WorkbenchChangesPage port={port} changes={changes} branch={gitRepos.repos.find((r) => r.dir === "")?.branch} shown={shown && !launcher}
               remote={remote} onOpen={openDiff} onChanged={onTreeChanged} />
           )}
-          {active?.kind === "wiki" && <WorkbenchWiki hub={hub} root={active.root} />}
+          {active?.kind === "wiki" && <WorkbenchWiki hub={hub} root={active.root} onError={(e) => setFailed(reason(e))} />}
           {active?.kind === "job" && <JobRunView key={active.id} port={port} id={active.id} name={active.name} shown={shown && !launcher} />}
           {active?.kind === "agent" && <AgentRunView key={active.ref} port={port} run={active} shown={shown && !launcher} onShowCall={onShowCall} />}
           {active?.kind === "file" && (

@@ -2,8 +2,7 @@ import { useEffect, useState } from "react";
 import { t } from "../i18n";
 import type { HubPort, TreeWorkspace } from "../port/hub";
 import { StudioIcon } from "./StudioIcon";
-import { closeWikiSummaryWindow, generateWikiInWindow, openWikiSummaryWindow } from "./ProjectWikiSummaryPanel";
-import { canWriteWikiSummary, useWikiSummary } from "./projectWikiSummary";
+import { generateWikiInSession } from "./wikiSession";
 
 // The project's wiki: what it is made of, written once so a new session starts
 // from that map instead of scanning the tree again. The menu offers the write
@@ -23,16 +22,14 @@ import { canWriteWikiSummary, useWikiSummary } from "./projectWikiSummary";
 // person can watch it being written and wait for it.
 export function ProjectWikiAction({ ws, hub, dismiss, onError }: {
   ws: TreeWorkspace;
-  hub: Partial<Pick<HubPort, "workspaceWiki" | "generateWorkspaceWiki" | "saveWorkspaceWikiSummary" | "runtimes" | "portFor">>;
+  hub: Partial<Pick<HubPort, "workspaceWiki" | "generateWorkspaceWiki" | "saveWorkspaceWikiSummary" | "runtimes" | "portFor" | "open">>;
   dismiss: () => void;
   onError: (e: unknown) => void;
 }) {
   const [exists, setExists] = useState(false);
   const [busy, setBusy] = useState(false);
-  const run = useWikiSummary();
   const canRead = hub.workspaceWiki;
   const canWrite = hub.generateWorkspaceWiki;
-  const canNarrate = canWriteWikiSummary(hub);
 
   useEffect(() => {
     if (!canRead) return;
@@ -46,29 +43,18 @@ export function ProjectWikiAction({ ws, hub, dismiss, onError }: {
     return () => { alive = false; };
   }, [canRead, ws.root]);
 
-  // A run that reached the scan leaves a wiki behind whatever became of the
-  // narrative, so the entry says "regenerate" from then on.
-  useEffect(() => {
-    if (run?.root === ws.root && run.facts) setExists(true);
-  }, [run, ws.root]);
-
   if (!canRead || !canWrite) return null;
 
-  // Both paths open the same window: the work is watched where the person can
-  // see it, whether or not this hub can also have a model write the narrative.
+  // Generation is a normal conversation: open a fresh session on this project
+  // and start it with the wiki prompt. No floating window.
   const start = () => {
+    if (!hub.open || !hub.portFor) return;
     setBusy(true);
     dismiss();
-    if (canNarrate) {
-      void generateWikiInWindow(hub, ws).finally(() => setBusy(false));
-      return;
-    }
-    openWikiSummaryWindow();
-    void Promise.resolve()
-      .then(() => hub.generateWorkspaceWiki!(ws.root))
-      .then((w) => setExists(w.exists))
+    void generateWikiInSession(hub as Parameters<typeof generateWikiInSession>[0], ws)
+      .then(() => setExists(true))
       .catch(onError)
-      .finally(() => { closeWikiSummaryWindow(); setBusy(false); });
+      .finally(() => setBusy(false));
   };
 
   return (

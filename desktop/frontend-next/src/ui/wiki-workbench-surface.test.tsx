@@ -7,12 +7,11 @@ import { MockPort } from "../port/mock";
 import type { HubPort, RuntimeView, WikiDiagram, WorkspaceWiki } from "../port/hub";
 import type { AgentPort } from "../port/port";
 import type { SideProgress } from "../port/side";
-import { closeWikiSummaryWindow } from "./ProjectWikiSummaryPanel";
 import { WorkbenchPanel } from "./WorkbenchPanel";
 import { keyOf, labelOf, type Surface } from "./workbench_tabs";
 
 beforeEach(() => { localStorage.setItem(STORAGE, "zh"); boot(); });
-afterEach(() => { closeWikiSummaryWindow(); cleanup(); localStorage.clear(); });
+afterEach(() => { cleanup(); localStorage.clear(); });
 
 const ROOT = "/projects/demo";
 const pane: RuntimeView = { id: "r1", base: "/rt/r1", root: ROOT, name: "demo" };
@@ -31,6 +30,7 @@ function wikiHub(over: { exists?: boolean; summary?: string; failRead?: boolean;
       return "演示项目。";
     }),
     closeSide: vi.fn().mockResolvedValue(undefined),
+    submit: vi.fn().mockResolvedValue(undefined),
   };
   const calls = {
     openWith: vi.fn(), openWithTargets: vi.fn().mockResolvedValue([]),
@@ -40,6 +40,7 @@ function wikiHub(over: { exists?: boolean; summary?: string; failRead?: boolean;
     saveWorkspaceWikiSummary: vi.fn().mockResolvedValue({ ...wiki, exists: true, summary: "演示项目。" }),
     runtimes: vi.fn().mockResolvedValue([pane]),
     portFor: vi.fn().mockReturnValue(port as unknown as AgentPort),
+    open: vi.fn().mockResolvedValue(pane),
   };
   return { calls, hub: calls as unknown as HubPort };
 }
@@ -88,16 +89,18 @@ describe("the workbench wiki tab", () => {
     expect(opens(container)[0].textContent).toContain("更新");
   });
 
-  it("generates through the new window and closes it once the wiki is saved", async () => {
-    const made = wikiHub();
+  it("generates in a fresh conversation, not a floating window", async () => {
+    const made = wikiHub({ exists: true, summary: "旧内容" });
     const container = draw(made.hub);
-    await waitFor(() => expect(opens(container).length).toBe(2));
-    const buttons = opens(container);
-    fireEvent.click(buttons[buttons.length - 1]);
-
-    await waitFor(() => expect(made.calls.saveWorkspaceWikiSummary).toHaveBeenCalledWith(ROOT, "演示项目。"));
-    expect(made.calls.generateWorkspaceWiki).toHaveBeenCalledWith(ROOT);
-    await waitFor(() => expect(document.querySelector('[data-action="workspace.wiki.summary"]')).toBeNull());
+    await waitFor(() => expect(opens(container).length).toBeGreaterThan(0));
+    fireEvent.click(opens(container)[0]);
+    await waitFor(() => expect(made.calls.open).toHaveBeenCalledWith({ root: ROOT }));
+    const port = made.calls.portFor.mock.results[0].value as { submit: ReturnType<typeof vi.fn> };
+    await waitFor(() => expect(port.submit).toHaveBeenCalledOnce());
+    const prompt = port.submit.mock.calls[0][0] as string;
+    expect(prompt).toContain(".reasonix/wiki.md");
+    expect(prompt).toContain(".reasonix/wiki.json");
+    expect(document.querySelector('[data-action="workspace.wiki.summary"]')).toBeNull();
   });
 
   it("says so when the wiki could not be read", async () => {
@@ -132,7 +135,7 @@ describe("the workbench wiki tab", () => {
     expect(made.calls.workspaceWiki).not.toHaveBeenCalled();
   });
 
-  it("reads the wiki of the root the tab was opened for, even with a different session root", async () => {
+it("reads the wiki of the root the tab was opened for, even with a different session root", async () => {
     const made = wikiHub({ exists: true, summary: "另一个项目的说明。" });
     const container = drawAt(made.hub, "/projects/other");
     await waitFor(() => expect(text(container)?.textContent).toContain("另一个项目的说明。"));
