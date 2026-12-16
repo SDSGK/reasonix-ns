@@ -432,11 +432,12 @@ export class SsePort extends SseTerminal implements AgentPort {
     return this.post0<CommitResult>("/commit", req);
   }
 
-  workspaceFiles(path = "", query = "", hidden = false) {
+  workspaceFiles(path = "", query = "", hidden = false, root = "") {
     const params = new URLSearchParams();
     if (path) params.set("path", path);
     if (query) params.set("q", query);
     if (hidden) params.set("hidden", "1");
+    if (root) params.set("root", root);
     return this.get<WorkspaceFiles>(`/workspace/files${params.size ? `?${params}` : ""}`);
   }
 

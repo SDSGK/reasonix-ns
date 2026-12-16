@@ -102,6 +102,23 @@ it("adds a third tab and swaps the header icons and filter by tab", async () => 
   expect(screen.queryByRole("button", { name: "收起所有项目" })).toBeNull();
 });
 
+it("asks for each project's tree with that project's root, not the session's", async () => {
+  const { hub } = draw();
+  const alphaPort = hub.portFor(runtimes[0]);
+  const machine = hub.machinePort();
+  await userEvent.click(filesTab());
+  // Alpha's pane port lists its own root.
+  await waitFor(() => expect(alphaPort.workspaceFiles).toHaveBeenCalled());
+  const alphaCall = (alphaPort.workspaceFiles as ReturnType<typeof vi.fn>).mock.calls[0];
+  expect(alphaCall[3]).toBe(alpha.root);
+  // Beta has no pane and stays folded until opened; its tree is then read
+  // through the machine port with beta's own root.
+  await userEvent.click(rail().getByRole("treeitem", { name: /beta/ }));
+  await waitFor(() => expect(railFile("beta-main.txt")).toBeTruthy());
+  const betaCall = (machine.workspaceFiles as ReturnType<typeof vi.fn>).mock.calls[0];
+  expect(betaCall[3]).toBe(beta.root);
+});
+
 it("renders only the outer layer until a folder is opened, and keeps other projects lazy", async () => {
   draw();
   await userEvent.click(filesTab());
@@ -170,6 +187,21 @@ it("drags a sidebar file row into the composer as a reference", async () => {
   fireEvent.drop(box, { dataTransfer: data });
   await waitFor(() => expect(dropRefs).toHaveBeenCalledWith(["/work/alpha/README.md"]));
   expect(await screen.findByRole("button", { name: "移除 README.md" })).toBeTruthy();
+});
+
+it("drags a file from another project into this turn as an absolute reference", async () => {
+  const { dropRefs } = draw();
+  await userEvent.click(filesTab());
+  await userEvent.click(rail().getByRole("treeitem", { name: /beta/ }));
+  const row = await waitFor(() => railFile("beta-main.txt"));
+  const data = transfer();
+  fireEvent.dragStart(row, { dataTransfer: data });
+  // The drop carries beta's path, not a path copied into alpha's workspace.
+  expect(data.getData("application/x-reasonix-path")).toBe("/work/beta/beta-main.txt");
+  const box = screen.getByRole("combobox", { name: "任务输入" });
+  fireEvent.dragOver(box, { dataTransfer: data });
+  fireEvent.drop(box, { dataTransfer: data });
+  await waitFor(() => expect(dropRefs).toHaveBeenCalledWith(["/work/beta/beta-main.txt"]));
 });
 
 it("opens a clicked file in the workbench instead of injecting it into the composer", async () => {

@@ -83,6 +83,18 @@ func (s *Server) readRoot(w http.ResponseWriter, named string) (string, bool) {
 			return extra, true
 		}
 	}
+	// Every added project is readable here, not just granted folders: the
+	// sidebar shows all trees and files drag between turns. Read-only — the
+	// primary workspace stays the only writable root.
+	if filepath.IsAbs(named) {
+		if projects, err := readWorkspaceList(workspacesPath()); err == nil {
+			for _, project := range projects.Paths {
+				if sameFolder(project, named) {
+					return named, true
+				}
+			}
+		}
+	}
 	refuse(w, http.StatusForbidden, "workspace.root_not_granted", "that folder is not one this workspace was granted", map[string]any{"root": named})
 	return "", false
 }

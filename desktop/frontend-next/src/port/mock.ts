@@ -379,8 +379,8 @@ export class MockPort extends MockWorkspace implements AgentPort {
     return paths.map((path) => ({ ref: "@" + path, path }));
   }
 
-  async workspaceFiles(path = "", query = "", hidden = false) {
-    const all = ["README.md", "internal/provider/retry.go", ...(hidden ? [".gitignore", ".reasonix/REASONIX.local.md"] : [])];
+  async workspaceFiles(path = "", query = "", hidden = false, root = "") {
+    const all = root ? [`from-${root.split(/[\\/]/).filter(Boolean).at(-1)}.md`] : ["README.md", "internal/provider/retry.go", ...(hidden ? [".gitignore", ".reasonix/REASONIX.local.md"] : [])];
     if (query) return { files: all.filter((p) => p.toLowerCase().includes(query.toLowerCase())), directories: [] };
     if (path === "internal") return { files: [], directories: ["internal/provider"] };
     if (path === "internal/provider") return { files: ["internal/provider/retry.go"], directories: [] };

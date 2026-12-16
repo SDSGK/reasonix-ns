@@ -647,7 +647,7 @@ export interface AgentPort extends RunningWorkPort, MemoryHoldPort, WorkspacePre
   // something to record without a terminal.
   stageChanges(req: StageRequest): Promise<void>;
   // Dot entries are left out unless hidden is set; VCS stores never appear.
-  workspaceFiles(path?: string, query?: string, hidden?: boolean): Promise<WorkspaceFiles>;
+  workspaceFiles(path?: string, query?: string, hidden?: boolean, root?: string): Promise<WorkspaceFiles>;
   workspaceFile(path: string, root?: string): Promise<WorkspaceFile>;
   saveWorkspaceFile(file: WorkspaceFile): Promise<WorkspaceFile>;
   // Where an image in the workspace is served, for a rendered document to show.

@@ -58,7 +58,13 @@ func refuseOpen(w http.ResponseWriter, err error) {
 }
 
 func (s *Server) workspaceFiles(w http.ResponseWriter, r *http.Request) {
-	root := s.ctl().WorkspaceRoot()
+	// A named root lets the sidebar list a project the person added to the app,
+	// not only the current workspace. readRoot grants the same read-only roots
+	// the single-file route uses, so both routes agree on what is reachable.
+	root, ok := s.readRoot(w, r.URL.Query().Get("root"))
+	if !ok {
+		return
+	}
 	query := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
 	requested := strings.TrimSpace(r.URL.Query().Get("path"))
 	dots := r.URL.Query().Get("hidden") == "1"

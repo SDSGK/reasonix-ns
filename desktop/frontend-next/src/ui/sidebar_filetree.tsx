@@ -72,13 +72,13 @@ const SidebarFileTree = memo(function SidebarFileTree({ port, root, drafts, onOp
         // fetched by the click that opens it, so a rail of projects stays
         // cheap. Folders the reader had open are restored by fetching just
         // their contents again — never by keeping old rows around.
-        const top = await port.workspaceFiles("", "", false);
+        const top = await port.workspaceFiles("", "", false, root);
         let listedFiles = [...top.files, ...drafts];
         let listedDirs = [...top.directories];
         const wanted = openedOf(root);
         for (const folder of wanted) {
           try {
-            const part = await port.workspaceFiles(folder, "", false);
+            const part = await port.workspaceFiles(folder, "", false, root);
             listedFiles = [...listedFiles, ...part.files];
             listedDirs = [...listedDirs, ...part.directories];
           } catch { /* a folder that vanished is simply no longer shown */ }
@@ -104,7 +104,7 @@ const SidebarFileTree = memo(function SidebarFileTree({ port, root, drafts, onOp
       return;
     }
     try {
-      const part = await port.workspaceFiles(path, "", false);
+      const part = await port.workspaceFiles(path, "", false, root);
       setFiles((v) => [...new Set([...v, ...part.files])]);
       setDirectories((v) => [...new Set([...v, ...part.directories])]);
       const next = new Set(opened); next.add(path);
