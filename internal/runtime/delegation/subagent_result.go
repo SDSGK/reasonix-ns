@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reasonix/internal/runtime/agent"
 	"reasonix/internal/state/sessionstore"
@@ -27,6 +28,10 @@ const (
 	// wait that never returns is indistinguishable from a hung session, so the
 	// ceiling is reported rather than applied silently.
 	subagentResultWaitCeilingSeconds = 300
+	// subagentReadLockWait bounds how long a woken reader waits for the writer
+	// to release the ref lock after the terminal write; retry every 5ms.
+	subagentReadLockWait  = time.Second
+	subagentReadLockRetry = 5 * time.Millisecond
 )
 
 // SubagentResultTool pages through the final answer of a completed persisted
@@ -178,7 +183,17 @@ func (s *SubagentStore) read(ref, parentSession, workspaceRoot string, partialOK
 		return "", meta.Status, fmt.Errorf("subagent reference %q is still running; its answer is not ready — it reports back on its own, so do not poll it; work on something else and read it once the run reports completed", ref)
 	}
 
+	// The terminal write marks completion before the writer drops its ref lock;
+	// a woken reader would get ErrSubagentBusy for an answer already on disk.
+	// Wait briefly for the writer, but fail fast for a genuinely held run.
 	release, err := s.lock(ref)
+	if errors.Is(err, ErrSubagentBusy) {
+		deadline := time.Now().Add(subagentReadLockWait)
+		for errors.Is(err, ErrSubagentBusy) && time.Now().Before(deadline) {
+			time.Sleep(subagentReadLockRetry)
+			release, err = s.lock(ref)
+		}
+	}
 	if err != nil {
 		return "", meta.Status, err
 	}

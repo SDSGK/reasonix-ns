@@ -115,3 +115,54 @@ func TestReadingARunningSubagentWithoutAWaitStillRefuses(t *testing.T) {
 		t.Fatalf("err = %v, want the refusal that names the run as still running", err)
 	}
 }
+
+// The terminal write marks a run completed and wakes its waiter before the
+// writer releases the process-local ref lock. A reader woken in that window
+// must wait for the writer to step aside instead of being told the finished
+// run is "already running". This reproduces that window deterministically.
+func TestWaitingReaderToleratesWriterStillHoldingTheRefLock(t *testing.T) {
+	workspace := testenv.TempDir(t)
+	store := NewSubagentStore(testenv.TempDir(t))
+	run, err := store.PrepareFresh(SubagentSpec{ExecutionID: "exec-lock-window",
+		Kind:          "task",
+		Name:          "task",
+		WorkspaceRoot: workspace,
+		ParentSession: "parent-session",
+		SystemPrompt:  "sys",
+		Registry:      tool.NewRegistry(),
+	})
+	if err != nil {
+		t.Fatalf("PrepareFresh: %v", err)
+	}
+	run.Session.Add(provider.Message{Role: provider.RoleUser, Content: "research"})
+	run.Session.Add(provider.Message{Role: provider.RoleAssistant, Content: "the locked answer"})
+
+	// MarkRunning takes the ref lock; SaveCompleted flips the record to
+	// completed while that lock is still held (as the real writer does).
+	if err := store.MarkRunning(run); err != nil {
+		t.Fatalf("MarkRunning: %v", err)
+	}
+	if err := store.SaveCompleted(run); err != nil {
+		run.Release()
+		t.Fatalf("SaveCompleted: %v", err)
+	}
+	// The writer releases a little later — exactly the window that made the
+	// CI reader fail with ErrSubagentBusy.
+	released := make(chan struct{})
+	go func() {
+		time.Sleep(20 * time.Millisecond)
+		run.Release()
+		close(released)
+	}()
+	defer func() { <-released }()
+
+	reader := &SubagentResultTool{store: store, workspaceRoot: workspace}
+	ctx := agent.WithParentSession(context.Background(), "parent-session")
+	out, err := reader.Execute(ctx, json.RawMessage(`{"ref":"`+run.Ref+`","wait_seconds":2}`))
+	if err != nil {
+		t.Fatalf("waiting read raced the writer's ref lock: %v", err)
+	}
+	if !strings.Contains(out, "the locked answer") {
+		t.Fatalf("the waited read did not return the answer:\n%s", out)
+	}
+}
