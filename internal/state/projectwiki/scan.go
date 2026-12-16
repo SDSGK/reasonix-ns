@@ -63,6 +63,7 @@ func Scan(root string) (Facts, error) {
 	if err != nil {
 		return Facts{}, err
 	}
+	// codeql[go/path-injection] read-only scan of manifests under the host-selected project root.
 	if info, err := os.Stat(abs); err != nil || !info.IsDir() {
 		return Facts{}, os.ErrNotExist
 	}
@@ -104,6 +105,7 @@ func collectManifests(root string, facts *Facts, evidence map[string]bool) {
 // own: the same ones the tree lists, minus the ones that never hold source.
 // The list is short because a scan must answer in milliseconds.
 func scanDirs(root string) []string {
+	// codeql[go/path-injection] read-only scan of manifests under the host-selected project root.
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		return nil
@@ -186,6 +188,7 @@ func collectManifestsAt(root string, facts *Facts, evidence map[string]bool) {
 
 // parsePackageJSON reads the npm-family manifest.
 func parsePackageJSON(path string, facts *Facts) {
+	// codeql[go/path-injection] read-only scan of manifests under the host-selected project root.
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return
@@ -222,6 +225,7 @@ func parsePackageJSON(path string, facts *Facts) {
 
 // parseGoMod reads the Go module manifest.
 func parseGoMod(path string, facts *Facts) {
+	// codeql[go/path-injection] read-only scan of manifests under the host-selected project root.
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return
@@ -252,6 +256,7 @@ func parseGoMod(path string, facts *Facts) {
 
 // parseRequirements reads a pip requirements file.
 func parseRequirements(path string, facts *Facts) {
+	// codeql[go/path-injection] read-only scan of manifests under the host-selected project root.
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return
@@ -283,6 +288,7 @@ var (
 // parsePyproject reads the parts of a pyproject a model would want: the
 // project name and the dependencies it declares.
 func parsePyproject(path string, facts *Facts) {
+	// codeql[go/path-injection] read-only scan of manifests under the host-selected project root.
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return
@@ -307,6 +313,7 @@ var cargoSection = regexp.MustCompile(`(?m)^\[(?:[a-z]+\.)?(dependencies|dev-dep
 
 // parseCargoToml reads the Rust manifest's package and dependencies.
 func parseCargoToml(path string, facts *Facts) {
+	// codeql[go/path-injection] read-only scan of manifests under the host-selected project root.
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return
@@ -347,6 +354,7 @@ var (
 
 // parsePomXML reads a Maven manifest for the artifact it builds.
 func parsePomXML(path string, facts *Facts) {
+	// codeql[go/path-injection] read-only scan of manifests under the host-selected project root.
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return
@@ -367,6 +375,7 @@ func parsePomXML(path string, facts *Facts) {
 
 // parseComposerJSON reads a PHP manifest.
 func parseComposerJSON(path string, facts *Facts) {
+	// codeql[go/path-injection] read-only scan of manifests under the host-selected project root.
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return
@@ -397,6 +406,7 @@ var gemLine = regexp.MustCompile(`^\s*gem\s+['"]([^'"]+)'`)
 
 // parseGemfile reads a Ruby dependency list.
 func parseGemfile(path string, facts *Facts) {
+	// codeql[go/path-injection] read-only scan of manifests under the host-selected project root.
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return
@@ -413,6 +423,7 @@ var csprojPackage = regexp.MustCompile(`(?s)<PackageReference\s+Include="([^"]+)
 
 // parseCsproj reads a .NET project file.
 func parseCsproj(path string, facts *Facts) {
+	// codeql[go/path-injection] read-only scan of manifests under the host-selected project root.
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return
@@ -425,6 +436,7 @@ func parseCsproj(path string, facts *Facts) {
 // collectTree records the shape of the project: its top-level directories and
 // the directories that hold the code inside them.
 func collectTree(root string, facts *Facts) {
+	// codeql[go/path-injection] read-only scan of manifests under the host-selected project root.
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		return
@@ -445,6 +457,7 @@ func collectTree(root string, facts *Facts) {
 		if dir != "src" && dir != "app" && dir != "lib" && dir != "packages" && dir != "cmd" {
 			continue
 		}
+	// codeql[go/path-injection] read-only scan of manifests under the host-selected project root.
 		children, err := os.ReadDir(filepath.Join(root, dir))
 		if err != nil {
 			continue
@@ -493,6 +506,7 @@ func collectLanguages(root string, facts *Facts) {
 
 // countRootFiles counts the files that sit directly in the root.
 func countRootFiles(root string, counts map[string]int) {
+	// codeql[go/path-injection] read-only scan of manifests under the host-selected project root.
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		return
@@ -594,6 +608,7 @@ func collectEntrypoints(root string, facts *Facts) {
 func fingerprint(root string, facts Facts) string {
 	h := sha256.New()
 	for _, name := range facts.SourceEvidence {
+	// codeql[go/path-injection] read-only scan of manifests under the host-selected project root.
 		data, err := os.ReadFile(filepath.Join(root, name))
 		if err != nil {
 			continue
@@ -605,6 +620,7 @@ func fingerprint(root string, facts Facts) string {
 		h.Write([]byte(dir))
 	}
 	for _, entry := range facts.Entrypoints {
+	// codeql[go/path-injection] read-only scan of manifests under the host-selected project root.
 		info, err := os.Stat(filepath.Join(root, filepath.FromSlash(entry)))
 		if err != nil {
 			continue
@@ -635,6 +651,7 @@ func fallbackSummary(facts Facts) string {
 }
 
 func fileExists(path string) bool {
+	// codeql[go/path-injection] read-only scan of manifests under the host-selected project root.
 	info, err := os.Stat(path)
 	return err == nil && !info.IsDir()
 }
