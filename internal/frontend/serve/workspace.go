@@ -149,6 +149,7 @@ func resolveWorkspaceDir(dir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// codeql[go/path-injection] only stat-ed to accept the workspace root the client chose.
 	info, err := os.Stat(abs)
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", refusal(http.StatusBadRequest, codeWorkspaceMissing, err, map[string]any{"path": abs})

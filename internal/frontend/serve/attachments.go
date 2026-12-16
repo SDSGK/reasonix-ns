@@ -33,6 +33,7 @@ func attachmentBytes(path, data string) ([]byte, error) {
 		}
 		return raw, nil
 	}
+	// codeql[go/path-injection] an authenticated local client names the path; reading it is the feature.
 	info, err := os.Stat(path)
 	if err != nil {
 		return nil, &attachmentRefusal{status: http.StatusBadRequest, code: "attachment.unreadable", err: fmt.Errorf("read attachment: %w", err)}
@@ -45,6 +46,7 @@ func attachmentBytes(path, data string) ([]byte, error) {
 	if info.Size() > maxAttachmentUpload {
 		return nil, &attachmentRefusal{status: http.StatusRequestEntityTooLarge, code: "attachment.too_large", err: errors.New("attachment is larger than 25 MB"), params: map[string]any{"limit_mb": maxAttachmentUpload >> 20}}
 	}
+	// codeql[go/path-injection] an authenticated local client names the path; reading it is the feature.
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return nil, &attachmentRefusal{status: http.StatusBadRequest, code: "attachment.unreadable", err: fmt.Errorf("read attachment: %w", err)}

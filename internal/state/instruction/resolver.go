@@ -412,6 +412,7 @@ func physicalIdentity(path string, info os.FileInfo) string {
 func nearestGitRoot(dir string) string {
 	dir = absolutePath(dir)
 	for dir != "" {
+		// codeql[go/path-injection] walking ancestors of the given dir; read-only identity probe.
 		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
 			return dir
 		}
