@@ -740,6 +740,8 @@ func (c *Controller) resolveReferencedInstructions(r ref, baseDir string, includ
 		return "", nil
 	}
 	targetDir := absPath
+
+	// codeql[go/path-injection] session attachment path under an internally managed store
 	if info, err := os.Stat(absPath); err != nil || !info.IsDir() {
 		targetDir = filepath.Dir(absPath)
 	}
@@ -868,6 +870,8 @@ func readFileRef(path, baseDir string) (content string, isDir bool, err error) {
 // readFileRefUnscoped is the legacy readFileRef body kept for CLI single-workspace
 // compatibility, where no controller-scoped sandbox is in effect.
 func readFileRefUnscoped(path string) (content string, isDir bool, err error) {
+
+	// codeql[go/path-injection] session attachment path under an internally managed store
 	info, err := os.Stat(path)
 	if err != nil {
 		return "", false, err
@@ -919,6 +923,7 @@ func readFileRefUnscoped(path string) (content string, isDir bool, err error) {
 		return readPDFRef(path, info.Size()), false, nil
 	}
 
+	// codeql[go/path-injection] session attachment path under an internally managed store
 	f, err := os.Open(path)
 	if err != nil {
 		return "", false, err

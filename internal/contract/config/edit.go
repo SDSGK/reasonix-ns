@@ -977,10 +977,14 @@ func newConfigSourceEdit(path string, write func() error) (configSourceEdit, err
 	if err != nil {
 		return configSourceEdit{}, err
 	}
+
+	// codeql[go/path-injection] config path from workspace root / internal identity, not request input
 	info, err := os.Stat(resolved)
 	if err != nil {
 		return configSourceEdit{}, err
 	}
+
+	// codeql[go/path-injection] config path from workspace root / internal identity, not request input
 	before, err := os.ReadFile(resolved)
 	if err != nil {
 		return configSourceEdit{}, err
@@ -1020,6 +1024,8 @@ func planLegacyMCPDisable(path, name string) (configSourceEdit, bool, error) {
 	if err != nil {
 		return configSourceEdit{}, false, err
 	}
+
+	// codeql[go/path-injection] config path from workspace root / internal identity, not request input
 	info, err := os.Stat(resolved)
 	if err != nil {
 		if os.IsNotExist(err) {

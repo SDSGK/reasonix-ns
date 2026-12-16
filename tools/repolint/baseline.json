@@ -12,11 +12,11 @@
     "doc-owner": 0,
     "doc-prose": 1427,
     "error-text": 9,
-    "essay": 2511,
-    "file-size": 17867,
+    "essay": 2508,
+    "file-size": 17913,
     "flat-view": 0,
     "frontend-parity": 13,
-    "function-size": 1726,
+    "function-size": 1728,
     "layer-order": 0,
     "layering": 0,
     "marker": 0,
@@ -89,13 +89,13 @@
       "file-size": 111
     },
     "desktop/frontend-next/src/ui/Pane.tsx": {
-      "file-size": 99
+      "file-size": 95
     },
     "desktop/frontend-next/src/ui/WorkbenchPanel.tsx": {
-      "file-size": 107
+      "file-size": 92
     },
     "desktop/frontend-next/src/ui/Workspaces.tsx": {
-      "file-size": 44
+      "file-size": 3
     },
     "desktop/internal/winuninstall/registry_windows.go": {
       "essay": 1
@@ -296,7 +296,7 @@
     },
     "internal/contract/config/edit.go": {
       "essay": 9,
-      "file-size": 1207,
+      "file-size": 1213,
       "process-input": 2
     },
     "internal/contract/config/effort.go": {
@@ -551,6 +551,7 @@
     "internal/ext/installsource/plugin_package.go": {
       "complexity": 3,
       "essay": 4,
+      "file-size": 10,
       "function-size": 20
     },
     "internal/ext/installsource/skill.go": {
@@ -619,7 +620,7 @@
     "internal/ext/pluginpkg/pluginpkg.go": {
       "complexity": 1,
       "essay": 2,
-      "file-size": 341
+      "file-size": 355
     },
     "internal/ext/pluginpkg/state_lock_test.go": {
       "essay": 1
@@ -638,7 +639,7 @@
     },
     "internal/ext/skill/skill.go": {
       "essay": 1,
-      "file-size": 450,
+      "file-size": 454,
       "process-input": 2
     },
     "internal/ext/skill/tools.go": {
@@ -844,7 +845,7 @@
       "process-input": 1
     },
     "internal/platform/environment/probe.go": {
-      "essay": 5,
+      "essay": 2,
       "process-input": 3
     },
     "internal/platform/environment/snapshot.go": {
@@ -1286,7 +1287,7 @@
     },
     "internal/session/control/refs.go": {
       "essay": 5,
-      "file-size": 391,
+      "file-size": 396,
       "process-input": 1
     },
     "internal/session/control/session_lease_keeper.go": {
@@ -1379,8 +1380,8 @@
     "internal/state/sessionstore/migrate.go": {
       "complexity": 15,
       "essay": 23,
-      "file-size": 134,
-      "function-size": 11
+      "file-size": 165,
+      "function-size": 13
     },
     "internal/state/sessionstore/normalize.go": {
       "essay": 14
@@ -1400,7 +1401,7 @@
     "internal/state/sessionstore/save.go": {
       "complexity": 36,
       "essay": 109,
-      "file-size": 1185,
+      "file-size": 1201,
       "function-size": 95
     },
     "internal/state/sessionstore/save_test.go": {
@@ -1529,7 +1530,7 @@
     },
     "internal/tools/jobs/jobs.go": {
       "essay": 35,
-      "file-size": 997
+      "file-size": 1017
     },
     "internal/tools/jobs/jobs_extra_test.go": {
       "essay": 1

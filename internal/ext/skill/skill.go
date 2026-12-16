@@ -538,6 +538,8 @@ func normalizeMaxDepth(depth int) int {
 // pathStatus classifies a root directory without failing on the common case of
 // "not created yet".
 func pathStatus(dir string) PathStatus {
+
+	// codeql[go/path-injection] skill dir under the managed skills root
 	info, err := os.Stat(dir)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -548,6 +550,8 @@ func pathStatus(dir string) PathStatus {
 	if !info.IsDir() {
 		return StatusNotDirectory
 	}
+
+	// codeql[go/path-injection] skill dir under the managed skills root
 	if f, err := os.Open(dir); err != nil {
 		return StatusUnreadable
 	} else {

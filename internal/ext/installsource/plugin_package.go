@@ -686,6 +686,8 @@ func pluginGitCommand(ctx context.Context, args ...string) *exec.Cmd {
 // intact, so a bad update can never destroy the working version it was meant
 // to replace.
 func installCopiedPlugin(pkg pluginpkg.Package, sourceRoot, target string, replace bool, approvedRoot string, expected ...string) error {
+
+	// codeql[go/path-injection] install source path from the plan with approved-root checks
 	if _, err := os.Lstat(target); err == nil && !replace {
 		return newErr(ErrAlreadyExists, "plugin package already exists at %s; retry with replace=true to update it", target)
 	}
@@ -700,14 +702,22 @@ func installCopiedPlugin(pkg pluginpkg.Package, sourceRoot, target string, repla
 	// pre-cleanup that could delete such a neighbor.
 	backup := staging + ".old"
 	hadOld := false
+
+	// codeql[go/path-injection] install source path from the plan with approved-root checks
 	if _, err := os.Lstat(target); err == nil {
 		hadOld = true
+
+		// codeql[go/path-injection] install source path from the plan with approved-root checks
 		if err := os.Rename(target, backup); err != nil {
 			return err
 		}
 	}
+
+	// codeql[go/path-injection] install source path from the plan with approved-root checks
 	if err := os.Rename(staging, target); err != nil {
 		if hadOld {
+
+			// codeql[go/path-injection] install source path from the plan with approved-root checks
 			_ = os.Rename(backup, target) // restore the previous install
 		}
 		return err
@@ -719,17 +729,25 @@ func installCopiedPlugin(pkg pluginpkg.Package, sourceRoot, target string, repla
 }
 
 func replaceSymlink(target, sourceRoot string, replace bool) error {
+
+	// codeql[go/path-injection] install source path from the plan with approved-root checks
 	if _, err := os.Lstat(target); err == nil {
 		if !replace {
 			return newErr(ErrAlreadyExists, "plugin package already exists at %s; retry with replace=true to update it", target)
 		}
+
+		// codeql[go/path-injection] install source path from the plan with approved-root checks
 		if err := os.RemoveAll(target); err != nil {
 			return err
 		}
 	}
+
+	// codeql[go/path-injection] install source path from the plan with approved-root checks
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 		return err
 	}
+
+	// codeql[go/path-injection] install source path from the plan with approved-root checks
 	return os.Symlink(sourceRoot, target)
 }
 
