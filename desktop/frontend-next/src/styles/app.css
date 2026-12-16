@@ -174,7 +174,7 @@
   .crumb { display: flex; flex-wrap: nowrap; align-items: center; gap: 7px; font: var(--w-reg) var(--fs-ui) var(--ui); color: var(--muted); flex: 1; min-width: 0; }
 
   .crumb .crumbsep { color: var(--ghost); }
-  .crumb b { font-weight: var(--w-reg); color: var(--text); }
+  .crumb b { font-weight: var(--w-reg); color: var(--text); } .crumb > b { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .crumb .crumb-agent { display: inline-flex; align-items: center; gap: 5px; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--label-agent); }
   .crumb .crumb-agent-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .crumb .crumb-agent .agent-avatar { transform: scale(.8); margin: -2px; }

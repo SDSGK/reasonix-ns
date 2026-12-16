@@ -16,11 +16,11 @@ interface Watched {
   nudged: boolean;
 }
 
-// The delegate rail reports, this hook speaks: a delegate that lands (done,
-// failed, refused before starting) or one that has stopped making progress
-// raises a toast, so nobody has to watch the rail to know a delegation ended.
-// The kernel already hands a finished delegate's result to the model through
-// the tool result; this is the human-facing half of the callback.
+// The delegate rail reports, this hook speaks only when the person needs to
+// act. A delegate that finishes normally is the model's news: the kernel hands
+// its result back through the tool result and read_subagent_result, so the
+// model already knows and a toast would only interrupt the reader. A failure,
+// a refusal or a stalled run does need the person, and still raises a toast.
 export function useSubagentNotices(tasks: readonly Task[]): void {
   const last = useRef<Map<string, Watched>>(new Map());
   useEffect(() => {
@@ -37,11 +37,14 @@ export function useSubagentNotices(tasks: readonly Task[]): void {
         continue;
       }
       if (prev.status === "running" && status !== "running") {
-        const landed =
-          status === "done" ? t("子智能体 {name} 已完成", { name })
-          : status === "failed" ? t("子智能体 {name} 失败", { name })
-          : t("子智能体 {name} 未能启动", { name });
-        pushToast(landed);
+        // A normal landing belongs to the model's conversation, not the
+        // person's toast stack. Only trouble is surfaced here.
+        if (status !== "done") {
+          const landed = status === "failed"
+            ? t("子智能体 {name} 失败", { name })
+            : t("子智能体 {name} 未能启动", { name });
+          pushToast(landed);
+        }
         next.set(task.id, { status, steps, movedAt: prev.movedAt, nudged: prev.nudged });
         continue;
       }

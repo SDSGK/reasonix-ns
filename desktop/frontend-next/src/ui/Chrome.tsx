@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { t } from "../i18n";
 import { host as hostBridge } from "../port/host";
 import { requestLeaveAgent, useAgentCrumb } from "./agentCrumb";
-import { toggleAgentDeck, useAgentsRail } from "./agentRail";
+import { toggleAgentDeck, useSubagentRuns } from "./agentRail";
 import { toggleSidePanel, useSidePanelOpen } from "./sideOpen";
 import { AgentAvatar } from "./cards/SubagentGroup";
 import type { HubPort } from "../port/hub";
@@ -66,7 +66,12 @@ export function Chrome({ port, status, workspace: ws, title, steer, account, hos
   // The sub-agent the reader is inside, named by the pane that shows it.
   const crumb = useAgentCrumb();
   // The focused pane's delegate summary, which the badge names.
-  const agentsRail = useAgentsRail(scope);
+  // The badge used to count a local, inferred rail whose phase table was
+  // never filled — it said "done" while every run was still working. Read the
+  // same kernel run list the deck shows, so the two can never disagree.
+  const runs = useSubagentRuns(scope);
+  const agentTotal = runs.length;
+  const agentRunning = runs.filter((r) => r.state === "running" || r.state === "queued").length;
   // The folder mark opens the project itself. Only a shell that can enter a
   // folder offers it, and only once a pane names where that folder is; a
   // pane driven from another machine names a path this shell cannot enter,
@@ -139,7 +144,7 @@ export function Chrome({ port, status, workspace: ws, title, steer, account, hos
             <button type="button" className="crumb-back" data-action="chrome.leave-agent" onClick={() => requestLeaveAgent(crumb.ref)}>{t("common.back")}</button>
           </>
         )}
-        {agentsRail && agentsRail.total > 0 && (
+        {agentTotal > 0 && (
           <button
             type="button"
             className="agentrail-badge"
@@ -148,11 +153,10 @@ export function Chrome({ port, status, workspace: ws, title, steer, account, hos
             onClick={() => toggleAgentDeck(scope)}
           >
             <span aria-hidden="true">⏱</span>
-            <b>{t("{n} 个子智能体", { n: agentsRail.total })}</b>
-            {agentsRail.running > 0 && <span className="agentrail-live">{t("subagent.badge.running", { n: agentsRail.running })}</span>}
-            {agentsRail.queued > 0 && <span className="agentrail-queued">{t("subagent.badge.queued", { n: agentsRail.queued })}</span>}
-            {agentsRail.done > 0 && <span className="agentrail-done">{t("subagent.badge.done", { n: agentsRail.done })}</span>}
-            {agentsRail.failed > 0 && <span className="agentrail-failed">{t("subagent.badge.failed", { n: agentsRail.failed })}</span>}
+            {/* One short, unbreakable line: the full state breakdown lives in
+                the deck this opens, so the crumb never wraps under long titles. */}
+            <b>{t("{n} 个子智能体", { n: agentTotal })}</b>
+            {agentRunning > 0 && <span className="agentrail-live">{agentRunning}</span>}
           </button>
         )}
         {phone && device && (

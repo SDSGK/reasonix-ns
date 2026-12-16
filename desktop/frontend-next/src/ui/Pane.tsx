@@ -90,7 +90,7 @@ import { useConversationFiles } from "./useConversationFiles";
 import { NewAnswerAnchor } from "./NewAnswerLine";
 import { useFrozenNewAnswerAnchor } from "./newAnswerMark";
 import { onNewAnswerMarkerChange, sessionKey, showsNewAnswerMarker, useUnreadSince } from "../state/newAnswers";
-import { setAgentsRail, useAgentDeckOpen } from "./agentRail";
+import { setAgentsRail, useAgentDeckOpen, watchSubagentRuns } from "./agentRail";
 import { projectScope, rememberModel } from "./modelMemory";
 import { openedNewCount, watchOpenedNew } from "./newsession";
 
@@ -383,6 +383,7 @@ function PaneView({ port, hub, rt, title, active, visible, sideHost, side, onFoc
   // which is what clears the badge when the reader moves on.
   useEffect(() => {
     setAgentsRail(rt.id, rail.tasks.length ? countsOf(rail.tasks) : null);
+    return rail.tasks.length ? watchSubagentRuns(rt.id) : undefined; // badge reads kernel runs
   }, [rt.id, rail.tasks]);
   // A pane that goes away takes its count with it: the badge must not keep
   // naming sub-agents of a session that is no longer on screen.
