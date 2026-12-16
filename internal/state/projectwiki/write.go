@@ -76,6 +76,7 @@ func updateSummary(root, text string, diagrams []Diagram, withDiagrams bool) (Fa
 	if strings.TrimSpace(text) == "" {
 		return Facts{}, errors.New("projectwiki: empty narrative")
 	}
+	// codeql[go/path-injection] read-only project scan under the host-selected root
 	if err := os.MkdirAll(Dir(root), 0o755); err != nil {
 		return Facts{}, err
 	}

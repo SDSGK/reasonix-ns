@@ -562,9 +562,11 @@ func writeMCPJSON(path string, root map[string]json.RawMessage) error {
 		return fmt.Errorf("mcp config %s: %w", path, err)
 	}
 	dir := filepath.Dir(resolved)
+	// codeql[go/path-injection] config path from workspace root / internal identity, not request input
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("mcp config %s: create dir: %w", path, err)
 	}
+	// codeql[go/path-injection] config path from workspace root / internal identity, not request input
 	tmp, err := os.CreateTemp(dir, ".mcp.*.json.tmp")
 	if err != nil {
 		return fmt.Errorf("mcp config %s: create temp: %w", path, err)

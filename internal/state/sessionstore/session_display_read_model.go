@@ -98,15 +98,18 @@ func appendSessionDisplayReadModel(path string, msgs []provider.Message, appendF
 	if err != nil || idx.MessageCount != appendFrom || !idx.RevisionKnown || idx.Revision != baseRevision {
 		return false, nil
 	}
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	info, err := os.Stat(path)
 	if err != nil || info.IsDir() || idx.TranscriptSize != info.Size() {
 		return false, nil
 	}
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	indexInfo, err := os.Stat(indexPath)
 	if err != nil || indexInfo.IsDir() || indexInfo.ModTime().Before(info.ModTime()) {
 		return false, nil
 	}
 
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
 		return false, err
@@ -114,6 +117,7 @@ func appendSessionDisplayReadModel(path string, msgs []provider.Message, appendF
 	originalSize := info.Size()
 	rollback := func(cause error) (bool, error) {
 		closeErr := f.Close()
+		// codeql[go/path-injection] path from a host-generated session id under the internal store root
 		truncateErr := os.Truncate(path, originalSize)
 		return false, errors.Join(cause, closeErr, truncateErr)
 	}
@@ -127,6 +131,7 @@ func appendSessionDisplayReadModel(path string, msgs []provider.Message, appendF
 		return rollback(fmt.Errorf("sync session display read model: %w", err))
 	}
 	if err := f.Close(); err != nil {
+		// codeql[go/path-injection] path from a host-generated session id under the internal store root
 		if truncateErr := os.Truncate(path, originalSize); truncateErr != nil {
 			return false, errors.Join(err, truncateErr)
 		}
@@ -134,6 +139,7 @@ func appendSessionDisplayReadModel(path string, msgs []provider.Message, appendF
 	}
 	// Some filesystems expose coarse mtimes. Ensure the subsequently-published
 	// index cannot appear older than this append generation.
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	_ = os.Chtimes(path, time.Now(), time.Now())
 	return true, nil
 }

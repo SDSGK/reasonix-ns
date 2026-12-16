@@ -24,6 +24,7 @@ func CanonicalWritePath(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// codeql[go/path-injection] generic fs helper; boundary is enforced by each internal caller
 	if info, err := os.Lstat(abs); err == nil && info.Mode()&os.ModeSymlink != 0 {
 		return "", ErrAmbiguousPath
 	}
@@ -40,6 +41,7 @@ func CanonicalWritePath(path string) (string, error) {
 		if !os.IsNotExist(err) {
 			return "", err
 		}
+		// codeql[go/path-injection] generic fs helper; boundary is enforced by each internal caller
 		if info, err := os.Lstat(parent); err == nil && info.Mode()&os.ModeSymlink != 0 {
 			return "", ErrAmbiguousPath
 		}

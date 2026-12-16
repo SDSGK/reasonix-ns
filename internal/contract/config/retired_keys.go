@@ -135,6 +135,7 @@ func migrateRetiredKeysFile(path string, read func(string) ([]byte, error), migs
 	if !exists {
 		return changed, nil
 	}
+	// codeql[go/path-injection] config path from workspace root / internal identity, not request input
 	info, err := os.Stat(resolved)
 	if err != nil {
 		return nil, err

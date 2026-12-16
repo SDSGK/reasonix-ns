@@ -60,6 +60,7 @@ func loadMCPOAuthState(stateDir string) (mcpOAuthState, error) {
 	if path == "" {
 		return mcpOAuthState{}, nil
 	}
+	// codeql[go/path-injection] plugin state/dir from the loaded spec, not request input
 	info, err := os.Lstat(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -73,6 +74,7 @@ func loadMCPOAuthState(stateDir string) (mcpOAuthState, error) {
 	if info.Size() > maxOAuthBody {
 		return mcpOAuthState{}, fmt.Errorf("read MCP OAuth state: file is too large")
 	}
+	// codeql[go/path-injection] plugin state/dir from the loaded spec, not request input
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return mcpOAuthState{}, fmt.Errorf("read MCP OAuth state: %w", err)
@@ -145,6 +147,7 @@ func saveMCPOAuthGeneration(stateDir, generation string) error {
 	if strings.TrimSpace(generation) == "" {
 		return fmt.Errorf("save MCP OAuth generation: generation is empty")
 	}
+	// codeql[go/path-injection] plugin state/dir from the loaded spec, not request input
 	if info, err := os.Lstat(path); err == nil && (info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular()) {
 		return fmt.Errorf("save MCP OAuth generation: refusing non-regular file")
 	} else if err != nil && !errors.Is(err, os.ErrNotExist) {

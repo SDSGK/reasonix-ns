@@ -680,6 +680,7 @@ func loadMemory(path string) (Memory, bool, *FactReadError) {
 	}
 	m := parseMemory(filepath.Base(path), b)
 	if m.CreatedAt.IsZero() || m.UpdatedAt.IsZero() {
+		// codeql[go/path-injection] memory store path under the session root
 		if info, err := os.Stat(path); err == nil {
 			if m.CreatedAt.IsZero() {
 				m.CreatedAt = info.ModTime().UTC()

@@ -242,6 +242,7 @@ func reconcileHTTPMCPOAuth(spec Spec, remainingResource string) (bool, error) {
 	if path == "" {
 		return false, nil
 	}
+	// codeql[go/path-injection] plugin state/dir from the loaded spec, not request input
 	if err := os.MkdirAll(spec.StateDir, 0o700); err != nil {
 		return false, fmt.Errorf("clear MCP OAuth state: prepare private state directory: %w", err)
 	}
@@ -264,6 +265,7 @@ func reconcileHTTPMCPOAuth(spec Spec, remainingResource string) (bool, error) {
 	if err := ForgetSignInConsent(spec.StateDir); err != nil {
 		return false, fmt.Errorf("clear MCP OAuth state: %w", err)
 	}
+	// codeql[go/path-injection] plugin state/dir from the loaded spec, not request input
 	if err := os.Remove(path); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return false, nil

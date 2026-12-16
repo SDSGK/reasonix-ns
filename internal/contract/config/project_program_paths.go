@@ -67,11 +67,13 @@ func (c *Config) writableRoots(ws string) []string {
 // or one of its ancestors: a case-insensitive volume or a junction spells the
 // same directory differently.
 func sameFileAncestor(root, path string) bool {
+	// codeql[go/path-injection] config path from workspace root / internal identity, not request input
 	rootInfo, err := os.Stat(root)
 	if err != nil {
 		return false
 	}
 	for dir := path; ; {
+		// codeql[go/path-injection] config path from workspace root / internal identity, not request input
 		if info, err := os.Stat(dir); err == nil && os.SameFile(rootInfo, info) {
 			return true
 		}

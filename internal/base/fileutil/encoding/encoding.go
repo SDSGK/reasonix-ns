@@ -169,6 +169,7 @@ func DecodeToUTF8(data []byte) []byte {
 
 // ReadFileUTF8 reads path and decodes text-like content to UTF-8.
 func ReadFileUTF8(path string) ([]byte, error) {
+	// codeql[go/path-injection] generic fs helper; boundary is enforced by each internal caller
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err

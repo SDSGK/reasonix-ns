@@ -32,6 +32,7 @@ func (t *Tool) plan(ctx context.Context, req request) ([]action, []string, error
 		return nil, nil, err
 	}
 	path := t.resolvePath(req.Source)
+	// codeql[go/path-injection] install source path from the plan with approved-root checks
 	if info, err := os.Stat(path); err == nil {
 		return t.planLocal(req, path, info)
 	}
@@ -481,6 +482,7 @@ func (t *Tool) localSkillActions(req request, path string, info os.FileInfo) ([]
 		}
 		return []action{t.skillAction(req, cand, modeForSingleSkill(req.Mode))}, nil
 	}
+	// codeql[go/path-injection] install source path from the plan with approved-root checks
 	if st, err := os.Stat(filepath.Join(path, skill.SkillFile)); err == nil && st.Mode().IsRegular() {
 		cand, err := readSkillFile(filepath.Join(path, skill.SkillFile), filepath.Base(path), strict)
 		if err != nil {

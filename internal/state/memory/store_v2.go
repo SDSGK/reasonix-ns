@@ -79,6 +79,7 @@ func (s Store) MigrateV2WithVersion(version string) (report MigrationReport, err
 				continue
 			}
 			path := filepath.Join(dir, entry.Name())
+			// codeql[go/path-injection] memory store path under the session root
 			raw, err := os.ReadFile(path)
 			if err != nil {
 				// A fact this pass cannot read is skipped, not fatal: the rest
@@ -587,6 +588,7 @@ func snapshotMemoryRevisionInDir(base, path string, memory Memory) error {
 // writeMemoryAtomic publishes a fact file through the shared crash-safe
 // writer (temp + fsync + replace), creating the parent directory on demand.
 func writeMemoryAtomic(path string, data []byte, mode os.FileMode) error {
+	// codeql[go/path-injection] memory store path under the session root
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}

@@ -51,6 +51,7 @@ func launcherProbeArgv(path string, args []string) []string {
 // bash probe. A launcher that does not answer is not retried: a distro cold
 // start that exceeds the bound is a setting to look at, not a flake to hide.
 func proveLauncher(path string, args []string) (LauncherProof, error) {
+	// codeql[go/path-injection] path from a host-configured allow/deny rule
 	fi, err := os.Stat(path)
 	if err != nil {
 		return LauncherProof{}, fmt.Errorf("%s: no such executable", path)
@@ -106,6 +107,7 @@ func isWSLExe(path string) bool {
 	if runtime.GOOS != "windows" || !strings.EqualFold(filepath.Base(path), "wsl.exe") {
 		return false
 	}
+	// codeql[go/path-injection] path from a host-configured allow/deny rule
 	fi, err := os.Stat(path)
 	if err != nil {
 		return false

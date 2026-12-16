@@ -22,6 +22,7 @@ func installPluginCopy(pkg pluginpkg.Package, sourceRoot, target string, replace
 		if replace {
 			return target, func() {}, nil
 		}
+		// codeql[go/path-injection] install source path from the plan with approved-root checks
 		return target, func() { _ = os.RemoveAll(target) }, nil
 	}
 	// A sibling keeps the old tree intact through content validation and pointer
@@ -34,9 +35,11 @@ func installPluginCopy(pkg pluginpkg.Package, sourceRoot, target string, replace
 }
 
 func stagePluginCopy(pkg pluginpkg.Package, sourceRoot, target, approvedRoot string, expected ...string) (string, error) {
+	// codeql[go/path-injection] install source path from the plan with approved-root checks
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 		return "", err
 	}
+	// codeql[go/path-injection] install source path from the plan with approved-root checks
 	staging, err := os.MkdirTemp(filepath.Dir(target), "."+filepath.Base(target)+".staging-")
 	if err != nil {
 		return "", err

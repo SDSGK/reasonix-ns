@@ -122,11 +122,13 @@ func CreateFromProgress(ctx context.Context, repo gitcmd.Repo, managedRoot, ref 
 		worktreeRoot := filepath.Join(managedRoot, repoKey, id, repoBase)
 		result := Result{WorkspaceRoot: worktreeRoot, WorktreeRoot: worktreeRoot, SourceRoot: info.RepoRoot, Branch: branch, Head: info.head, SourceDirty: info.SourceDirty}
 		update(Progress{Phase: "creating", Branch: branch, WorkspaceRoot: worktreeRoot})
+		// codeql[go/path-injection] worktree path from git metadata under a host-selected repo
 		if _, statErr := os.Stat(worktreeRoot); statErr == nil {
 			continue
 		} else if !os.IsNotExist(statErr) {
 			return Result{}, fmt.Errorf("inspect worktree destination: %w", statErr)
 		}
+		// codeql[go/path-injection] worktree path from git metadata under a host-selected repo
 		if err := os.MkdirAll(filepath.Dir(worktreeRoot), 0o700); err != nil {
 			return Result{}, fmt.Errorf("create worktree parent: %w", err)
 		}
@@ -152,6 +154,7 @@ func CreateFromProgress(ctx context.Context, repo gitcmd.Repo, managedRoot, ref 
 		selectedRoot := worktreeRoot
 		if prefix := filepath.FromSlash(strings.Trim(strings.TrimSpace(info.prefix), "/")); prefix != "" && prefix != "." {
 			selectedRoot = filepath.Join(worktreeRoot, prefix)
+			// codeql[go/path-injection] worktree path from git metadata under a host-selected repo
 			st, statErr := os.Stat(selectedRoot)
 			if statErr != nil || !st.IsDir() {
 				return result, fmt.Errorf("created worktree is missing selected project subdirectory %q", prefix)

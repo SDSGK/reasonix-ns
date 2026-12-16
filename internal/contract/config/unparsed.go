@@ -207,6 +207,7 @@ func RepairUnparsedConfig(path string) (backup string, err error) {
 	}
 	perm := configFilePerm(path)
 	backup = resolved + ".broken-" + time.Now().Format("20060102-150405")
+	// codeql[go/path-injection] config path from workspace root / internal identity, not request input
 	if err := os.WriteFile(backup, raw, perm); err != nil {
 		return "", fmt.Errorf("back up %s: %w", path, err)
 	}

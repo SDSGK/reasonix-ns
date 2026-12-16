@@ -128,6 +128,7 @@ func ForgetToolPins(stateDir, name string) error {
 		if p == "" {
 			continue
 		}
+		// codeql[go/path-injection] plugin state/dir from the loaded spec, not request input
 		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			errs = append(errs, err)
 		}

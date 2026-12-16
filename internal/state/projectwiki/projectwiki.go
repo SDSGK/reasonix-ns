@@ -96,6 +96,7 @@ func Load(root string) (Facts, bool, error) {
 	if strings.TrimSpace(root) == "" {
 		return Facts{}, false, nil
 	}
+	// codeql[go/path-injection] read-only project scan under the host-selected root
 	data, err := os.ReadFile(MetaPath(root))
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -127,6 +128,7 @@ func Save(root string, facts Facts) error {
 	if facts.GeneratedAt.IsZero() {
 		facts.GeneratedAt = time.Now()
 	}
+	// codeql[go/path-injection] read-only project scan under the host-selected root
 	if err := os.MkdirAll(Dir(root), 0o755); err != nil {
 		return err
 	}

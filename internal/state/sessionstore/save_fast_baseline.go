@@ -24,6 +24,7 @@ type baselineStamp [4]fileStampOnDisk
 func stampBaseline(path string) baselineStamp {
 	var out baselineStamp
 	for i, name := range []string{path, store.SessionEventLog(path), store.SessionMeta(path), store.SessionEventLogDamaged(path)} {
+		// codeql[go/path-injection] path from a host-generated session id under the internal store root
 		if info, err := os.Stat(name); err == nil {
 			out[i] = fileStampOnDisk{size: info.Size(), mod: info.ModTime().UnixNano(), here: true}
 		}

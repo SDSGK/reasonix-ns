@@ -98,6 +98,7 @@ func syncParentDir(path string) error {
 	if dirPath == "" {
 		dirPath = "."
 	}
+	// codeql[go/path-injection] generic fs helper; boundary is enforced by each internal caller
 	f, err := os.Open(dirPath)
 	if err != nil {
 		return fmt.Errorf("open parent dir for fsync %s: %w", path, err)
@@ -161,9 +162,11 @@ func writeAtomicTemp(path string, data []byte, perm os.FileMode) (string, error)
 	if perm&0o077 == 0 {
 		dirPerm = 0o700
 	}
+	// codeql[go/path-injection] generic fs helper; boundary is enforced by each internal caller
 	if err := os.MkdirAll(dir, dirPerm); err != nil {
 		return "", fmt.Errorf("create dir for %s: %w", path, err)
 	}
+	// codeql[go/path-injection] generic fs helper; boundary is enforced by each internal caller
 	tmp, err := os.CreateTemp(dir, ".atomic-*.tmp")
 	if err != nil {
 		return "", fmt.Errorf("create tmp for %s: %w", path, err)
@@ -293,11 +296,13 @@ func copyOnto(tmp, dest string) error {
 	if err != nil {
 		return err
 	}
+	// codeql[go/path-injection] generic fs helper; boundary is enforced by each internal caller
 	if err := os.WriteFile(dest, data, info.Mode().Perm()); err != nil {
 		return err
 	}
 	// WriteFile keeps an existing dest's mode, so re-apply tmp's mode to match
 	// what the rename would have done (a 0600 config tmp must not widen to 0644).
+	// codeql[go/path-injection] generic fs helper; boundary is enforced by each internal caller
 	_ = os.Chmod(dest, info.Mode().Perm())
 	_ = os.Remove(tmp)
 	return nil

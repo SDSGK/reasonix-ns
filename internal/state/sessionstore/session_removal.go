@@ -134,6 +134,7 @@ func (g *SessionRemovalGuard) Release() {
 		// restore the runtime lease.
 		sessionLeaseActiveOwners.CompareAndDelete(g.path, g.restoreOwner)
 		sessionLeaseOwners.CompareAndDelete(g.path, g.restoreOwner)
+		// codeql[go/path-injection] path from a host-generated session id under the internal store root
 		_ = os.Remove(store.SessionLeaseInfo(g.path))
 		g.restoreOwner = 0
 	}
@@ -159,6 +160,7 @@ func (g *SessionRemovalGuard) RemoveSidecarsAndRelease() error {
 		sessionLeaseActiveOwners.CompareAndDelete(g.path, g.restoreOwner)
 		sessionLeaseOwners.CompareAndDelete(g.path, g.restoreOwner)
 	}
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	if err := os.Remove(store.SessionLeaseInfo(g.path)); err != nil && !os.IsNotExist(err) {
 		errs = append(errs, err)
 	}

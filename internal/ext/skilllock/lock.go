@@ -206,6 +206,7 @@ func Tree(root string) ([]File, error) {
 
 // FileDigest is the sha256 of one file's bytes.
 func FileDigest(path string) (string, error) {
+	// codeql[go/path-injection] lock path derived from an internal skill id
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return "", err
@@ -218,6 +219,7 @@ func FileDigest(path string) (string, error) {
 // bytes, or the one file itself. Names and bytes are in it and nothing about
 // time or permissions, so a copy digests the same as its source.
 func Digest(path string) (string, error) {
+	// codeql[go/path-injection] lock path derived from an internal skill id
 	info, err := os.Stat(path)
 	if err != nil {
 		return "", err

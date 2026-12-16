@@ -139,6 +139,7 @@ func Hidden(name string) bool {
 // RepoRoot walks up from dir to the directory holding .git.
 func RepoRoot(dir string) string {
 	for d := AbsClean(dir); ; d = filepath.Dir(d) {
+		// codeql[go/path-injection] walk under a host-selected repo root for .git probes
 		if _, err := os.Stat(filepath.Join(d, ".git")); err == nil {
 			return d
 		}
@@ -167,6 +168,7 @@ func RelSlash(base, target string) string {
 }
 
 func readUTF8Lines(path string) []string {
+	// codeql[go/path-injection] walk under a host-selected repo root for .git probes
 	body, err := os.ReadFile(path)
 	if err != nil {
 		return nil

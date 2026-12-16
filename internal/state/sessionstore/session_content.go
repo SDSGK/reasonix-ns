@@ -130,10 +130,12 @@ func userMessagesOf(msgs []provider.Message) []SessionUserMessage {
 // alone goes stale between checkpoints, so recency ordering must use this.
 func SessionContentModTime(path string) time.Time {
 	var mod time.Time
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	if info, err := os.Stat(path); err == nil && !info.IsDir() {
 		mod = info.ModTime()
 	}
 	if logPath := store.SessionEventLog(path); logPath != "" {
+		// codeql[go/path-injection] path from a host-generated session id under the internal store root
 		if info, err := os.Stat(logPath); err == nil && !info.IsDir() && info.ModTime().After(mod) {
 			mod = info.ModTime()
 		}

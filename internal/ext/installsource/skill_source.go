@@ -36,6 +36,7 @@ func (t *Tool) recordSkillSource(act *action) {
 	if act.Action == "link_skill" {
 		mode = "link"
 	}
+	// codeql[go/path-injection] install source path from the plan with approved-root checks
 	if _, err := os.Stat(installed); err != nil {
 		return
 	}

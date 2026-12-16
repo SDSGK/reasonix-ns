@@ -33,6 +33,7 @@ func ReadMarker(dir string) (Marker, bool) {
 	if dir == "" {
 		return Marker{}, false
 	}
+	// codeql[go/path-injection] marker path under an internal session dir
 	body, err := os.ReadFile(filepath.Join(dir, markerName))
 	if err != nil {
 		return Marker{}, false
@@ -57,6 +58,7 @@ func WriteMarker(dir string, root config.RootID, from string) error {
 	if err != nil {
 		return err
 	}
+	// codeql[go/path-injection] marker path under an internal session dir
 	return os.WriteFile(filepath.Join(dir, markerName), append(body, '\n'), 0o600)
 }
 

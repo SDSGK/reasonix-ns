@@ -257,6 +257,7 @@ func normalizeAdditionalDirs(root string, dirs []string) ([]string, error) {
 		if err != nil {
 			return nil, fmt.Errorf("resolve additional directory %q: %w", raw, err)
 		}
+		// codeql[go/path-injection] path resolved from host-configured dirs, not request input
 		info, err := os.Stat(real)
 		if err != nil {
 			return nil, fmt.Errorf("inspect additional directory %q: %w", raw, err)

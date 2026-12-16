@@ -116,6 +116,7 @@ func ListSubagentsByParent(sessionDir, parentSession string) ([]SubagentArtifact
 		return nil, nil
 	}
 	dir := filepath.Join(sessionDir, "subagents")
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if os.IsNotExist(err) {

@@ -123,6 +123,7 @@ func RemoveArtifacts(sessionPath string) error {
 	if dir == "" {
 		return nil
 	}
+	// codeql[go/path-injection] artifact/job path derived from an internal job id
 	return os.RemoveAll(dir)
 }
 
@@ -237,6 +238,7 @@ func writeMeta(path string, meta artifactMeta) error {
 	if err != nil {
 		return err
 	}
+	// codeql[go/path-injection] artifact/job path derived from an internal job id
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".job-meta-*.tmp")
 	if err != nil {
 		return err
@@ -251,6 +253,7 @@ func writeMeta(path string, meta artifactMeta) error {
 		os.Remove(tmpPath)
 		return err
 	}
+	// codeql[go/path-injection] artifact/job path derived from an internal job id
 	return os.Rename(tmpPath, path)
 }
 

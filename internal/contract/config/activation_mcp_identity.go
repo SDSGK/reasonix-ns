@@ -143,6 +143,7 @@ func launchCandidates(e PluginEntry) []string {
 // fileContentDigest hashes path's content; a missing or unreadable file gets a
 // marker of its own, so creating or restoring it reads as a change.
 func fileContentDigest(path string) string {
+	// codeql[go/path-injection] config path from workspace root / internal identity, not request input
 	f, err := os.Open(path)
 	if err != nil {
 		if os.IsNotExist(err) {

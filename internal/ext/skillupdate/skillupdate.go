@@ -339,6 +339,7 @@ func (u Updater) healRecord(r *reading) error {
 // materialise writes one file the way an install does: new, with ordinary
 // permissions and the executable bit kept.
 func materialise(f skilllock.File, dst string) error {
+	// codeql[go/path-injection] update target derived from a managed skill dir
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
 	}
@@ -350,6 +351,7 @@ func materialise(f skilllock.File, dst string) error {
 	if f.Exec {
 		mode = 0o755
 	}
+	// codeql[go/path-injection] update target derived from a managed skill dir
 	out, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
 	if err != nil {
 		return err

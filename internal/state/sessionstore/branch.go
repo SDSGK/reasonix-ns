@@ -175,6 +175,7 @@ func LoadBranchMeta(sessionPath string) (BranchMeta, bool, error) {
 	if metaPath == "" {
 		return BranchMeta{}, false, nil
 	}
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	b, err := os.ReadFile(metaPath)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -309,6 +310,7 @@ func saveBranchMetaAfter(sessionPath string, m BranchMeta, touchUpdated bool, pe
 	if persisted != nil {
 		preserveBranchMetaPersistence(&m, *persisted)
 	}
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	if err := os.MkdirAll(filepath.Dir(metaPath), 0o755); err != nil {
 		return err
 	}
@@ -317,6 +319,7 @@ func saveBranchMetaAfter(sessionPath string, m BranchMeta, touchUpdated bool, pe
 		return err
 	}
 	b = append(b, '\n')
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	tmp, err := os.CreateTemp(filepath.Dir(metaPath), ".branch.*.tmp")
 	if err != nil {
 		return err
@@ -375,6 +378,7 @@ func ensureBranchMetaUnlocked(sessionPath string) (BranchMeta, error) {
 		return m, err
 	}
 	when := time.Now().UTC()
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	if info, err := os.Stat(sessionPath); err == nil {
 		when = info.ModTime().UTC()
 	}

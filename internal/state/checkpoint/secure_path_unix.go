@@ -47,6 +47,7 @@ func secureOpenParent(root, abs string, create bool) (int, string, error) {
 
 func secureOpenWorkspaceFile(root, abs string) (*os.File, error) {
 	if root == "" {
+		// codeql[go/path-injection] checkpoint path from a validated session id
 		return os.Open(abs)
 	}
 	parent, base, err := secureOpenParent(root, abs, false)
@@ -58,6 +59,7 @@ func secureOpenWorkspaceFile(root, abs string) (*os.File, error) {
 	if err != nil {
 		return nil, &os.PathError{Op: "open", Path: abs, Err: err}
 	}
+	// codeql[go/path-injection] checkpoint path from a validated session id
 	return os.NewFile(uintptr(fd), abs), nil
 }
 

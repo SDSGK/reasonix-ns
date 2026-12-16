@@ -156,6 +156,7 @@ func writeSessionImageBlob(dir, url string) (string, error) {
 	if !ok {
 		return "", fmt.Errorf("session image blobs: empty blob directory")
 	}
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	_, statErr := os.Stat(dir)
 	if err := fileutil.AtomicWriteFileStrict(path, []byte(url), 0o600); err != nil {
 		return "", fmt.Errorf("write session image blob: %w", err)
@@ -169,6 +170,7 @@ func writeSessionImageBlob(dir, url string) (string, error) {
 // syncSessionDir makes a new blob directory's entry durable. Best effort, like
 // the parent sync AtomicWriteFileStrict performs: some platforms cannot.
 func syncSessionDir(dir string) {
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	f, err := os.Open(dir)
 	if err != nil {
 		return
@@ -184,6 +186,7 @@ func readSessionImageBlob(dir, key string) (string, bool) {
 	if !ok {
 		return "", false
 	}
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	f, err := os.Open(path)
 	if err != nil {
 		return "", false
@@ -302,6 +305,7 @@ func backfillUnavailableImages(logPath string, msgs []provider.Message) {
 // exists and cannot be read whole returns an error.
 func checkpointImages(checkpoint string, wanted map[string]bool) (map[string]string, error) {
 	found := map[string]string{}
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	info, err := os.Stat(checkpoint)
 	if os.IsNotExist(err) {
 		return found, nil
@@ -316,6 +320,7 @@ func checkpointImages(checkpoint string, wanted map[string]bool) (map[string]str
 		return found, fmt.Errorf("checkpoint is %d bytes, past the %d-byte replay ceiling",
 			info.Size(), sessionEventReplayMaxBytes)
 	}
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	b, err := os.ReadFile(checkpoint)
 	if err != nil {
 		return found, fmt.Errorf("read checkpoint: %w", err)
@@ -431,6 +436,7 @@ func salvagedImageKeys(sessionPath string) (map[string]bool, bool) {
 		store.SessionSuperseded(sessionPath),
 		store.SessionContext(sessionPath),
 	} {
+		// codeql[go/path-injection] path from a host-generated session id under the internal store root
 		info, err := os.Stat(sidecar)
 		if os.IsNotExist(err) {
 			continue
@@ -438,6 +444,7 @@ func salvagedImageKeys(sessionPath string) (map[string]bool, bool) {
 		if err != nil || info.Size() > sessionEventReplayMaxBytes {
 			return nil, false
 		}
+		// codeql[go/path-injection] path from a host-generated session id under the internal store root
 		b, err := os.ReadFile(sidecar)
 		if err != nil {
 			return nil, false
@@ -453,6 +460,7 @@ func salvagedImageKeys(sessionPath string) (map[string]bool, bool) {
 // names. Callers run it only after the log naming exactly refs is published.
 func sweepSessionImageBlobs(sessionPath string, refs []sessionEventImages) {
 	dir := store.SessionBlobsDir(sessionPath)
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return
@@ -475,12 +483,14 @@ func sweepSessionImageBlobs(sessionPath string, refs []sessionEventImages) {
 		}
 		if path, ok := sessionImageBlobPath(dir, sessionImageBlobScheme+name); ok {
 			if !keep[sessionImageBlobScheme+name] {
+				// codeql[go/path-injection] path from a host-generated session id under the internal store root
 				_ = os.Remove(path)
 			}
 			continue
 		}
 		if strings.HasPrefix(name, ".atomic-") && strings.HasSuffix(name, ".tmp") && filepath.Base(name) == name {
 			if info, err := e.Info(); err == nil && time.Since(info.ModTime()) > sessionImageBlobTempMaxAge {
+				// codeql[go/path-injection] path from a host-generated session id under the internal store root
 				_ = os.Remove(filepath.Join(dir, name))
 			}
 		}

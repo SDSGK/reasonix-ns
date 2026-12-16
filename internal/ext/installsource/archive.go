@@ -15,6 +15,7 @@ func looksLikeZip(path string) bool {
 	if !strings.EqualFold(filepath.Ext(path), ".zip") {
 		return false
 	}
+	// codeql[go/path-injection] install source path from the plan with approved-root checks
 	info, err := os.Stat(path)
 	return err == nil && info.Mode().IsRegular()
 }

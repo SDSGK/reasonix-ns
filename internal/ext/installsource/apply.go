@@ -134,6 +134,7 @@ func (t *Tool) applyCopySkill(req request, act *action) error {
 		return err
 	}
 	for _, conflict := range conflicts {
+		// codeql[go/path-injection] install source path from the plan with approved-root checks
 		if _, err := os.Lstat(conflict); err == nil {
 			return newErr(ErrAlreadyExists, "skill %q already exists at %s", act.skill.Name, conflict)
 		}
@@ -177,6 +178,7 @@ func (t *Tool) applyLinkSkill(req request, act *action) error {
 		return err
 	}
 	for _, conflict := range conflicts {
+		// codeql[go/path-injection] install source path from the plan with approved-root checks
 		if _, err := os.Lstat(conflict); err == nil {
 			return newErr(ErrAlreadyExists, "skill %q already exists at %s", act.skill.Name, conflict)
 		}
@@ -193,6 +195,7 @@ func (t *Tool) applyLinkSkill(req request, act *action) error {
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 		return err
 	}
+	// codeql[go/path-injection] install source path from the plan with approved-root checks
 	if err := os.Symlink(source, target); err != nil {
 		return err
 	}
@@ -357,6 +360,7 @@ func (t *Tool) applyRemoveSkill(_ request, act *action) error {
 	if target == "" {
 		return newErr(ErrInvalidManifest, "remove_skill action is missing target")
 	}
+	// codeql[go/path-injection] install source path from the plan with approved-root checks
 	if _, err := os.Lstat(target); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			act.Target = ""
@@ -364,6 +368,7 @@ func (t *Tool) applyRemoveSkill(_ request, act *action) error {
 		}
 		return err
 	}
+	// codeql[go/path-injection] install source path from the plan with approved-root checks
 	if err := os.RemoveAll(target); err != nil {
 		return err
 	}

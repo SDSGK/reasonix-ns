@@ -97,6 +97,7 @@ func hasAsset(id string, kind Kind) bool {
 		if !local {
 			break
 		}
+		// codeql[go/path-injection] asset path under the managed theme dir
 		if info, err := os.Stat(filepath.Join(dir, string(kind)+ext)); err == nil && !info.IsDir() {
 			return true
 		}

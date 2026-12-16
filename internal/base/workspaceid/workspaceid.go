@@ -76,6 +76,7 @@ func RepoDir(root string) string { return Describe(root).RepoDir }
 
 // countTrees counts the main tree plus every linked worktree registration.
 func countTrees(commonDir string) int {
+	// codeql[go/path-injection] read under a host-selected workspace root to detect repo identity
 	entries, err := os.ReadDir(filepath.Join(commonDir, "worktrees"))
 	if err != nil {
 		return 1
@@ -90,6 +91,7 @@ func countTrees(commonDir string) int {
 }
 
 func branchAt(gitDir string) string {
+	// codeql[go/path-injection] read under a host-selected workspace root to detect repo identity
 	body, err := os.ReadFile(filepath.Join(gitDir, "HEAD"))
 	if err != nil {
 		return ""
@@ -108,6 +110,7 @@ func branchAt(gitDir string) string {
 // there is what makes worktrees converge, and a submodule has no such element.
 // Both sides canonicalize, or /var/… and /private/var/… read as two repositories.
 func gitDirsAt(marker string) (common, own string, ok bool) {
+	// codeql[go/path-injection] read under a host-selected workspace root to detect repo identity
 	info, err := os.Lstat(marker)
 	if err != nil {
 		return "", "", false
@@ -119,6 +122,7 @@ func gitDirsAt(marker string) (common, own string, ok bool) {
 	if !info.Mode().IsRegular() {
 		return "", "", false
 	}
+	// codeql[go/path-injection] read under a host-selected workspace root to detect repo identity
 	body, err := os.ReadFile(marker)
 	if err != nil {
 		return "", "", false

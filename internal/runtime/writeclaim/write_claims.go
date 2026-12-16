@@ -218,6 +218,8 @@ func realPathForClaim(path string) (string, error) {
 		// Reject intermediate symlink escapes when parent exists as a symlink
 		// that leaves the tree — EvalSymlinks failed on cur but may succeed on
 		// parent; loop continues.
+
+		// codeql[go/path-injection] claim path from internal session state
 		info, err := os.Lstat(cur)
 		if err == nil && info.Mode()&os.ModeSymlink != 0 {
 			// Symlink that does not resolve — treat as escape risk.

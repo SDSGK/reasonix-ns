@@ -64,6 +64,7 @@ func resolveConfigAccessPathUnpinned(path string, userConfig bool) (string, erro
 // cloud-drive mount that refuses canonicalization (Box Drive) need not
 // block it; a link still has to resolve before it is trusted.
 func plainConfigEntry(path string) bool {
+	// codeql[go/path-injection] config path from workspace root / internal identity, not request input
 	info, err := os.Lstat(path)
 	if err != nil {
 		return os.IsNotExist(err)
@@ -82,6 +83,7 @@ func evalSymlinksAllowMissing(path string) (string, error) {
 	current := path
 	var suffix []string
 	for {
+		// codeql[go/path-injection] config path from workspace root / internal identity, not request input
 		if _, err := os.Lstat(current); err == nil {
 			resolved, err := evalSymlinks(current)
 			if err != nil {
@@ -113,6 +115,7 @@ func statConfigPath(path string) (resolved string, exists bool, err error) {
 	if err != nil {
 		return "", false, err
 	}
+	// codeql[go/path-injection] config path from workspace root / internal identity, not request input
 	if _, err = os.Stat(resolved); err != nil {
 		if os.IsNotExist(err) {
 			return resolved, false, nil

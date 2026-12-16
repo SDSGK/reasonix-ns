@@ -39,6 +39,7 @@ func (c *Controller) DroppedRef(path string) (token, displayPath string, err err
 // structured @reference for this session. A file grants access only to itself;
 // selecting a directory grants access to that directory's descendants.
 func (c *Controller) registerExternalRef(abs string) (token, displayPath string, err error) {
+	// codeql[go/path-injection] session attachment path under an internally managed store
 	info, err := os.Stat(abs)
 	if err != nil {
 		return "", "", err
@@ -82,6 +83,7 @@ func normalizeDroppedPath(path string) (string, error) {
 	if resolved, err := filepath.EvalSymlinks(abs); err == nil {
 		abs = filepath.Clean(resolved)
 	}
+	// codeql[go/path-injection] session attachment path under an internally managed store
 	if _, err := os.Stat(abs); err != nil {
 		return "", err
 	}

@@ -41,6 +41,7 @@ func keepSupersededTranscript(path string, superseding bool) {
 	if !superseding || path == "" {
 		return
 	}
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	current, err := os.ReadFile(path)
 	if err != nil || len(current) == 0 {
 		return
@@ -51,6 +52,7 @@ func keepSupersededTranscript(path string, superseding bool) {
 	}
 	header := fmt.Sprintf("// superseded at %s by the runtime holding this session's lease\n",
 		time.Now().UTC().Format(time.RFC3339Nano))
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	f, err := os.OpenFile(dest, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
 		slog.Warn("session: could not keep the superseded transcript", "path", dest, "err", err)

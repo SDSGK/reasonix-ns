@@ -295,11 +295,13 @@ func RemoveSessionArtifacts(sessionPath string, extra ...string) error {
 		if p == "" {
 			continue
 		}
+		// codeql[go/path-injection] session store path from an internal id
 		if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
 			errs = append(errs, err)
 		}
 	}
 	for _, d := range SessionSidecarDirs(sessionPath) {
+		// codeql[go/path-injection] session store path from an internal id
 		if err := os.RemoveAll(d); err != nil && !os.IsNotExist(err) {
 			errs = append(errs, err)
 		}

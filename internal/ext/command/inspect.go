@@ -130,6 +130,7 @@ func Inspect(dirs ...string) Inspection {
 }
 
 func rootStatus(dir string) string {
+	// codeql[go/path-injection] command dir under an internally managed extension root
 	info, err := os.Stat(dir)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -140,6 +141,7 @@ func rootStatus(dir string) string {
 	if !info.IsDir() {
 		return "not-directory"
 	}
+	// codeql[go/path-injection] command dir under an internally managed extension root
 	f, err := os.Open(dir)
 	if err != nil {
 		return "unreadable"

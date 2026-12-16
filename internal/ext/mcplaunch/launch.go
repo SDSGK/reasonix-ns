@@ -154,6 +154,7 @@ func normalizeIdentity(identity ProjectLaunchIdentity, envCaseInsensitive bool) 
 }
 
 func FileSHA256(path string) (string, error) {
+	// codeql[go/path-injection] MCP config path from an internally registered server
 	body, err := os.ReadFile(path)
 	if err != nil {
 		return "", err

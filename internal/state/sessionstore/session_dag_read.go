@@ -411,6 +411,7 @@ func loadSessionDAGTail(sessionPath string, limits sessionReplayLimits) (Session
 // holds.
 func loadSessionDAGMessages(sessionPath string, limits sessionReplayLimits) ([]provider.Message, bool, error) {
 	path := store.SessionEventLog(sessionPath)
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, false, err

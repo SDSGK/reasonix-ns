@@ -451,6 +451,7 @@ func workspaceDir(root string) string {
 	if err != nil {
 		return ""
 	}
+	// codeql[go/path-injection] config path from workspace root / internal identity, not request input
 	if info, err := os.Stat(real); err != nil || !info.IsDir() {
 		return ""
 	}

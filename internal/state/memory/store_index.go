@@ -39,6 +39,7 @@ func readIndexIn(dir string) ([]byte, error) {
 	if os.IsNotExist(err) {
 		return nil, nil
 	}
+	// codeql[go/path-injection] memory store path under the session root
 	if info, statErr := os.Stat(path); statErr == nil && !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("%w: %q", ErrIndexNotRegular, path)
 	}

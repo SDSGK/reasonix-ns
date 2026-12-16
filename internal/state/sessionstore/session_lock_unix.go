@@ -14,6 +14,7 @@ import (
 // tryLockSessionFile attempts the compatibility save lock once without
 // blocking. The shared wrapper in save.go supplies the bounded retry window.
 func tryLockSessionFile(path string) (func(), error) {
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	f, err := os.OpenFile(store.SessionLockFile(path), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err
@@ -40,6 +41,7 @@ type sessionLockFile struct {
 // tryTakeSessionLockFile opens lockPath and takes its exclusive flock without
 // blocking. A live holder surfaces as ErrSessionFileLockHeld.
 func tryTakeSessionLockFile(lockPath string) (*sessionLockFile, error) {
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err

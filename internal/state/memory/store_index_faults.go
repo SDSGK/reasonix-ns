@@ -31,6 +31,7 @@ func moveIndexAside(dir string) error {
 		return err
 	}
 	aside := fmt.Sprintf("%s.unreadable-%d", indexFile, time.Now().UnixNano())
+	// codeql[go/path-injection] memory store path under the session root
 	return os.Rename(path, filepath.Join(dir, aside))
 }
 

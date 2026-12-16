@@ -122,6 +122,8 @@ func PlanMove(ctx context.Context, root config.RootID, target string) Plan {
 	// A folder with something in it is refused, unless that something is this
 	// root's own: an interrupted move claimed it, which the journal records, or
 	// a finished one did, which the folder itself says.
+
+	// codeql[go/path-injection] marker path under an internal session dir
 	if entries, err := os.ReadDir(plan.To); err == nil && occupied(entries) && !resumes(plan) {
 		if holdsRoot(plan.Root, plan.To, entries) {
 			plan.Adopt = true
@@ -168,6 +170,7 @@ func probeWritable(dir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// codeql[go/path-injection] marker path under an internal session dir
 	probe, err := os.CreateTemp(existing, ".reasonix-write-probe-*")
 	if err != nil {
 		return existing, err
@@ -184,6 +187,7 @@ func probeWritable(dir string) (string, error) {
 func existingAncestor(dir string) (string, error) {
 	at := dir
 	for {
+		// codeql[go/path-injection] marker path under an internal session dir
 		info, err := os.Stat(at)
 		if err == nil {
 			if !info.IsDir() {

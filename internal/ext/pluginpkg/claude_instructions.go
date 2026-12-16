@@ -12,6 +12,7 @@ func applyClaudeCompatibility(root string, manifest *Manifest) ([]string, []Comp
 
 func appendRootClaudeInstructions(root string, manifest *Manifest) {
 	path := filepath.Join(root, claudeInstructions)
+	// codeql[go/path-injection] package file path under the managed plugin root
 	info, err := os.Stat(path)
 	if err != nil || !info.Mode().IsRegular() {
 		return

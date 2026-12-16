@@ -82,6 +82,7 @@ func (p ProjectProgram) currentDigest() string {
 	h.Write([]byte(p.Declaration))
 	for _, file := range p.Files {
 		fmt.Fprintf(h, "\x00%s\x00", file)
+		// codeql[go/path-injection] config path from workspace root / internal identity, not request input
 		if f, err := os.Open(file); err == nil {
 			_, _ = io.Copy(h, f)
 			_ = f.Close()
@@ -112,6 +113,7 @@ func workspaceFilesNamed(ws, base string, words []string) []string {
 		} else if !strings.Contains(word, "..") && !inRoots(path, append([]string{ws, os.TempDir()}, hostWritableDirs()...)) {
 			continue
 		}
+		// codeql[go/path-injection] config path from workspace root / internal identity, not request input
 		info, err := os.Stat(path)
 		if err == nil && !info.Mode().IsRegular() || err != nil && !strings.ContainsAny(word, `/\.`) {
 			continue

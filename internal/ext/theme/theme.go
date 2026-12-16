@@ -241,6 +241,7 @@ func Load(id string) (Pack, error) {
 }
 
 func load(path, dirID string) (Pack, error) {
+	// codeql[go/path-injection] asset path under the managed theme dir
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return Pack{}, err

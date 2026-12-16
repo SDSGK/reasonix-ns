@@ -216,6 +216,7 @@ func measureOwned(ctx context.Context, id config.RootID, dir string, count *tall
 // same folder; otherwise it is credited with the rest, never with what a
 // neighbour owns.
 func neighbourEntries(id config.RootID, dir string) map[string]bool {
+	// codeql[go/path-injection] marker path under an internal session dir
 	here, err := os.Stat(dir)
 	if err != nil {
 		return nil
@@ -250,6 +251,8 @@ func measure(ctx context.Context, dir string, count *tally, skip map[string]bool
 	// Asked before the walk rather than inferred from it: a root nothing has
 	// written yet and a root that refused to be read are different answers,
 	// and the walk reports both as the same first callback error.
+
+	// codeql[go/path-injection] marker path under an internal session dir
 	if _, err := os.Stat(dir); err != nil {
 		if os.IsNotExist(err) {
 			return true

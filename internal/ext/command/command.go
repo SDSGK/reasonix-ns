@@ -149,6 +149,7 @@ func LoadRoots(roots ...Root) ([]Command, error) {
 // directories). visited (resolved-path set) prevents infinite recursion through
 // a symlink cycle. Unreadable directories are skipped, never fatal.
 func walkCommands(root, dir string, visited map[string]bool, fn func(path string)) {
+	// codeql[go/path-injection] command dir under an internally managed extension root
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return
@@ -158,6 +159,7 @@ func walkCommands(root, dir string, visited map[string]bool, fn func(path string
 		isDir := e.IsDir()
 		isFile := e.Type().IsRegular()
 		if e.Type()&os.ModeSymlink != 0 {
+			// codeql[go/path-injection] command dir under an internally managed extension root
 			info, serr := os.Stat(full) // follow the link
 			if serr != nil {
 				continue // broken link

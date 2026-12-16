@@ -50,6 +50,7 @@ func probeSessionEventLogWithLimits(sessionPath string, limits sessionReplayLimi
 	if !sessionEventSidecarsFit(sessionPath) {
 		return sessionEventLogProbe{}, nil
 	}
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	info, err := os.Stat(path)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -64,6 +65,7 @@ func probeSessionEventLogWithLimits(sessionPath string, limits sessionReplayLimi
 		return sessionEventLogProbe{native: true}, nil
 	}
 	probe := sessionEventLogProbe{size: info.Size()}
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	f, err := os.Open(path)
 	if err != nil {
 		return sessionEventLogProbe{}, err

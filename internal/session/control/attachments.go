@@ -138,6 +138,7 @@ func readAttachmentImage(base, path string) (raw []byte, mime string, err error)
 	if err != nil {
 		return nil, "", err
 	}
+	// codeql[go/path-injection] session attachment path under an internally managed store
 	info, err := os.Lstat(clean)
 	if err != nil {
 		return nil, "", err
@@ -148,6 +149,7 @@ func readAttachmentImage(base, path string) (raw []byte, mime string, err error)
 	if info.IsDir() || info.Size() <= 0 || info.Size() > MaxImageAttachmentBytes {
 		return nil, "", fmt.Errorf("attachment image must be between 1 byte and 10 MB")
 	}
+	// codeql[go/path-injection] session attachment path under an internally managed store
 	f, err := os.Open(clean)
 	if err != nil {
 		return nil, "", err
@@ -219,6 +221,7 @@ func rejectSymlinkComponents(path, root string) error {
 			continue
 		}
 		cur = filepath.Join(cur, part)
+		// codeql[go/path-injection] session attachment path under an internally managed store
 		info, err := os.Lstat(cur)
 		if err != nil {
 			return err

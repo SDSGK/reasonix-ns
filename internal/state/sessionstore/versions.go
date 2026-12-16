@@ -48,6 +48,7 @@ func SaveSupersededVersion(parentPath string, msgs []provider.Message) (string, 
 // ListSessionVersions groups the versions under dir by the conversation they
 // were cut from, newest first. A missing directory is not an error.
 func ListSessionVersions(dir string) (map[string][]SessionVersion, error) {
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if os.IsNotExist(err) {

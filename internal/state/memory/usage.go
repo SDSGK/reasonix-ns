@@ -40,6 +40,7 @@ func readUsage(dir string) usageData {
 	if dir == "" {
 		return data
 	}
+	// codeql[go/path-injection] memory store path under the session root
 	raw, err := os.ReadFile(filepath.Join(dir, usageFile))
 	if err != nil {
 		return data

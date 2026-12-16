@@ -58,6 +58,7 @@ func LookPathIn(command, pathList, pathext string, windows bool) (string, bool) 
 // IsExecutableFile reports a file a launcher would start: any regular file on
 // Windows, one with an execute bit elsewhere.
 func IsExecutableFile(path string, windows bool) bool {
+	// codeql[go/path-injection] lookpath result from PATH, not a request path
 	info, err := os.Stat(path)
 	if err != nil || info.IsDir() {
 		return false

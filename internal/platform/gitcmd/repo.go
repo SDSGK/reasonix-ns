@@ -137,6 +137,7 @@ func (r Repo) selfConsistent() error {
 	if !sameFile(filepath.Dir(r.GitDir), filepath.Join(r.CommonDir, "worktrees")) {
 		return errors.New("git dir belongs to another checkout")
 	}
+	// codeql[go/path-injection] git metadata path under a host-selected repo
 	raw, err := os.ReadFile(filepath.Join(r.GitDir, "gitdir"))
 	if err != nil {
 		return err
@@ -152,10 +153,12 @@ func (r Repo) selfConsistent() error {
 }
 
 func sameFile(a, b string) bool {
+	// codeql[go/path-injection] git metadata path under a host-selected repo
 	left, err := os.Stat(a)
 	if err != nil {
 		return false
 	}
+	// codeql[go/path-injection] git metadata path under a host-selected repo
 	right, err := os.Stat(b)
 	return err == nil && os.SameFile(left, right)
 }

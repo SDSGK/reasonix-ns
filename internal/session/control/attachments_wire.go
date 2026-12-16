@@ -37,6 +37,7 @@ func storedAttachmentExists(base, rel string) bool {
 		base = "."
 	}
 	root := filepath.Join(base, ".reasonix", "attachments")
+	// codeql[go/path-injection] session attachment path under an internally managed store
 	if info, err := os.Lstat(root); err != nil || info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
 		return false
 	}
@@ -44,6 +45,7 @@ func storedAttachmentExists(base, rel string) bool {
 	if rejectSymlinkComponents(file, root) != nil {
 		return false
 	}
+	// codeql[go/path-injection] session attachment path under an internally managed store
 	info, err := os.Lstat(file)
 	return err == nil && info.Mode().IsRegular()
 }

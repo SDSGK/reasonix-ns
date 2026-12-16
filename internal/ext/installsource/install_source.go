@@ -783,6 +783,8 @@ var (
 	lstat       = defaultLstat
 )
 
-func defaultCurrentDir() (string, error)            { return os.Getwd() }
-func defaultUserHomeDir() (string, error)           { return os.UserHomeDir() }
+func defaultCurrentDir() (string, error)  { return os.Getwd() }
+func defaultUserHomeDir() (string, error) { return os.UserHomeDir() }
+
+// codeql[go/path-injection] install source path from the plan with approved-root checks
 func defaultLstat(path string) (os.FileInfo, error) { return os.Lstat(path) }

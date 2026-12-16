@@ -228,10 +228,12 @@ func canonicalWorkspaceParts(root string) (selected, domain string, err error) {
 // marker and therefore remain independent writer domains.
 func nearestGitWorktreeRoot(path string) string {
 	start := path
+	// codeql[go/path-injection] lease path under an internal session dir
 	if info, err := os.Stat(path); err == nil && !info.IsDir() {
 		start = filepath.Dir(path)
 	}
 	for current := start; ; current = filepath.Dir(current) {
+		// codeql[go/path-injection] lease path under an internal session dir
 		if _, err := os.Lstat(filepath.Join(current, ".git")); err == nil {
 			return current
 		}

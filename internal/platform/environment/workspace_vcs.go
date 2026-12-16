@@ -25,6 +25,7 @@ func WorkspaceVCS(root string) string {
 		for _, store := range fileutil.VCSStores() {
 			// A worktree's .git is a file pointing at the real directory, so
 			// the kind does not matter — only that the marker is there.
+			// codeql[go/path-injection] probe path from the detected toolchain/workspace, not request input
 			if _, err := os.Lstat(filepath.Join(dir, store.Dir)); err == nil {
 				return store.Name
 			}
@@ -51,6 +52,7 @@ func MarkerOf(root string) Marker {
 	for {
 		for _, store := range fileutil.VCSStores() {
 			path := filepath.Join(dir, store.Dir)
+			// codeql[go/path-injection] probe path from the detected toolchain/workspace, not request input
 			if info, err := os.Lstat(path); err == nil {
 				return Marker{Path: path, Dir: info.IsDir()}
 			}

@@ -14,6 +14,7 @@ import (
 // as an empty one. Only an absent directory — the normal fresh install — exits
 // silently, and neither exit path can stamp the one-time marker as imported.
 func legacySourceEntries(srcDir string, rep *LegacyReport) (entries []os.DirEntry, done bool, err error) {
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	entries, err = os.ReadDir(srcDir)
 	if err == nil {
 		return entries, false, nil

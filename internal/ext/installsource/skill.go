@@ -381,6 +381,7 @@ func copyDir(src, dst string, byteLimit int64, approvedRoot string) error {
 			if strings.EqualFold(d.Name(), ".git") {
 				return filepath.SkipDir
 			}
+			// codeql[go/path-injection] install source path from the plan with approved-root checks
 			return os.MkdirAll(target, 0o755)
 		}
 		source := path
@@ -414,6 +415,7 @@ func copyDir(src, dst string, byteLimit int64, approvedRoot string) error {
 			return err
 		}
 		defer in.Close()
+		// codeql[go/path-injection] install source path from the plan with approved-root checks
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 			return err
 		}
@@ -424,6 +426,7 @@ func copyDir(src, dst string, byteLimit int64, approvedRoot string) error {
 			// special source mode bits such as setuid/setgid into the install.
 			mode = 0o755
 		}
+		// codeql[go/path-injection] install source path from the plan with approved-root checks
 		out, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
 		if err != nil {
 			return err

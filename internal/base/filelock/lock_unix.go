@@ -10,6 +10,7 @@ import (
 )
 
 func tryLockFile(path string) (func(), error) {
+	// codeql[go/path-injection] lock path supplied by internal caller, not request input
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, lockOpenError(err)

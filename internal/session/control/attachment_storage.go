@@ -65,6 +65,7 @@ func openAttachmentRootIn(base string) (*os.Root, error) {
 	if strings.TrimSpace(base) == "" {
 		base = "."
 	}
+	// codeql[go/path-injection] session attachment path under an internally managed store
 	if err := os.MkdirAll(base, 0o755); err != nil {
 		return nil, err
 	}

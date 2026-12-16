@@ -93,6 +93,7 @@ func (s stampSet) of(e fs.DirEntry, full string) (listPrint, bool) {
 var listIndexMu sync.Mutex
 
 func loadListIndex(dir string) listIndex {
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	raw, err := os.ReadFile(filepath.Join(dir, listIndexName))
 	if err != nil {
 		return listIndex{}
@@ -117,12 +118,14 @@ func saveListIndex(dir string, was listIndex, now map[string]listIndexEntry, reu
 	}
 	listIndexMu.Lock()
 	defer listIndexMu.Unlock()
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	tmp, err := os.CreateTemp(dir, listIndexName+".*")
 	if err != nil {
 		return
 	}
 	_, werr := tmp.Write(raw)
 	cerr := tmp.Close()
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	if werr != nil || cerr != nil || os.Rename(tmp.Name(), filepath.Join(dir, listIndexName)) != nil {
 		_ = os.Remove(tmp.Name())
 	}

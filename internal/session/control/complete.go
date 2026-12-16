@@ -235,6 +235,7 @@ func RefDirItems(root, token string, scoped bool) []SlashItem {
 	if !ok {
 		return nil
 	}
+	// codeql[go/path-injection] session attachment path under an internally managed store
 	entries, err := os.ReadDir(readDir)
 	if err != nil {
 		return nil

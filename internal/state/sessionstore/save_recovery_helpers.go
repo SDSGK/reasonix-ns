@@ -121,6 +121,7 @@ func InheritCompactionState(sourcePath, targetPath string, msgs []provider.Messa
 // healEmptyCheckpointFromWAL rebuilds a missing or 0-byte checkpoint from its
 // own valid event log. Healthy checkpoints return before probing the WAL.
 func healEmptyCheckpointFromWAL(path string) error {
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	info, statErr := os.Stat(path)
 	needHeal := statErr != nil && os.IsNotExist(statErr)
 	if statErr == nil {

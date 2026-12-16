@@ -198,6 +198,7 @@ func ignoredTreeCollision(root, directory string, held map[string]bool) (string,
 			continue
 		}
 		path := strings.TrimSuffix(directory, "/")
+		// codeql[go/path-injection] branch path under a host-selected repo root
 		info, err := os.Lstat(filepath.Join(root, filepath.FromSlash(path)))
 		if os.IsNotExist(err) {
 			continue
@@ -210,6 +211,7 @@ func ignoredTreeCollision(root, directory string, held map[string]bool) (string,
 		}
 		for part := range strings.SplitSeq(strings.TrimPrefix(target, directory), "/") {
 			path += "/" + part
+			// codeql[go/path-injection] branch path under a host-selected repo root
 			info, err := os.Lstat(filepath.Join(root, filepath.FromSlash(path)))
 			if os.IsNotExist(err) {
 				break

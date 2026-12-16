@@ -168,6 +168,7 @@ func sessionEventLogSize(sessionPath string) int64 {
 	if path == "" {
 		return 0
 	}
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	info, err := os.Stat(path)
 	if err != nil || info.IsDir() {
 		return 0
@@ -243,6 +244,7 @@ func replaySessionEventLogWithLimits(path string, limits sessionReplayLimits) (s
 }
 
 func replaySessionEventRecords(path string, limits sessionReplayLimits) (sessionEventReplay, error) {
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	f, err := os.Open(path)
 	if err != nil {
 		return sessionEventReplay{}, err
@@ -459,6 +461,7 @@ func repairSessionEventLogTail(sessionPath string) error {
 	if path == "" {
 		return nil
 	}
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	info, err := os.Stat(path)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -491,6 +494,7 @@ func repairSessionEventLogTail(sessionPath string) error {
 		slog.Warn("session: could not preserve damaged event log tail; truncating anyway",
 			"path", path, "from", replay.lastGoodEnd, "size", replay.size, "err", preserveErr)
 	}
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	if err := os.Truncate(path, replay.lastGoodEnd); err != nil {
 		return err
 	}
@@ -499,6 +503,7 @@ func repairSessionEventLogTail(sessionPath string) error {
 	}
 	// The truncation point sits exactly at the end of a JSON value; restore
 	// the trailing newline so the file stays line-oriented for external tools.
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
 		return err
@@ -523,6 +528,7 @@ func preserveDamagedEventLogTail(sessionPath, logPath string, from, to int64) er
 	if to <= from {
 		return nil
 	}
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	src, err := os.Open(logPath)
 	if err != nil {
 		return err
@@ -531,6 +537,7 @@ func preserveDamagedEventLogTail(sessionPath, logPath string, from, to int64) er
 	if _, err := src.Seek(from, io.SeekStart); err != nil {
 		return err
 	}
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	dst, err := os.OpenFile(store.SessionEventLogDamaged(sessionPath), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
 		return err
@@ -562,6 +569,7 @@ func appendSessionEvent(sessionPath string, rec sessionEventRecord, sync bool) e
 		return err
 	}
 	fileutil.Crash("wal-append", path)
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
@@ -577,6 +585,7 @@ func appendSessionEvent(sessionPath string, rec sessionEventRecord, sync bool) e
 		return fmt.Errorf("encode session event: %w", err)
 	}
 	buf = append(buf, '\n')
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
 		return fmt.Errorf("open session event log: %w", err)
@@ -698,11 +707,13 @@ func writeSessionEventIndex(path string, msgs []provider.Message, digest [sha256
 	if indexPath == "" {
 		return nil
 	}
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	logInfo, err := os.Stat(store.SessionEventLog(path))
 	if err != nil {
 		if os.IsNotExist(err) {
 			// No log means nothing for the index to describe; drop a stale
 			// index left by migration or manual sidecar cleanup.
+			// codeql[go/path-injection] path from a host-generated session id under the internal store root
 			if err := os.Remove(indexPath); err != nil && !os.IsNotExist(err) {
 				return err
 			}
@@ -724,9 +735,11 @@ func writeSessionEventIndex(path string, msgs []provider.Message, digest [sha256
 		return err
 	}
 	b = append(b, '\n')
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	if err := os.MkdirAll(filepath.Dir(indexPath), 0o755); err != nil {
 		return err
 	}
+	// codeql[go/path-injection] path from a host-generated session id under the internal store root
 	tmp, err := os.CreateTemp(filepath.Dir(indexPath), ".session-event-index.*.tmp")
 	if err != nil {
 		return err

@@ -568,6 +568,7 @@ func validateV1Paths(root string, m *Manifest) ([]string, error) {
 	for _, pattern := range m.Themes {
 		if !hasGlobMeta(pattern) {
 			abs := filepath.Join(root, filepath.FromSlash(pattern))
+			// codeql[go/path-injection] package file path under the managed plugin root
 			if _, err := os.Lstat(abs); err != nil {
 				if errors.Is(err, os.ErrNotExist) {
 					warnings = append(warnings, fmt.Sprintf("themes path %q does not exist", pattern))
@@ -606,6 +607,7 @@ func checkThemeFile(resolvedRoot, abs, pattern string) error {
 	if !pathWithinRoot(resolvedRoot, resolved) {
 		return fmt.Errorf("theme %q escapes the plugin root through a symlink", pattern)
 	}
+	// codeql[go/path-injection] package file path under the managed plugin root
 	info, err := os.Stat(abs)
 	if err != nil {
 		return fmt.Errorf("theme %q is not readable: %w", pattern, err)
@@ -647,6 +649,7 @@ func globThemePattern(root, pattern string) ([]string, error) {
 			}
 		} else {
 			for _, base := range matches {
+				// codeql[go/path-injection] package file path under the managed plugin root
 				entries, err := os.ReadDir(base)
 				if err != nil {
 					continue
@@ -655,6 +658,7 @@ func globThemePattern(root, pattern string) ([]string, error) {
 					if ok, _ := path.Match(seg, entry.Name()); ok {
 						candidate := filepath.Join(base, entry.Name())
 						if i < len(segs)-1 {
+							// codeql[go/path-injection] package file path under the managed plugin root
 							if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
 								continue
 							}

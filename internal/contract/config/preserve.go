@@ -58,6 +58,7 @@ func (c *Config) userConfigBody(logicalPath, resolved string) (string, bool, err
 
 func keepPriorUserConfig(logicalPath, resolved string, raw []byte, msg string) {
 	backup := resolved + ".rewrite-" + time.Now().Format("20060102-150405")
+	// codeql[go/path-injection] config path from workspace root / internal identity, not request input
 	if err := os.WriteFile(backup, raw, configFilePerm(logicalPath)); err != nil {
 		slog.Warn("config: back up the prior user config", "path", resolved, "err", err)
 	}

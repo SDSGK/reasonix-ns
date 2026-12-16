@@ -123,10 +123,12 @@ func editLegacyDeepSeekProtocolFile(path, target string, automatic bool) (bool, 
 	if err != nil || !exists {
 		return false, err
 	}
+	// codeql[go/path-injection] config path from workspace root / internal identity, not request input
 	info, err := os.Stat(resolved)
 	if err != nil {
 		return false, err
 	}
+	// codeql[go/path-injection] config path from workspace root / internal identity, not request input
 	rawBytes, err := os.ReadFile(resolved)
 	if err != nil {
 		return false, err
