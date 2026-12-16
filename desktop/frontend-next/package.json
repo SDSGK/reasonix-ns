@@ -41,7 +41,7 @@
     "@xterm/xterm": "^6.0.0",
     "codemirror": "^6.0.2",
     "docx-preview": "0.4.1",
-    "dompurify": "^3.4.17",
+    "dompurify": "^3.5.0",
     "exceljs": "4.4.0",
     "katex": "^0.19.1",
     "lucide-react": "^1.69.0",
@@ -80,7 +80,9 @@
   },
   "pnpm": {
     "overrides": {
-      "redos-detector": "file:./vendor/redos-detector-6.1.4.tgz"
+      "redos-detector": "file:./vendor/redos-detector-6.1.4.tgz",
+      "dompurify": "3.5.0",
+      "markdown-it": "14.3.3"
     }
   }
 }
