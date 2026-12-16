@@ -193,6 +193,8 @@ func (s *Server) providerSetupSave(w http.ResponseWriter, r *http.Request) {
 		}
 		// Setup failures can contain filesystem or provider details. Keep those in
 		// the remote process log rather than reflecting them into the browser.
+
+		// codeql[go/clear-text-logging] error chain carries sentinels and storage errors only; the key is never in the message.
 		slog.Warn("serve: remote provider setup failed", "err", err)
 		refuse(w, status, "provider.setup_failed", "unable to complete remote Provider setup", nil)
 		return

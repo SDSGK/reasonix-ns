@@ -112,6 +112,7 @@ func (t *sseTransport) readLoop() {
 	for key, value := range t.headers {
 		req.Header.Set(key, value)
 	}
+	// codeql[go/request-forgery] SSE GET targets the endpoint of an MCP server the user configured.
 	resp, err := t.client.Do(req)
 	if err != nil {
 		t.fail(err)

@@ -33,6 +33,7 @@ func (t *Tool) fetchText(ctx context.Context, sourceURL string) (string, error) 
 	if req.Header.Get("User-Agent") == "" {
 		req.Header.Set("User-Agent", "reasonix-install/1.0")
 	}
+	// codeql[go/request-forgery] fetchText targets the URL of an install source the user selected; requesting it is the feature.
 	resp, err := t.httpClient.Do(req)
 	if err != nil {
 		return "", newErr(ErrSourceUnreadable, "request: %v", err)

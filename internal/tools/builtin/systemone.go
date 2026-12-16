@@ -77,6 +77,7 @@ func (s systemOne) Schema() json.RawMessage {
 	if err != nil {
 		enum = []byte(`[]`)
 	}
+	// codeql[go/unsafe-quoting] json.Marshal already escapes quotes; its result is safe to embed in JSON.
 	return json.RawMessage(`{"type":"object","properties":{"backend":{"type":"string","enum":` + string(enum) + `,"description":"Configured decision backend; optional only when exactly one is available"},"state":{"description":"Text or structured JSON state to evaluate"},"questions":{"type":"object","description":"Named questions; answer keys match these ids","additionalProperties":{"type":"object","properties":{"type":{"type":"string","enum":["noul","choice","score"],"description":"noul asks a yes/no question, choice offers options, score asks for a graded level."},"instructions":{"description":"Question text or structured instructions"},"criteria":{"description":"Noul: optional true/false object; Choice: 2-255 option map; Score: ordered array of 2-10 levels"}},"required":["type","instructions"],"additionalProperties":false}}},"required":["state","questions"],"additionalProperties":false}`)
 }
 

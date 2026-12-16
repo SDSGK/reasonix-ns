@@ -124,6 +124,7 @@ func FetchModelListing(ctx context.Context, baseURL, apiKey string, opts FetchMo
 	applyCustomHeaders(req.Header, opts.Headers)
 	provider.ApplyClientIdentity(req)
 
+	// codeql[go/request-forgery] models fetch targets the provider base URL the user configured.
 	resp, err := cli.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("fetch models: request failed: %w", err)

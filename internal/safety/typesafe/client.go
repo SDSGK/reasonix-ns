@@ -94,6 +94,7 @@ func (c Client) Evaluate(ctx context.Context, request Request) (Response, error)
 	if client == nil {
 		client = &http.Client{CheckRedirect: redirectguard.StayOnOrigin()}
 	}
+	// codeql[go/request-forgery] post targets the TypeSafe base URL the user configured; redirects stay on origin.
 	httpResponse, err := client.Do(httpRequest)
 	if err != nil {
 		return Response{}, fmt.Errorf("call TypeSafe System One: %w", err)

@@ -63,6 +63,7 @@ func proveLauncher(path string, args []string) (LauncherProof, error) {
 	argv := launcherProbeArgv(path, args)
 	ctx, cancel := context.WithTimeout(context.Background(), launcherProbeTimeout)
 	defer cancel()
+	// codeql[go/command-injection] argv slice with a host-allowlisted launcher; probe commands are hardcoded.
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.WaitDelay = probeWaitDelay
 	cmd.Env = secrets.ProcessEnv()
@@ -89,6 +90,7 @@ func wslDrives(path string, args []string) string {
 	argv := append(append([]string{path}, args...), "-c", `wslpath -u 'C:\'`)
 	ctx, cancel := context.WithTimeout(context.Background(), launcherProbeTimeout)
 	defer cancel()
+	// codeql[go/command-injection] argv slice with a host-allowlisted launcher; probe commands are hardcoded.
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.WaitDelay = probeWaitDelay
 	cmd.Env = secrets.ProcessEnv()

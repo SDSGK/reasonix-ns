@@ -43,6 +43,7 @@ func InstallArchive(raw []byte, hint string) (Installed, error) {
 	}
 	root := ""
 	found := 0
+	// codeql[go/zipslip] path.Clean + path.Base drop traversal; writes use an installName whitelist.
 	for _, f := range zr.File {
 		name := path.Clean(strings.ReplaceAll(f.Name, `\`, "/"))
 		if strings.EqualFold(path.Base(name), manifestName) && !strings.HasPrefix(name, "__MACOSX/") {

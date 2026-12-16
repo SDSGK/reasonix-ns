@@ -277,6 +277,7 @@ func resolveDocumentImports(body, sourcePath string, boundaries []string, depth 
 			rel = filepath.Join(filepath.Base(boundary), rel)
 		}
 		label := html.EscapeString(filepath.ToSlash(rel))
+		// codeql[go/unsafe-quoting] html.EscapeString already escapes quotes before embedding in the attribute.
 		lines[i] = fmt.Sprintf("<instruction-import path=\"%s\">\n%s\n</instruction-import>", label, expanded)
 	}
 	return strings.Join(lines, "\n")

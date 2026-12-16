@@ -102,6 +102,7 @@ func RunForeground(ctx context.Context, req Request) Result {
 		defer cancel()
 	}
 
+	// codeql[go/command-injection] shell tool executes the caller argv via exec.Command, no shell interpolation.
 	cmd := exec.CommandContext(runCtx, req.Argv[0], req.Argv[1:]...)
 	cmd.Dir = req.Dir
 	cmd.Env = req.Env

@@ -237,6 +237,7 @@ func requestDiff(recorded, got []byte) string {
 	if !bytes.Equal(a["tools"], b["tools"]) {
 		return "tools"
 	}
+	// codeql[go/allocation-size-overflow] bench tool: both maps come from bounded JSON fixtures, not untrusted input.
 	keys := make([]string, 0, len(a)+len(b))
 	for k := range a {
 		keys = append(keys, k)

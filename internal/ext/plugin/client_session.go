@@ -44,6 +44,7 @@ func (c *Client) callOnce(ctx context.Context, t transport, method string, param
 	res, err := c.callTransport(callCtx, t, method, params)
 	if timeout > 0 && errors.Is(err, context.DeadlineExceeded) && callCtx.Err() == context.DeadlineExceeded && ctx.Err() == nil {
 		slog.Warn("plugin: MCP call timed out",
+			// codeql[go/clear-text-logging] logs only server/method/tool/timeout metadata, never the params payload.
 			"server", c.name, "method", method, "tool", rawToolNameFromCallParams(params), "timeout", timeout)
 		return nil, c.timeoutError(method, params, timeout)
 	}

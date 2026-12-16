@@ -105,6 +105,7 @@ func newStdioTransport(ctx context.Context, s Spec) (*stdioTransport, error) {
 	} else {
 		argv = launchArgs
 	}
+	// codeql[go/command-injection] exec.Command with an argv slice, no shell; args are the MCP server config.
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	proc.HideWindow(cmd)
 	if s.LowPriority {

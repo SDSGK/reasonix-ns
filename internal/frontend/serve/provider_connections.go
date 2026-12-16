@@ -182,6 +182,7 @@ func (s *Server) connectionSave(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusInternalServerError, err)
 			return
 		}
+		// codeql[go/clear-text-logging] logs only %T of the error, never the key or its value.
 		slog.Warn("serve: connection setup failed", "type", fmt.Sprintf("%T", err))
 		refuse(w, http.StatusInternalServerError, "provider.setup_failed", "unable to complete provider setup", nil)
 		return
@@ -222,6 +223,7 @@ func (s *Server) saveConnectionCredential(ctx context.Context, req connectionReq
 	ref := currentModelRef(s.ctl())
 	if active, _, _ := strings.Cut(ref, "/"); active == req.Provider {
 		if err := s.switchModelLocked(ctx, ref); err != nil {
+			// codeql[go/clear-text-logging] logs only %T of the error, never the key or its value.
 			slog.Warn("serve: activate provider after key save", "type", fmt.Sprintf("%T", err))
 			return errConnectionActivate
 		}

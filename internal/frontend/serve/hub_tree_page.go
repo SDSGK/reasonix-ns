@@ -50,6 +50,7 @@ func (h *Hub) projectPage(roots []string, name string, open map[string]string, w
 	}
 	sortTreeSessions(listed, window.recent)
 	heldBy := openLookup(open)
+	// codeql[go/uncontrolled-allocation-size] capacity is clamped by min(len(listed), max(limit,0)).
 	out := make([]treeSession, 0, min(len(listed), max(limit, 0)))
 	var total, archived, remaining, windowed int
 	workspaceNamed := window.query != "" && strings.Contains(strings.ToLower(name), window.query)
