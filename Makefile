@@ -9,7 +9,7 @@ GOEXE := $(shell go env GOEXE)
 # One pin for the Makefile and the CI lint job; see .github/workflows/ci.yml.
 GOLANGCI_VERSION := $(shell cat .golangci-version)
 
-.PHONY: build vet fmt lint lint-go lint-install lint-cross lint-update coverage-gate coverage-gate-update pricecheck acp-conformance check test studio-check studio-test sdk-test sdk-test-race hooks cross clean studio
+.PHONY: build vet fmt lint lint-go lint-install lint-cross lint-update coverage-gate coverage-gate-update pricecheck security security-deps security-codeql acp-conformance check test studio-check studio-test sdk-test sdk-test-race hooks cross clean studio
 
 build:
 	CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o bin/reasonix$(GOEXE) ./cmd/reasonix
@@ -72,6 +72,39 @@ coverage-gate-update:
 # read exits non-zero — unread never counts as agreement.
 pricecheck:
 	go run ./tools/pricecheck
+
+# Local reproduction of the scanners CI runs. Artifacts land in security/ so a
+# run never mixes with a previous one; SECURITY_DIR overrides that location.
+# `make security` does everything; the two sub-targets let a quick pass skip
+# the multi-minute CodeQL databases.
+SECURITY_DIR ?= security
+CODEQL ?= codeql
+
+security: security-deps security-codeql
+
+security-deps:
+	@mkdir -p $(SECURITY_DIR)
+	@command -v govulncheck >/dev/null || { echo "govulncheck not installed: go install golang.org/x/vuln/cmd/govulncheck@latest"; exit 1; }
+	govulncheck ./... > $(SECURITY_DIR)/govulncheck-root.txt || true
+	(cd desktop && govulncheck ./... > ../$(SECURITY_DIR)/govulncheck-desktop.txt) || true
+	(cd sdk/go && govulncheck ./... > ../../$(SECURITY_DIR)/govulncheck-sdk.txt) || true
+	(cd desktop/frontend-next && pnpm audit --prod --json --registry=https://registry.npmjs.org > ../../$(SECURITY_DIR)/pnpm-audit.json) || true
+	@echo "dependency scan artifacts in $(SECURITY_DIR)/"
+
+security-codeql:
+	@mkdir -p $(SECURITY_DIR)
+	@command -v $(CODEQL) >/dev/null || { echo "$(CODEQL) not installed; set CODEQL=/path/to/codeql"; exit 1; }
+	GOFLAGS=-buildvcs=false $(CODEQL) database create $(SECURITY_DIR)/go-root --language=go --command='go build ./...' --overwrite --threads=0
+	$(CODEQL) database analyze $(SECURITY_DIR)/go-root --format=sarif-latest --output=$(SECURITY_DIR)/go-root.sarif --threads=0
+	$(CODEQL) database create $(SECURITY_DIR)/js-ts --language=javascript-typescript --overwrite --threads=0
+	$(CODEQL) database analyze $(SECURITY_DIR)/js-ts --format=sarif-latest --output=$(SECURITY_DIR)/js-ts.sarif --threads=0
+	$(CODEQL) database create $(SECURITY_DIR)/actions --language=actions --overwrite --threads=0
+	$(CODEQL) database analyze $(SECURITY_DIR)/actions --format=sarif-latest --output=$(SECURITY_DIR)/actions.sarif --threads=0
+	GOFLAGS=-buildvcs=false $(CODEQL) database create $(SECURITY_DIR)/go-desktop --language=go --source-root=desktop --command='go build ./...' --overwrite --threads=0
+	$(CODEQL) database analyze $(SECURITY_DIR)/go-desktop --format=sarif-latest --output=$(SECURITY_DIR)/go-desktop.sarif --threads=0
+	GOFLAGS=-buildvcs=false $(CODEQL) database create $(SECURITY_DIR)/go-sdk --language=go --source-root=sdk/go --command='go build ./...' --overwrite --threads=0
+	$(CODEQL) database analyze $(SECURITY_DIR)/go-sdk --format=sarif-latest --output=$(SECURITY_DIR)/go-sdk.sarif --threads=0
+	@echo "CodeQL SARIF artifacts in $(SECURITY_DIR)/"
 
 # Linting one GOOS leaves every //go:build windows and darwin file unchecked.
 lint-cross:
