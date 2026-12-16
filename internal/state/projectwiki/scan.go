@@ -457,7 +457,7 @@ func collectTree(root string, facts *Facts) {
 		if dir != "src" && dir != "app" && dir != "lib" && dir != "packages" && dir != "cmd" {
 			continue
 		}
-	// codeql[go/path-injection] read-only scan of manifests under the host-selected project root.
+		// codeql[go/path-injection] read-only scan of manifests under the host-selected project root.
 		children, err := os.ReadDir(filepath.Join(root, dir))
 		if err != nil {
 			continue
@@ -608,7 +608,7 @@ func collectEntrypoints(root string, facts *Facts) {
 func fingerprint(root string, facts Facts) string {
 	h := sha256.New()
 	for _, name := range facts.SourceEvidence {
-	// codeql[go/path-injection] read-only scan of manifests under the host-selected project root.
+		// codeql[go/path-injection] read-only scan of manifests under the host-selected project root.
 		data, err := os.ReadFile(filepath.Join(root, name))
 		if err != nil {
 			continue
@@ -620,7 +620,7 @@ func fingerprint(root string, facts Facts) string {
 		h.Write([]byte(dir))
 	}
 	for _, entry := range facts.Entrypoints {
-	// codeql[go/path-injection] read-only scan of manifests under the host-selected project root.
+		// codeql[go/path-injection] read-only scan of manifests under the host-selected project root.
 		info, err := os.Stat(filepath.Join(root, filepath.FromSlash(entry)))
 		if err != nil {
 			continue
