@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { TurnDeliveries, deliveriesOf } from "./TurnDeliveries";
+import { TurnDeliveries, deliveriesOf, changeRowAbovePlan } from "./TurnDeliveries";
 import type { Item } from "../state/session";
 
 afterEach(cleanup);
@@ -30,6 +30,16 @@ describe("deliveriesOf", () => {
   it("is empty for a turn with no deliveries", () => {
     expect(deliveriesOf([user(), say("done")])).toEqual([]);
     expect(deliveriesOf([])).toEqual([]);
+  });
+});
+
+describe("where the change count hovers", () => {
+  it("sits above the plan when there is one in the flow tab", () => {
+    expect(changeRowAbovePlan("flow", true)).toBe(true);
+  });
+  it("sits above the input when there is no plan or the flow tab is not shown", () => {
+    expect(changeRowAbovePlan("flow", false)).toBe(false);
+    expect(changeRowAbovePlan("files", true)).toBe(false);
   });
 });
 

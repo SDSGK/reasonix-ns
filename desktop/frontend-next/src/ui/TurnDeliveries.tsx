@@ -16,6 +16,12 @@ export interface TurnDelivery {
   toolName: string;
 }
 
+// Where the turn's change count hovers: above the plan when there is one,
+// otherwise directly above the input box. One decision for both Pane render sites.
+export function changeRowAbovePlan(tab: string, hasPlan: boolean): boolean {
+  return tab === "flow" && hasPlan;
+}
+
 // The current turn starts at the last user message and runs to the end of the
 // transcript. A delivery is a writer call's own record of the files it changed
 // (Tool.deliveries), so shell output that merely looks like a diff never

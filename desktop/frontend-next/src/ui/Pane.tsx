@@ -80,7 +80,7 @@ import { loadChangedFilesPref, useShowsChangedFiles } from "../state/changedfile
 import { sessionChangesOf, useSessionChanges } from "../state/sessionchanges";
 import { loadFoldWorkPref, useFoldsTurnWork } from "../state/foldwork";
 import { ChangedFilesPill } from "./ChangedFilesPill";
-import { TurnDeliveries } from "./TurnDeliveries";
+import { TurnDeliveries, changeRowAbovePlan } from "./TurnDeliveries";
 import { useSubagentNotices } from "./useSubagentNotices";
 import { AgentDeckLayer } from "./AgentDeck";
 import { countsOf } from "./delegation";
@@ -784,6 +784,7 @@ function PaneView({ port, hub, rt, title, active, visible, sideHost, side, onFoc
         </span>
         {/* Everything stacked above the input box shares one ceiling, so no
             child of this region may grow without bound. */}
+        {changeRowAbovePlan(tab, s.plan.length > 0 || !!status?.goal) && <TurnDeliveries items={s.items} />}
         <PlanFold plan={s.plan} goal={status?.goal} goalStatus={status?.goalStatus} goalRuntime={status?.goalRuntime} shown={tab === "flow"} running={running} paused={blocked}
           cardInView={!!planStarted && planSeen} onJump={planStarted ? () => setLandAt((was) => ({ item: planStarted, n: (was?.n ?? 0) + 1 })) : undefined}
           onGoal={(command) => void port.submit(`/goal ${command}`).then(refreshStatus, notify)} port={port} />
@@ -815,7 +816,7 @@ function PaneView({ port, hub, rt, title, active, visible, sideHost, side, onFoc
         {alert && <div className="cmpalert">{alert}</div>}
         <RootMissingBanner items={s.items} onPick={onOpenProject} />
         {pill && <ChangedFilesPill changes={tree?.changes ?? []} session={sessionChanges} onOpen={openChanges} />}
-        <TurnDeliveries items={s.items} />
+        {!changeRowAbovePlan(tab, s.plan.length > 0 || !!status?.goal) && <TurnDeliveries items={s.items} />}
         <Composer queueStrip={<Queue queue={queue} running={running} shown={steerShown} onSendNow={onQueueSendNow} onToSteer={onQueueToSteer} onCancel={onQueueCancel} onRetry={onQueueRetry} onPause={onQueuePause} />} queued={waiting(queue).length > 0} scope={scope} newAt={newAt} worktreeTarget={worktreeTarget} onWorktreePhase={setWorktreePhase} port={port} workspace={workspace} fresh={ready && !historyPaging.hasMore && !historyPaging.busy && !historyPaging.failed && !rt.host && s.items.length === 0} status={status} running={running} quote={quote} restore={restored} inject={inserted} focus={askFocus} onSubmit={submit} onChanged={refreshStatus} onError={notify} onSettings={onSettings} changeCount={changeCount} countElsewhere={pill} git={git} onTreeChanged={refreshTree} pulse={pulse} draftKey={draftKey(rt.host ?? "", rt.root, rt.sessionPath || status?.sessionPath || "")} />
         <MeterRail
           tps={tps} trail={trail} running={running} speed={speed} metrics={s.metrics} ctx={ctx} mcp={mcp} compact={compact} cost={cost} turnCost={s.metrics.coverage === "none" ? NO_COST : s.metrics.turn}

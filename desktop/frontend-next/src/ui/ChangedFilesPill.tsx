@@ -47,11 +47,6 @@ export function ChangedFilesPill({ changes, onOpen, session }: {
   const aria = sum.counted
     ? t("composer.label_up_lines_added_down", { label, up: sum.insertions, down: sum.deletions })
     : t("composer.label_open_file_changes", { label });
-  // The hover hint carries the same figures as the pill, so a reader can read
-  // the net (files, added, removed) without opening the changes panel.
-  const hint = sum.counted
-    ? t("composer.changes_hover_net", { label, up: tokens(sum.insertions), down: tokens(sum.deletions) })
-    : aria;
   // Session figures animate with the shared rolling number; the git fallback
   // stays plain text so a workspace with no session frames reads the same.
   const figure = (n: number, prefix: string) => fromSession
@@ -59,7 +54,7 @@ export function ChangedFilesPill({ changes, onOpen, session }: {
     : <>{prefix}{tokens(n)}</>;
   return (
     <div className="changedpill-row" data-source={fromSession ? "session" : "workspace"}>
-      <button className="changedpill" data-action="changes.open" aria-label={aria} title={hint} onClick={onOpen}>
+      <button className="changedpill" data-action="changes.open" aria-label={aria} title={t("composer.view_file_changes")} onClick={onOpen}>
         <span>{label}</span>
         {sum.counted && (
           <>
