@@ -12,7 +12,6 @@
 /* 三段字段（输入框/单位/token 预览）的样式由 ContextWindowField 自带 CSS 提供。 */
 .addp .mc-field .context-window-field { width: 100% }
 /* 可选价格：四列均分整行，输入框拉宽到能用满右侧空间。 */
-.addp .mc-price-unit { grid-column: 1 / -1; font: var(--w-reg) var(--fs-meta) var(--ui); color: var(--ghost) }
 .addp .mc-price-fields { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: end; gap: 8px 16px }
 .addp .mc-price-fields .unit-field { width: 100% }
 .addp .mc-price-fields .unit-field input { width: 100% }

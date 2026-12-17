@@ -65,8 +65,7 @@ export function ModelConfig({
                 </div>
               </div>
               <div className="mc-section mc-price">
-                <span className="mc-section-title">{t("models.optional_price_settings")}</span>
-                <span className="mc-price-unit">{t("models.price_per_million_hint")}</span>
+                <span className="mc-section-title">{t("models.optional_price_settings")}（{t("models.price_per_million_hint")}）</span>
                 <div className="mc-price-fields">
                   <span className="unit-field">
                     <input data-action="provider.draft" data-value="model-price-input" aria-label={t("usage.model_input_price", { model })}

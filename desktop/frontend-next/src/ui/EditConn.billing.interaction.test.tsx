@@ -18,7 +18,7 @@ async function open(e: ProviderEntry) {
   const port = new MockPort();
   const edit = vi.spyOn(port, "editProvider").mockResolvedValue(undefined as never);
   render(<EditConn entry={e} port={port as never} busy="" setBusy={() => {}} onDone={() => {}} onRevert={() => {}} />);
-  await screen.findAllByText("可选价格设置");
+  await screen.findAllByText(/可选价格设置/);
   return { edit };
 }
 const mode = () => screen.getByRole<HTMLSelectElement>("combobox", { name: "计费方式" });
