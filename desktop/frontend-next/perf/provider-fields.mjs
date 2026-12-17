@@ -59,7 +59,7 @@ try {
       return { clipped, uneven, outside };
     });
     const selected = await measure();
-    await form.locator(".ml-group").first().scrollIntoViewIfNeeded();
+    await form.locator(".mc-row").first().scrollIntoViewIfNeeded();
     await page.screenshot({ path: `perf/shots/provider-fields-${label}.png` });
     assert.deepEqual(selected, { clipped: [], uneven: [], outside: [] }, `${label}: values, inherited hints and the full billing choice fit aligned controls`);
     await billing.selectOption("payg");

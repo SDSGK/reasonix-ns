@@ -71,14 +71,14 @@ for (const strict of [false, true]) describe(`probe endpoint ownership with Stri
   it("checks and saves the edited endpoint without the old endpoint's flags", async () => {
     const f = await fixture(strict);
     await f.user.type(screen.getByRole("searchbox", { name: "搜索或添加模型" }), "manual-id{enter}");
-    fireEvent.change(screen.getByLabelText("上下文窗口"), { target: { value: "200000" } });
+    fireEvent.change(screen.getByLabelText("上下文窗口"), { target: { value: "200" } });
     change(second);
     await f.user.click(screen.getByRole("button", { name: `验证模型 ${model}` }));
     await waitFor(() => expect(screen.getByRole("checkbox", { name: `选用 ${model}` }).closest(".mline")?.querySelector(".mevidence")?.textContent).toContain("已验证可用"));
     const saved = await f.save();
     expect(saved).toMatchObject({
       name: "relay-draft", kind: "anthropic", baseUrl: second, apiKey: "fixture-key",
-      models: [model, "manual-id"], default: model, contextWindow: 200000,
+      models: [model, "manual-id"], default: model, contextWindow: 209715200,
       authHeader: false, noProxy: false, vision: [],
     });
     expect(f.requests("/kernel/providers/check/model")).toEqual([{

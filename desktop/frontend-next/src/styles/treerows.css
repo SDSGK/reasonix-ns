@@ -75,7 +75,7 @@
    then spells out what it does. Reserve the width so the swap cannot jitter. */
 .recent-inline-pages .recent-load-more { min-width: 84px; text-align: center; }
 .recent-load-more .recent-load-dots,
-.recent-load-more .recent-load-label { transition: opacity var(--t-quick, 120ms) ease; }
+.recent-load-more .recent-load-label { transition: opacity var(--t-line) ease; }
 .recent-load-more .recent-load-label { display: none; }
 .recent-load-more:hover .recent-load-dots,
 .recent-load-more:focus-visible .recent-load-dots { display: none; }
