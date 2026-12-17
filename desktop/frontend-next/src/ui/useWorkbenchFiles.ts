@@ -97,9 +97,14 @@ export function useWorkbenchFiles({ port, workspaceRoot, repos = [], path, openP
       if (changed) notify();
       try {
         const granted = parseGrantedFile(path);
+        // The rail opens a file by absolute disk path; the diff route, like the
+        // file route, only accepts a path inside the working tree. Use the same
+        // relative name for both or the read succeeds but the diff is refused
+        // with 400 and the file view never renders.
+        const localName = relativeInside(workspaceRoot, path) || path;
         const [file, patch] = await Promise.all([
           granted ? port.workspaceFile(granted.rel, granted.root) : readNamed(port, path, workspaceRoot),
-          quiet || granted ? Promise.resolve(null) : diffOf(port, repoList.current, path),
+          quiet || granted ? Promise.resolve(null) : diffOf(port, repoList.current, localName),
         ]);
         if (!valid() || dirty(entry)) return;
         changed ||= entry.file?.content !== file.content || entry.file?.revision !== file.revision || !!entry.error;

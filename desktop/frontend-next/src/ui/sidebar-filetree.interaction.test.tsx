@@ -234,12 +234,18 @@ it("drags a file from another project into this turn as an absolute reference", 
 });
 
 it("opens a clicked file in the workbench instead of injecting it into the composer", async () => {
-  const { onView } = draw({ workbench: true });
+  const { onView, machine } = draw({ workbench: true });
+  const diff = vi.spyOn(machine, "changeDiff").mockResolvedValue({ path: "README.md", diff: "", truncated: false });
   await userEvent.click(filesTab());
   await userEvent.click(await waitFor(() => railFile("README.md")));
   expect(onView).toHaveBeenCalledWith("browser");
   await waitFor(() => expect(screen.getByRole("tab", { name: "README.md" })).toBeTruthy());
   expect(document.querySelector('.workbench-tab[data-key="file:/work/alpha/README.md"]')).toBeTruthy();
+  // The rail names a file by absolute disk path. Both the file read and the
+  // diff must go to the kernel as workspace-relative names, or the diff is
+  // refused with 400 and the file view never renders.
+  await waitFor(() => expect(diff).toHaveBeenCalled());
+  expect(diff.mock.calls[0][0]).toBe("README.md");
 });
 
 it("closes the workbench tree when a sidebar tree opens, but a manual pick still works", async () => {
