@@ -47,3 +47,19 @@ it("switches the explorer between files, changes and commit history", async () =
   expect(container.querySelector(".workbench-filelist")).toBeTruthy();
   expect(container.querySelector(".workbench-history")).toBeNull();
 });
+
+it("creates a file at the workspace root from the file tree title bar", async () => {
+  const port = new MockPort();
+  const op = vi.spyOn(port, "workspaceOp").mockResolvedValue({ action: "touch", path: "root.txt" });
+  const prompt = vi.spyOn(window, "prompt").mockReturnValue("root.txt");
+  const view = render(<WorkbenchPanel port={port} tabs={[]} manual shown scheme="light" changes={[]}
+    onCloseManual={vi.fn()} onSurfaces={vi.fn()} onExternal={vi.fn()} />);
+  const btn = view.container.querySelector<HTMLButtonElement>(".workbench-files-head .workbench-files-new")!;
+  expect(btn).toBeTruthy();
+  expect(btn.getAttribute("aria-label")).toContain("新建文件");
+  await userEvent.click(btn);
+  expect(prompt).toHaveBeenCalled();
+  await waitFor(() => expect(op).toHaveBeenCalledWith(
+    expect.objectContaining({ action: "touch", path: "", name: "root.txt" }), expect.anything(),
+  ));
+});

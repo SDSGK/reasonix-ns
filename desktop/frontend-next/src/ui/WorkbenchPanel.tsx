@@ -859,7 +859,8 @@ export function WorkbenchPanel({
                   </div>
                 )}
                 <WorkbenchFileTree rows={rows} collapsed={collapsed} workspaceRoot={workspaceRoot} changes={changes}
-                  current={active?.kind === "file" ? active.path : ""} onFolder={(path) => void toggleFolder(path)} onFile={openFile} onMenu={offerMenu} />
+                  current={active?.kind === "file" ? active.path : ""} onFolder={(path) => void toggleFolder(path)} onFile={openFile} onMenu={offerMenu}
+                  onNewFile={() => ops.onFileOp("touch", "")} />
               </>
             ) : (
               <WorkbenchGit

@@ -1220,6 +1220,22 @@ body { background: var(--page) !important; }
 .workbench-explorer-head > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .workbench-explorer-head small { color: var(--faint); font-size: var(--fs-micro); }
 .workbench-explorer-head small { margin-left: auto; }
+/* New-file shortcut in the file tree's title bar: creates at the workspace root. */
+.workbench-files-new {
+  width: 24px; height: 24px; margin-left: auto; padding: 0; flex: none;
+  display: grid; place-items: center; border: 1px solid var(--hair); border-radius: var(--r-xs);
+  background: transparent; color: var(--muted); cursor: pointer;
+}
+.workbench-files-new:hover { color: var(--text); border-color: var(--border); background: var(--overlay); }
+.workbench-files-new .studio-icon { width: 14px; height: 14px; }
+/* New-file shortcut in the file tree's title bar: creates at the workspace root. */
+.workbench-files-new {
+  width: 24px; height: 24px; margin-left: auto; padding: 0; flex: none;
+  display: grid; place-items: center; border: 1px solid var(--hair); border-radius: var(--r-xs);
+  background: transparent; color: var(--muted); cursor: pointer;
+}
+.workbench-files-new:hover { color: var(--text); border-color: var(--border); background: var(--overlay); }
+.workbench-files-new .studio-icon { width: 14px; height: 14px; }
 .workbench-open-editor {
   width: 28px; height: 28px; margin-left: 8px; padding: 0; flex: none;
   display: grid; place-items: center; border: 0; border-radius: var(--r-xs);

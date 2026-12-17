@@ -7,7 +7,7 @@ import { StudioIcon } from "./StudioIcon";
 import type { TreeRow } from "./workbench_tree";
 
 /** The workspace's files as a tree, each changed one marked with its git status. */
-export function WorkbenchFileTree({ rows, collapsed, workspaceRoot, changes, current, onFolder, onFile, onMenu }: {
+export function WorkbenchFileTree({ rows, collapsed, workspaceRoot, changes, current, onFolder, onFile, onMenu, onNewFile }: {
   rows: TreeRow[];
   collapsed: Set<string>;
   workspaceRoot?: string;
@@ -16,6 +16,7 @@ export function WorkbenchFileTree({ rows, collapsed, workspaceRoot, changes, cur
   onFolder: (path: string) => void;
   onFile: (path: string) => void;
   onMenu: (e: MouseEvent<HTMLElement>, path: string, folder: boolean) => void;
+  onNewFile?: () => void;
 }) {
   const status = useMemo(() => new Map(changes.map((c) => [c.path, c.status])), [changes]);
   const [folded, setFolded] = useState(false);
@@ -27,6 +28,12 @@ export function WorkbenchFileTree({ rows, collapsed, workspaceRoot, changes, cur
         <StudioIcon name={folded ? "chevron" : "down"} />
       </button>
       <span>{t("common.files")}</span>
+      {onNewFile && (
+        <button type="button" className="workbench-files-new" data-action="fileop.touch" data-target=""
+          aria-label={t("workbench.fileop.new_file")} title={t("workbench.fileop.new_file")} onClick={onNewFile}>
+          <StudioIcon name="plus" />
+        </button>
+      )}
     </div>
     <div className="workbench-filelist" hidden={folded}>
       {rows.map((row) =>
