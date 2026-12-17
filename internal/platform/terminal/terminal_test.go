@@ -227,8 +227,36 @@ func TestShellsOnUnixStartsWithThePersonsOwn(t *testing.T) {
 
 func TestPersonEnvLeavesTheHostsOwnSecretsBehind(t *testing.T) {
 	got := PersonEnv([]string{"PATH=/bin", "DEEPSEEK_API_KEY=k", "REASONIX_HOME=/h", "reasonix_token=t", "HOME=/u"})
-	if strings.Join(got, ",") != "PATH=/bin,HOME=/u" {
+	if strings.Join(got, ",") != "PATH=/bin,HOME=/u,TERM=xterm-256color" {
 		t.Fatalf("env = %v", got)
+	}
+}
+
+func TestPersonEnvGivesALineEditorARealTerminalType(t *testing.T) {
+	// No TERM (GUI launch) and a useless TERM both need a real one — without
+	// it zsh echoes Backspace as a space instead of erasing the character.
+	for _, in := range [][]string{
+		{"PATH=/bin"},
+		{"PATH=/bin", "TERM=dumb"},
+		{"PATH=/bin", "TERM="},
+	} {
+		got := PersonEnv(in)
+		found := false
+		for _, kv := range got {
+			if kv == "TERM=xterm-256color" {
+				found = true
+			}
+			if strings.HasPrefix(kv, "TERM=") && kv != "TERM=xterm-256color" {
+				t.Fatalf("a non-renderable TERM survived: %s", kv)
+			}
+		}
+		if !found {
+			t.Fatalf("no usable TERM in %v", got)
+		}
+	}
+	// A real terminal type the person set is preserved as-is.
+	if got := PersonEnv([]string{"TERM=screen-256color"}); strings.Join(got, ",") != "TERM=screen-256color" {
+		t.Fatalf("a real TERM was overwritten: %v", got)
 	}
 }
 
