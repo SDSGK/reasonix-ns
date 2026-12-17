@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { t } from "../i18n";
+import "../styles/context-window-field.css";
 import { CONTEXT_UNITS, toTokens, tokenPreview, type ContextUnit } from "./contextUnits";
 
 /** A token window typed in byte / KB / MB. The parent keeps the token count;

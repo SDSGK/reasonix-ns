@@ -9,10 +9,8 @@
 .addp .mc-section-title { grid-column: 1 / -1; font: var(--w-med) var(--fs-meta) var(--ui); color: var(--faint) }
 .addp .mc-field { display: flex; flex-direction: column; gap: 4px; min-width: 0 }
 .addp .mc-field-label { font: var(--w-reg) var(--fs-meta) var(--ui); color: var(--text) }
-.addp .mc-field .context-window-field { display: flex; width: 100% }
-.addp .mc-field .context-window-field input { flex: 1 1 auto; min-width: 0 }
-.addp .mc-field .context-window-field select { flex: 0 0 auto }
-.addp .mc-field .context-window-field i { flex: 0 0 auto; white-space: nowrap }
+/* 三段字段（输入框/单位/token 预览）的样式由 ContextWindowField 自带 CSS 提供。 */
+.addp .mc-field .context-window-field { width: 100% }
 /* 可选价格：四列均分整行，输入框拉宽到能用满右侧空间。 */
 .addp .mc-price-unit { grid-column: 1 / -1; font: var(--w-reg) var(--fs-meta) var(--ui); color: var(--ghost) }
 .addp .mc-price-fields { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: end; gap: 8px 16px }

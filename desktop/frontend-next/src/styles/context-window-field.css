@@ -1,0 +1,16 @@
+/* ContextWindowField 的三段：数字输入框（吃掉剩余宽度）+ 窄单位下拉 +
+   token 预览。三段都显式定量，避免 .unit-field 的全局 input{width:100%}
+   把下拉挤到占满整框、数字无处可输。所有使用处（连接顶部、每模型行）一致。 */
+.unit-field.context-window-field { display: flex; align-items: stretch; min-width: 0 }
+.unit-field.context-window-field input {
+  flex: 1 1 0; width: auto; min-width: 44px;
+}
+.unit-field.context-window-field select {
+  flex: 0 0 62px; width: 62px; min-width: 0; padding: 0 4px;
+  border: 0; border-left: 1px solid var(--hair);
+  background: var(--raised); color: var(--text);
+  font: var(--w-reg) var(--fs-micro) var(--ui);
+}
+.unit-field.context-window-field > i {
+  flex: 0 0 auto; white-space: nowrap;
+}
