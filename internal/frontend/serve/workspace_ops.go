@@ -105,7 +105,7 @@ func confineWrite(root, rel string) (string, error) {
 	// Check every existing link along the path, so a symlink in the middle
 	// cannot redirect the final write outside the root.
 	cur := root
-	for _, seg := range strings.Split(rel, "/") {
+	for seg := range strings.SplitSeq(rel, "/") {
 		cur = filepath.Join(cur, seg)
 		if st, err := os.Lstat(cur); err == nil && st.Mode()&os.ModeSymlink != 0 {
 			inside, err := insideRealRoot(root, cur)
