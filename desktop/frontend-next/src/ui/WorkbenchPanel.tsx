@@ -32,7 +32,7 @@ import { StudioIcon } from "./StudioIcon";
 import { LazyMarkdown } from "./LazyMarkdown";
 import type { LocalRefs } from "./Markdown";
 import { useGlance } from "./glance";
-import { useWorkbenchFiles } from "./useWorkbenchFiles";
+import { useWorkbenchFiles, relativeInside } from "./useWorkbenchFiles";
 import { useDeliveredDiff, useOpenDeliveredFile } from "./useDeliveredDiff";
 import { useWorkbenchPreview } from "./useWorkbenchPreview";
 import { documentRefs, parseGrantedFile } from "./grantedfiles";
@@ -346,9 +346,14 @@ export function WorkbenchPanel({
     onQuote: onQuoteSelection, onError: setFailed,
   });
   const grantedFile = parseGrantedFile(filePath);
-  const readable = /\.(md|markdown|mdx)$/i.test(grantedFile?.rel ?? filePath);
-  const hasDocument = documentView(grantedFile?.rel ?? filePath);
-  const source = sourceView(grantedFile?.rel ?? filePath);
+  // A file opened from the rail carries an absolute disk path; the kernel reads
+  // it by a workspace-relative name and returns that name on the file record.
+  // Compare and render against the same relative name, or the read succeeds
+  // but no view claims the file and the pane stays blank.
+  const fileRef = grantedFile?.rel ?? (relativeInside(workspaceRoot ?? "", filePath) || filePath);
+  const readable = /\.(md|markdown|mdx)$/i.test(fileRef);
+  const hasDocument = documentView(fileRef);
+  const source = sourceView(fileRef);
   const previewable = !!filePath && !grantedFile && preview.can(filePath);
   // A change the conversation recorded, opened against the record itself.
   const delivered = useDeliveredDiff({ path: filePath, readable, hasDocument, source, setMode });
@@ -733,7 +738,7 @@ export function WorkbenchPanel({
                 previewable={previewable}
                 document={hasDocument}
                 source={source}
-                canSave={!busy && !file?.readOnly && file?.path === (grantedFile?.rel ?? active.path) && draft !== file.content}
+                canSave={!busy && !file?.readOnly && file?.path === fileRef && draft !== file.content}
                 readOnlyIn={grantedFile?.root ?? file?.root}
                 onSave={() => void save()}
                 openWith={hub && !remote ? <OpenWithMenu hub={hub} root={workspaceRoot} platform={platform} onError={(e) => setFailed(reason(e))} /> : undefined}
@@ -773,15 +778,15 @@ export function WorkbenchPanel({
                 <div className="workbench-diff" tabIndex={0}>
                   <UnifiedDiff diff={shownSnapshot || diff} label={active.path} target={active.path} onLine={() => chooseMode("file")} />
                 </div>
-              ) : mode === "read" && file && file.path === (grantedFile?.rel ?? active.path) ? (
+              ) : mode === "read" && file && file.path === fileRef ? (
                 <div className="workbench-read" tabIndex={0}>
                   <LazyMarkdown text={draft} local={docRefs} />
                 </div>
-              ) : file && file.path === (grantedFile?.rel ?? active.path) ? (
+              ) : file && file.path === fileRef ? (
                 <Suspense fallback={<div className="workbench-empty">{t("common.loading")}</div>}>
                   <CodeEditor
                     key={active.path}
-                    path={grantedFile?.rel ?? active.path}
+                    path={fileRef}
                     value={draft}
                     dark={scheme === "dark"}
                     onChange={setDraft}

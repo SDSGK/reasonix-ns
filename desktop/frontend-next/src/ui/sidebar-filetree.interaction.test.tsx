@@ -236,16 +236,22 @@ it("drags a file from another project into this turn as an absolute reference", 
 it("opens a clicked file in the workbench instead of injecting it into the composer", async () => {
   const { onView, machine } = draw({ workbench: true });
   const diff = vi.spyOn(machine, "changeDiff").mockResolvedValue({ path: "README.md", diff: "", truncated: false });
+  // The kernel answers a relative name and records that name on the file —
+  // while the rail's tab still carries the absolute disk path.
+  vi.spyOn(machine, "workspaceFile").mockResolvedValue({
+    path: "README.md", content: "# Rail opened me", revision: "r1", observedVersion: "v1",
+  } as never);
   await userEvent.click(filesTab());
   await userEvent.click(await waitFor(() => railFile("README.md")));
   expect(onView).toHaveBeenCalledWith("browser");
   await waitFor(() => expect(screen.getByRole("tab", { name: "README.md" })).toBeTruthy());
   expect(document.querySelector('.workbench-tab[data-key="file:/work/alpha/README.md"]')).toBeTruthy();
-  // The rail names a file by absolute disk path. Both the file read and the
-  // diff must go to the kernel as workspace-relative names, or the diff is
-  // refused with 400 and the file view never renders.
+  // Both the file read and the diff must use workspace-relative names.
   await waitFor(() => expect(diff).toHaveBeenCalled());
   expect(diff.mock.calls[0][0]).toBe("README.md");
+  // And the markdown must actually render: the file record's relative path
+  // has to match the view's reference, or the pane stays blank with no error.
+  await waitFor(() => expect(screen.getByText("Rail opened me")).toBeTruthy());
 });
 
 it("closes the workbench tree when a sidebar tree opens, but a manual pick still works", async () => {
