@@ -63,16 +63,23 @@
   position: fixed;
   z-index: 1001;
   left: calc(var(--composer-expand-anchor-left, var(--composer-expand-edge)) + var(--composer-expand-icon-gutter));
-  bottom: calc(100vh - var(--composer-expand-anchor-top, var(--composer-expand-edge)) + 8px);
+  /* A dialog may use the screen: three fifths of its height, anchored at the
+     top instead of squeezed into the gap above the input. The text area eats
+     everything the header leaves. The float toggle stays at the input. */
+  top: 12vh;
+  bottom: auto;
   width: min(860px, calc(100vw - var(--composer-expand-anchor-left, var(--composer-expand-edge)) - var(--composer-expand-icon-gutter) - var(--composer-expand-edge)));
-  max-height: max(180px, calc(var(--composer-expand-anchor-top, 40vh) - 32px));
+  height: 60vh;
+  max-height: calc(100vh - 48px);
 }
+.composer-expand-panel .composer-expand-textarea { flex: 1 1 auto; min-height: 0; }
 /* 容纳不下「面板 + 图标位」时改挂输入区左上角，宽度按视口夹住不溢出。 */
 .composer-expand-panel[data-fallback="corner"] {
   top: var(--composer-expand-anchor-top, var(--composer-expand-edge));
   bottom: auto;
   left: var(--composer-expand-anchor-left, var(--composer-expand-edge));
   width: min(860px, calc(100vw - var(--composer-expand-anchor-left, var(--composer-expand-edge)) - var(--composer-expand-edge)));
+  height: 60vh;
   max-height: calc(100vh - 48px);
 }
 .composer-expand-panel[data-fallback="corner"] .composer-expand-head { padding-left: 24px; }

@@ -84,7 +84,10 @@ describe("composer expand float placement", () => {
     const rule = cssRule(".composer-expand-panel");
     expect(rule).toContain("position: fixed");
     expect(rule).toContain("var(--composer-expand-icon-gutter)");
-    expect(rule).toContain("bottom: calc(100vh");
+    // The dialog uses three fifths of the screen, anchored at the top,
+    // instead of being squeezed into the gap above the input.
+    expect(rule).toContain("height: 60vh");
+    expect(rule).toContain("top: 12vh");
     expect(rule).not.toContain("!important");
     expect(cssRule(".composer-expand-float-toggle")).toContain("z-index: 1002");
   });
@@ -100,6 +103,7 @@ describe("composer expand float placement", () => {
     expect(corner).toContain("top: var(--composer-expand-anchor-top");
     expect(corner).toContain("left: var(--composer-expand-anchor-left");
     expect(corner).toContain("100vw - var(--composer-expand-anchor-left");
+    expect(corner).toContain("height: 60vh");
   });
 
   it("recomputes the placement when the window is resized", async () => {

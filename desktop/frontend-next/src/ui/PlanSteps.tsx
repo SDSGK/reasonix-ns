@@ -88,7 +88,10 @@ export function PlanSteps({ steps, state, port }: { steps: PlanStep[]; state: St
                 : mark === "now" && state === "waiting" ? null : i + 1}
             </span>
             <span className="plan-step-text">{proposed ? st.text : stepLabel(st)}</span>
-            {port && <button type="button" className="act plan-step-remove" data-action="plan.step-remove" data-target={key}
+            {/* Only a step still waiting its turn can be dropped. A finished
+                step is part of what happened, and the one in hand is running;
+                removing either would rewrite history mid-flight. */}
+            {port && mark === "todo" && <button type="button" className="act plan-step-remove" data-action="plan.step-remove" data-target={key}
               aria-label={t("plan.step.remove")} title={t("plan.step.remove")}
               style={{ flex: "none", padding: "0 4px", marginInlineStart: "auto" }}
               onClick={() => removePlanStep(key, st.text, port)}>

@@ -25,16 +25,21 @@ beforeEach(() => { resetRemovedSteps(); steer.mockClear(); });
 afterEach(() => { cleanup(); resetRemovedSteps(); vi.restoreAllMocks(); });
 
 describe("manually removing a plan step", () => {
-  it("draws a remove control on every row in both views", () => {
+  it("offers removal only on pending steps, not completed or in-progress ones", () => {
     const view = render(<>
       <div data-testid="card"><Plan steps={steps} port={port} /></div>
       <div data-testid="peek"><PlanSteps steps={steps} state="moving" port={port} /></div>
     </>);
     const card = view.getByTestId("card");
     const peek = view.getByTestId("peek");
-    expect(card.querySelectorAll('[data-action="plan.step-remove"]')).toHaveLength(4);
-    expect(peek.querySelectorAll('[data-action="plan.step-remove"]')).toHaveLength(4);
-    expect(within(card).getAllByRole("button", { name: "移除该步" })).toHaveLength(4);
+    // A, B (done) and C (in hand) cannot be removed; only D (pending) can.
+    for (const root of [card, peek]) {
+      expect(root.querySelectorAll('[data-action="plan.step-remove"]')).toHaveLength(1);
+      expect(root.querySelector('[data-target="D"]')).toBeTruthy();
+      expect(root.querySelector('[data-target="A"]')).toBeNull();
+      expect(root.querySelector('[data-target="C"]')).toBeNull();
+    }
+    expect(within(card).getAllByRole("button", { name: "移除该步" })).toHaveLength(1);
   });
 
   it("removes the clicked step from both views and recomputes done / total", () => {
@@ -46,12 +51,13 @@ describe("manually removing a plan step", () => {
     const peek = view.getByTestId("peek");
     expect(card.querySelector(".lbl .c")?.textContent).toBe("2 / 4");
 
-    fireEvent.click(btn(card, "B"));
+    fireEvent.click(btn(card, "D"));
 
-    expect(card.querySelector(".lbl .c")?.textContent).toBe("1 / 3");
-    expect(card.textContent).not.toContain("B");
+    // D was pending: done stays two, total drops to three.
+    expect(card.querySelector(".lbl .c")?.textContent).toBe("2 / 3");
+    expect(card.textContent).not.toContain("D");
     expect(peek.querySelectorAll(".plan-step")).toHaveLength(3);
-    expect(peek.textContent).not.toContain("B");
+    expect(peek.textContent).not.toContain("D");
     // The step in hand is recomputed on the remaining rows, not the old index.
     expect(card.querySelectorAll(".s[data-now]")).toHaveLength(1);
   });
@@ -64,22 +70,22 @@ describe("manually removing a plan step", () => {
     const card = view.getByTestId("card");
     const peek = view.getByTestId("peek");
 
-    fireEvent.click(btn(peek, "A"));
+    fireEvent.click(btn(peek, "D"));
 
-    // A was a completed step, so both done and total drop by one.
-    expect(card.querySelector(".lbl .c")?.textContent).toBe("1 / 3");
-    expect(card.textContent).not.toContain("A");
+    // D was the pending step; done stays two while total drops to three.
+    expect(card.querySelector(".lbl .c")?.textContent).toBe("2 / 3");
+    expect(card.textContent).not.toContain("D");
     expect(peek.querySelectorAll(".plan-step")).toHaveLength(3);
   });
 
   it("silently notifies the model with a host-authored steer, never a user turn", () => {
     const view = render(<Plan steps={steps} port={port} />);
-    fireEvent.click(btn(view.container, "B"));
+    fireEvent.click(btn(view.container, "D"));
 
     expect(steer).toHaveBeenCalledTimes(1);
     const [text, opts] = steer.mock.calls[0]!;
     expect(text).toContain("用户手动取消了该计划步");
-    expect(text).toContain("B");
+    expect(text).toContain("D");
     expect(opts).toEqual({ origin: "host" });
     // The notice is never painted as a visible message or composer draft.
     expect(document.body.textContent).not.toContain("用户手动取消了该计划步");

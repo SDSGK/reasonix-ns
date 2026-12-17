@@ -73,7 +73,9 @@ export function Plan({ steps, shownElsewhere, paused, port }: {
               <span className="t">
                 <span className="ln">{stepLabel(st)}</span>
               </span>
-              {port && <button type="button" className="act s-remove" data-action="plan.step-remove" data-target={key}
+              {/* Done steps are history and the one in hand is running; only a
+                  step still waiting its turn may be taken out of the plan. */}
+              {port && !stepDone(st) && i !== now && <button type="button" className="act s-remove" data-action="plan.step-remove" data-target={key}
                 aria-label={t("plan.step.remove")} title={t("plan.step.remove")}
                 style={{ flex: "none", marginInlineStart: "auto" }}
                 onClick={() => removePlanStep(key, st.text, port)}>
