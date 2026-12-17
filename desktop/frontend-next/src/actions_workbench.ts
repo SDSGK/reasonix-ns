@@ -68,6 +68,8 @@ export const WORKBENCH_ACTIONS: UIAction[] = [
   { id: "fileop.delete", kind: "kernel-mutation", target: "entity", proof: "authority-effect" },
   { id: "fileop.mkdir", kind: "kernel-mutation", target: "entity", proof: "authority-effect" },
   { id: "fileop.touch", kind: "kernel-mutation", target: "entity", proof: "authority-effect" },
+  { id: "fileop.name", kind: "view", target: "entity", proof: "interaction" },
+  { id: "fileop.name.save", kind: "kernel-mutation", target: "entity", proof: "authority-effect" },
 
   { id: "workbench.menu", kind: "view", target: "entity", proof: "interaction" },
   { id: "workspace.root-menu", kind: "view", target: "none", proof: "interaction" },

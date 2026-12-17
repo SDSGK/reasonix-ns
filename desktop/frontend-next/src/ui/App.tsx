@@ -21,6 +21,7 @@ import { feedbackEntryTab } from "./feedbackentry";
 import { FEEDBACK_RETIRED } from "../feedbackchannel";
 import { noteFault } from "./fault";
 import { ToastStack } from "./ToastStack";
+import { FileOpPromptHost } from "./FileOpPrompt";
 import { useLinkRouting } from "./links";
 import { Pane, type PaneReport } from "./Pane";
 import { clearDraftForSession } from "./drafts";
@@ -788,6 +789,7 @@ export function App({ hub }: { hub: HubPort }) {
       )}
 
       <ToastStack onFeedback={() => setFeedback("send")} port={machinePort} idle={!running} look={look} onLook={onLook} />
+      <FileOpPromptHost />
 
       {!FEEDBACK_RETIRED && feedback && activePort && (
         <Feedback port={machinePort} tab={feedback} onClose={() => setFeedback(null)} onError={setError} onUnread={setFeedbackUnread} unread={feedbackUnread} />

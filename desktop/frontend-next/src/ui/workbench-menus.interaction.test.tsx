@@ -37,7 +37,7 @@ describe("the workbench menus, as the WB-Menus board draws them", () => {
     expect(actions).toContain("fileop.mkdir");
     expect(actions).toContain("fileop.touch");
     await userEvent.click(screen.getByRole("menuitem", { name: "新建文件" }));
-    expect(onFileOp).toHaveBeenCalledWith("touch", "docs/a.md");
+    expect(onFileOp).toHaveBeenCalledWith("touch", "docs/a.md", { x: 0, y: 0 });
     await userEvent.click(screen.getByRole("menuitem", { name: "移到回收站" }));
     expect(onFileOp).toHaveBeenCalledWith("delete", "docs/a.md");
     // Paste targets the file's containing folder, not the file itself.

@@ -1,0 +1,33 @@
+/* A small name box by the pointer for new file / rename. Enter saves, Esc or
+   clicking away cancels; the input is focused and selected on open. */
+.fileop-prompt {
+  position: fixed;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  width: 240px;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--page);
+  color: var(--text);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--page, #000) 35%, transparent);
+}
+.fileop-prompt-input {
+  flex: 1 1 auto; min-width: 0; height: 26px; padding: 0 8px;
+  border: 1px solid var(--border); border-radius: var(--r-xs);
+  background: var(--raised); color: var(--text);
+  font: var(--w-reg) var(--fs-meta) var(--mono); outline: none;
+}
+.fileop-prompt-input:focus { border-color: var(--focus); }
+.fileop-prompt-go {
+  flex: 0 0 auto; width: 26px; height: 26px; padding: 0;
+  display: grid; place-items: center;
+  border: 1px solid var(--hair); border-radius: var(--r-xs);
+  background: transparent; color: var(--muted); cursor: pointer;
+}
+.fileop-prompt-go:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
+.fileop-prompt-go:disabled { opacity: .4; cursor: default; }
+.fileop-prompt-go .studio-icon { width: 14px; height: 14px; }

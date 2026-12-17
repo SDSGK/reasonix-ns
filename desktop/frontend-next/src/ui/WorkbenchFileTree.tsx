@@ -16,7 +16,7 @@ export function WorkbenchFileTree({ rows, collapsed, workspaceRoot, changes, cur
   onFolder: (path: string) => void;
   onFile: (path: string) => void;
   onMenu: (e: MouseEvent<HTMLElement>, path: string, folder: boolean) => void;
-  onNewFile?: () => void;
+  onNewFile?: (at: { x: number; y: number }) => void;
 }) {
   const status = useMemo(() => new Map(changes.map((c) => [c.path, c.status])), [changes]);
   const [folded, setFolded] = useState(false);
@@ -30,7 +30,8 @@ export function WorkbenchFileTree({ rows, collapsed, workspaceRoot, changes, cur
       <span>{t("common.files")}</span>
       {onNewFile && (
         <button type="button" className="workbench-files-new" data-action="fileop.touch" data-target=""
-          aria-label={t("workbench.fileop.new_file")} title={t("workbench.fileop.new_file")} onClick={onNewFile}>
+          aria-label={t("workbench.fileop.new_file")} title={t("workbench.fileop.new_file")}
+          onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); onNewFile?.({ x: r.left, y: r.bottom }); }}>
           <StudioIcon name="plus" />
         </button>
       )}

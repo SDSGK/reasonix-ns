@@ -860,7 +860,7 @@ export function WorkbenchPanel({
                 )}
                 <WorkbenchFileTree rows={rows} collapsed={collapsed} workspaceRoot={workspaceRoot} changes={changes}
                   current={active?.kind === "file" ? active.path : ""} onFolder={(path) => void toggleFolder(path)} onFile={openFile} onMenu={offerMenu}
-                  onNewFile={() => ops.onFileOp("touch", "")} />
+                  onNewFile={(at) => ops.onFileOp("touch", "", at)} />
               </>
             ) : (
               <WorkbenchGit
@@ -885,7 +885,7 @@ export function WorkbenchPanel({
           {menu?.scope === scope && shown && (
             <WorkbenchFileMenu key={menu.id} menu={menu} root={workspaceRoot}
               revealable={revealable} platform={platform} onReveal={reveal} onAddToChat={onAddToChat} onClose={closeMenu}
-              onFileOp={(a, p) => ops.onFileOp(a, p)} canPaste={ops.canPaste} onPaste={ops.onPaste} />
+              onFileOp={(a, p, at) => ops.onFileOp(a, p, at)} canPaste={ops.canPaste} onPaste={ops.onPaste} />
           )}
         </aside>
       </div>

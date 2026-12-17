@@ -4,6 +4,7 @@ import { t } from "../i18n";
 import { reason } from "../i18n/kernel";
 import { refreshFileTrees } from "./fileTreeRefresh";
 import { pushNote } from "../state/toasts";
+import { askName } from "./FileOpPrompt";
 
 type Action = "copy" | "cut" | "rename" | "delete" | "mkdir" | "touch";
 
@@ -46,41 +47,45 @@ export function useFileOps(port: AgentPort, root: string, onError?: (text: strin
     }
   }, [root, fail]);
 
-  const onFileOp = useCallback((action: Action, path: string) => {
+  const onFileOp = useCallback((action: Action, path: string, at?: { x: number; y: number }) => {
     // A trailing slash on a create action means "this row is a folder": the
     // new entry goes inside it. Renames/deletes keep the exact path.
     const dir = (action === "mkdir" || action === "touch") && path.endsWith("/");
     const clean = dir ? path.slice(0, -1) : path;
     const parent = dir ? clean : (clean.includes("/") ? clean.slice(0, clean.lastIndexOf("/")) : "");
     const name = clean.split("/").at(-1) ?? clean;
+    const point = at ?? { x: 0, y: 0 };
     switch (action) {
       case "copy":
       case "cut":
         setClipboard({ root, path, cut: action === "cut" });
         pushNote(t("workbench.fileop.copied"));
         break;
-      case "rename": {
-        const next = window.prompt(t("workbench.fileop.rename"), name);
-        if (!next || next === name) return;
-        void run({ action: "rename", path, to: parent ? `${parent}/${next}` : next });
+      case "rename":
+        askName({
+          title: t("workbench.fileop.rename"), initial: name, ...point,
+          submit: (next) => {
+            if (next === name) return;
+            void run({ action: "rename", path, to: parent ? `${parent}/${next}` : next });
+          },
+        });
         break;
-      }
       case "delete":
         // Trash first; a conflict from the op is what escalates the question.
         if (window.confirm(t("workbench.fileop.delete_ask", { name }))) void run({ action: "delete", path });
         break;
-      case "mkdir": {
-        const dir = window.prompt(t("workbench.fileop.new_folder"), "");
-        if (!dir) return;
-        void run({ action: "mkdir", path: parent, name: dir });
+      case "mkdir":
+        askName({
+          title: t("workbench.fileop.new_folder"), initial: "", ...point,
+          submit: (folder) => void run({ action: "mkdir", path: parent, name: folder }),
+        });
         break;
-      }
-      case "touch": {
-        const file = window.prompt(t("workbench.fileop.new_file"), "");
-        if (!file) return;
-        void run({ action: "touch", path: parent, name: file });
+      case "touch":
+        askName({
+          title: t("workbench.fileop.new_file"), initial: "", ...point,
+          submit: (file) => void run({ action: "touch", path: parent, name: file }),
+        });
         break;
-      }
     }
   }, [root, run]);
 

@@ -7,9 +7,10 @@ import { boot, STORAGE } from "../i18n";
 import { MockPort } from "../port/mock";
 import type { WorkspaceChange } from "../port/port";
 import { WorkbenchPanel } from "./WorkbenchPanel";
+import { FileOpPromptHost, resetNameAsk } from "./FileOpPrompt";
 
 beforeEach(() => { localStorage.setItem(STORAGE, "zh"); boot(); });
-afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); resetNameAsk(); });
 
 const changes: WorkspaceChange[] = [{ path: "a.ts", status: "M" }, { path: "b.ts", status: "M" }];
 
@@ -51,14 +52,14 @@ it("switches the explorer between files, changes and commit history", async () =
 it("creates a file at the workspace root from the file tree title bar", async () => {
   const port = new MockPort();
   const op = vi.spyOn(port, "workspaceOp").mockResolvedValue({ action: "touch", path: "root.txt", to: "" });
-  const prompt = vi.spyOn(window, "prompt").mockReturnValue("root.txt");
-  const view = render(<WorkbenchPanel port={port} tabs={[]} manual shown scheme="light" changes={[]}
-    onCloseManual={vi.fn()} onSurfaces={vi.fn()} onExternal={vi.fn()} />);
-  const btn = view.container.querySelector<HTMLButtonElement>(".workbench-files-head .workbench-files-new")!;
+  render(<><WorkbenchPanel port={port} tabs={[]} manual shown scheme="light" changes={[]}
+    onCloseManual={vi.fn()} onSurfaces={vi.fn()} onExternal={vi.fn()} /><FileOpPromptHost /></>);
+  const btn = document.querySelector<HTMLButtonElement>(".workbench-files-head .workbench-files-new")!;
   expect(btn).toBeTruthy();
   expect(btn.getAttribute("aria-label")).toContain("新建文件");
   await userEvent.click(btn);
-  expect(prompt).toHaveBeenCalled();
+  const input = await waitFor(() => document.querySelector<HTMLInputElement>(".fileop-prompt-input")!);
+  await userEvent.type(input, "root.txt{enter}");
   await waitFor(() => expect(op).toHaveBeenCalledWith(
     expect.objectContaining({ action: "touch", path: "", name: "root.txt" }), expect.anything(),
   ));

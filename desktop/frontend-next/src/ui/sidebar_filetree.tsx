@@ -161,7 +161,7 @@ const SidebarFileTree = memo(function SidebarFileTree({ port, root, drafts, onOp
       {!rows.length && !failure && <p className="workbench-no-files">{t("workbench.no_matching_files")}</p>}
       {menu && <WorkbenchFileMenu menu={menu} root={root} revealable={false} platform=""
         onReveal={() => {}} onClose={() => setMenu(null)}
-        onFileOp={(a, p) => ops.onFileOp(a, p)} canPaste={ops.canPaste}
+        onFileOp={(a, p, at) => ops.onFileOp(a, p, at)} canPaste={ops.canPaste}
         onPaste={(target) => ops.onPaste(target)} />}
     </div>
   );
