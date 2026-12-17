@@ -140,6 +140,8 @@ func (s *Server) workspaceOp(w http.ResponseWriter, r *http.Request) {
 	switch in.Action {
 	case "mkdir":
 		s.opMkdir(w, r, root, in)
+	case "touch":
+		s.opTouch(w, root, in)
 	case "copy", "move", "rename":
 		s.opTransfer(w, root, in)
 	case "delete":
@@ -181,6 +183,43 @@ func (s *Server) opMkdir(w http.ResponseWriter, _ *http.Request, root string, in
 		return
 	}
 	writeJSON(w, opResult{Action: "mkdir", Path: targetRel})
+}
+
+// opTouch creates an empty file. An empty path means the workspace root, so a
+// top-level file is possible; the same name and confinement checks as mkdir
+// keep it inside the granted root and refuse an existing entry.
+func (s *Server) opTouch(w http.ResponseWriter, root string, in opRequest) {
+	parentRel := ""
+	if strings.TrimSpace(in.Path) != "" {
+		var err error
+		parentRel, err = opRel(in.Path)
+		if err != nil {
+			refuse(w, http.StatusBadRequest, "workspace.op_outside", err.Error(), nil)
+			return
+		}
+	}
+	name, err := opName(in.Name)
+	if err != nil {
+		refuse(w, http.StatusBadRequest, "workspace.op_bad_name", err.Error(), nil)
+		return
+	}
+	targetRel := joinRel(parentRel, name)
+	abs, err := confineWrite(root, targetRel)
+	if err != nil {
+		refuse(w, http.StatusForbidden, "workspace.op_outside", err.Error(), nil)
+		return
+	}
+	if _, err := os.Lstat(abs); err == nil {
+		refuse(w, http.StatusConflict, "workspace.op_exists", errOpExists.Error(), nil)
+		return
+	}
+	f, err := os.OpenFile(abs, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		refuse(w, http.StatusInternalServerError, "workspace.op_failed", err.Error(), nil)
+		return
+	}
+	_ = f.Close()
+	writeJSON(w, opResult{Action: "touch", Path: targetRel})
 }
 
 func (s *Server) opTransfer(w http.ResponseWriter, root string, in opRequest) {

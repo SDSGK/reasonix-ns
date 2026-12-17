@@ -5,7 +5,7 @@ import { reason } from "../i18n/kernel";
 import { refreshFileTrees } from "./fileTreeRefresh";
 import { pushNote } from "../state/toasts";
 
-type Action = "copy" | "cut" | "rename" | "delete" | "mkdir";
+type Action = "copy" | "cut" | "rename" | "delete" | "mkdir" | "touch";
 
 // One clipboard for both trees: copy here, paste there. It is a subscribed
 // store so a copy in the sidebar makes 粘贴 appear in the workbench menu too.
@@ -47,8 +47,12 @@ export function useFileOps(port: AgentPort, root: string, onError?: (text: strin
   }, [root, fail]);
 
   const onFileOp = useCallback((action: Action, path: string) => {
-    const parent = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
-    const name = path.split("/").at(-1) ?? path;
+    // A trailing slash on a create action means "this row is a folder": the
+    // new entry goes inside it. Renames/deletes keep the exact path.
+    const dir = (action === "mkdir" || action === "touch") && path.endsWith("/");
+    const clean = dir ? path.slice(0, -1) : path;
+    const parent = dir ? clean : (clean.includes("/") ? clean.slice(0, clean.lastIndexOf("/")) : "");
+    const name = clean.split("/").at(-1) ?? clean;
     switch (action) {
       case "copy":
       case "cut":
@@ -68,7 +72,13 @@ export function useFileOps(port: AgentPort, root: string, onError?: (text: strin
       case "mkdir": {
         const dir = window.prompt(t("workbench.fileop.new_folder"), "");
         if (!dir) return;
-        void run({ action: "mkdir", path, name: dir });
+        void run({ action: "mkdir", path: parent, name: dir });
+        break;
+      }
+      case "touch": {
+        const file = window.prompt(t("workbench.fileop.new_file"), "");
+        if (!file) return;
+        void run({ action: "touch", path: parent, name: file });
         break;
       }
     }

@@ -89,6 +89,7 @@ export const WORKBENCH: Messages = {
   "workbench.fileop.cut": { zh: "剪切文件", en: "Cut file" },
   "workbench.fileop.rename": { zh: "重命名", en: "Rename" },
   "workbench.fileop.new_folder": { zh: "新建文件夹", en: "New folder" },
+  "workbench.fileop.new_file": { zh: "新建文件", en: "New file" },
   "workbench.fileop.delete_to_trash": { zh: "移到回收站", en: "Move to trash" },
   "workbench.fileop.trash_failed_ask": { zh: "无法移入回收站，是否永久删除？此操作不可恢复。", en: "Could not move to trash. Delete permanently? This cannot be undone." },
   "workbench.fileop.delete_ask": { zh: "确定删除「{name}」？会先移入回收站，可恢复。", en: "Delete “{name}”? It moves to the trash first and can be restored." },

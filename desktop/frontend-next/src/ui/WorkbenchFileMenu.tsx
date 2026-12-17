@@ -21,7 +21,7 @@ export function WorkbenchFileMenu({ menu, root, revealable, platform, onReveal, 
   menu: FileMenu; root: string; revealable: boolean; platform: string;
   onReveal: (path: string) => void; onAddToChat?: (reference: string) => void; onClose: () => void;
   onOpen?: (path: string) => void;
-  onFileOp?: (action: "copy" | "cut" | "rename" | "delete" | "mkdir", path: string) => void;
+  onFileOp?: (action: "copy" | "cut" | "rename" | "delete" | "mkdir" | "touch", path: string) => void;
   canPaste?: boolean; onPaste?: (target: string) => void;
 }) {
   const [state, setState] = useState<"idle" | "copying" | "failed">("idle");
@@ -116,8 +116,11 @@ export function WorkbenchFileMenu({ menu, root, revealable, platform, onReveal, 
         <button role="menuitem" data-action="fileop.delete" data-target={menu.path} onClick={() => { close(); onFileOp("delete", menu.path); }}>
           <StudioIcon name="trash" /><span>{t("workbench.fileop.delete_to_trash")}</span>
         </button>
-        <button role="menuitem" data-action="fileop.mkdir" data-target={menu.path} onClick={() => { close(); onFileOp("mkdir", menu.path); }}>
+        <button role="menuitem" data-action="fileop.mkdir" data-target={menu.path} onClick={() => { close(); onFileOp("mkdir", menu.folder ? menu.path + "/" : menu.path); }}>
           <StudioIcon name="folder" /><span>{t("workbench.fileop.new_folder")}</span>
+        </button>
+        <button role="menuitem" data-action="fileop.touch" data-target={menu.path} onClick={() => { close(); onFileOp("touch", menu.folder ? menu.path + "/" : menu.path); }}>
+          <StudioIcon name="file" /><span>{t("workbench.fileop.new_file")}</span>
         </button>
       </>}
       {(revealable || (onOpen && !menu.folder)) && <hr />}

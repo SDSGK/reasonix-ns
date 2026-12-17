@@ -55,3 +55,30 @@ describe("file-tree operations", () => {
     expect(op).not.toHaveBeenCalled();
   });
 });
+
+describe("new file", () => {
+  it("creates an empty file at the workspace root from an empty path", async () => {
+    const prompt = vi.spyOn(window, "prompt").mockReturnValue("notes.md");
+    const op = vi.fn().mockResolvedValue({ action: "touch", path: "notes.md" });
+    function New() {
+      const ops = useFileOps(portWith(op), "/proj");
+      return <button onClick={() => ops.onFileOp("touch", "")}>new</button>;
+    }
+    const view = render(<New />);
+    await act(async () => { view.container.querySelector("button")!.click(); });
+    expect(prompt).toHaveBeenCalled();
+    expect(op).toHaveBeenCalledWith({ action: "touch", path: "", name: "notes.md" }, "/proj");
+  });
+
+  it("creates inside a folder when the row is a folder (trailing slash)", async () => {
+    vi.spyOn(window, "prompt").mockReturnValue("a.md");
+    const op = vi.fn().mockResolvedValue({ action: "touch", path: "docs/a.md" });
+    function New() {
+      const ops = useFileOps(portWith(op), "/proj");
+      return <button onClick={() => ops.onFileOp("touch", "docs/")}>new</button>;
+    }
+    const view = render(<New />);
+    await act(async () => { view.container.querySelector("button")!.click(); });
+    expect(op).toHaveBeenCalledWith({ action: "touch", path: "docs", name: "a.md" }, "/proj");
+  });
+});

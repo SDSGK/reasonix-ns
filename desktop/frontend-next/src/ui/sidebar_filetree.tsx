@@ -131,7 +131,15 @@ const SidebarFileTree = memo(function SidebarFileTree({ port, root, drafts, onOp
     else void toggle(row.path);
   };
   return (
-    <div className="sidebar-filelist">
+    <div className="sidebar-filelist"
+      data-action-contextmenu="workspace.root-menu"
+      onContextMenu={(e) => {
+        // Right-clicking the empty area (not a file row) targets the project
+        // root, so a top-level file/folder can be created there.
+        if ((e.target as HTMLElement).closest(".workbench-tree-row")) return;
+        e.preventDefault();
+        setMenu({ path: "", folder: true, x: e.clientX, y: e.clientY, anchor: e.currentTarget, id: Date.now() });
+      }}>
       {failure && <p className="sidebar-file-error" role="alert">{failure}</p>}
       {rows.map((row) => (
         <button key={`${row.kind}:${row.path}`} type="button"

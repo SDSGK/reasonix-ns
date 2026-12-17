@@ -84,7 +84,7 @@ export interface ChangeDiff {
 }
 
 export interface WorkspaceOpRequest {
-  action: "copy" | "move" | "rename" | "delete" | "mkdir";
+  action: "copy" | "move" | "rename" | "delete" | "mkdir" | "touch";
   path: string;
   to?: string;
   name?: string;

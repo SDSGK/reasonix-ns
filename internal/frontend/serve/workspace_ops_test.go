@@ -101,3 +101,30 @@ func TestWorkspaceOpRefusesSymlinkEscape(t *testing.T) {
 		t.Fatalf("symlink escape was accepted: %+v", why)
 	}
 }
+
+func TestWorkspaceOpTouchCreatesEmptyFile(t *testing.T) {
+	srv, work, _, _ := grantedFileServer(t)
+	// Top-level file from an empty path, then a file inside a folder.
+	if status, _, why := opOf(t, srv, `{"action":"touch","path":"","name":"new.md"}`); status != http.StatusOK {
+		t.Fatalf("touch root: %d %+v", status, why)
+	}
+	if st, err := os.Stat(filepath.Join(work, "new.md")); err != nil || st.Size() != 0 {
+		t.Fatalf("new.md not created empty: %v %v", st, err)
+	}
+	if status, _, why := opOf(t, srv, `{"action":"mkdir","path":"","name":"d"}`); status != http.StatusOK {
+		t.Fatalf("mkdir: %d %+v", status, why)
+	}
+	if status, _, why := opOf(t, srv, `{"action":"touch","path":"d","name":"nested.md"}`); status != http.StatusOK {
+		t.Fatalf("touch folder: %d %+v", status, why)
+	}
+	if _, err := os.Stat(filepath.Join(work, "d", "nested.md")); err != nil {
+		t.Fatalf("nested.md not created: %v", err)
+	}
+	// Existing name and escaping path are refused.
+	if status, _, _ := opOf(t, srv, `{"action":"touch","path":"","name":"new.md"}`); status != http.StatusConflict {
+		t.Fatalf("touch existing: want 409, got %d", status)
+	}
+	if status, _, _ := opOf(t, srv, `{"action":"touch","path":"..","name":"x.md"}`); status == http.StatusOK {
+		t.Fatal("touch escaping path was accepted")
+	}
+}
