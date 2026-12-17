@@ -147,3 +147,17 @@ describe("composer expand float keeps the layer contract", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 });
+
+describe("held paste/quote edit dialog height", () => {
+  it("uses the same generous height as the expand editor", () => {
+    // Three panels share one opening rule; find the edit-specific one that
+    // overrides height, not the shared block cssRule() would return first.
+    const all = readFileSync(EXPAND_CSS, "utf8");
+    // The height override is the last .composer-edit-panel block.
+    const at = all.lastIndexOf(".composer-edit-panel {");
+    expect(all.slice(at, at + 200)).toContain("height: 60vh");
+    const area = cssRule(".composer-edit-panel .composer-edit-textarea");
+    expect(area).toContain("flex: 1 1 auto");
+    expect(area).toContain("min-height: 0");
+  });
+});

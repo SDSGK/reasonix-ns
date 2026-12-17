@@ -56,6 +56,13 @@
 }
 .composer-held-panel,
 .composer-edit-panel { width: min(720px, calc(100vw - 48px)); }
+/* The paste/quote edit dialog uses the same generous height as the expand
+   editor, so a long held paste is not squeezed into a short box. */
+.composer-edit-panel {
+  height: 60vh;
+  max-height: calc(100vh - 48px);
+}
+.composer-edit-panel .composer-edit-textarea { flex: 1 1 auto; min-height: 0; max-height: none; }
 
 /* 悬浮面板在输入区外、紧贴其上沿；左侧留出图标通道，图标不被面板盖住。
    fixed 让面板脱离 backdrop 的 grid 居中，held/edit 两层仍照旧居中。 */
