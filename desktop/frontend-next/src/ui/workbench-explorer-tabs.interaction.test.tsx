@@ -50,7 +50,7 @@ it("switches the explorer between files, changes and commit history", async () =
 
 it("creates a file at the workspace root from the file tree title bar", async () => {
   const port = new MockPort();
-  const op = vi.spyOn(port, "workspaceOp").mockResolvedValue({ action: "touch", path: "root.txt" });
+  const op = vi.spyOn(port, "workspaceOp").mockResolvedValue({ action: "touch", path: "root.txt", to: "" });
   const prompt = vi.spyOn(window, "prompt").mockReturnValue("root.txt");
   const view = render(<WorkbenchPanel port={port} tabs={[]} manual shown scheme="light" changes={[]}
     onCloseManual={vi.fn()} onSurfaces={vi.fn()} onExternal={vi.fn()} />);
