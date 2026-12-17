@@ -3,6 +3,7 @@ import "../styles/modelconfig.css";
 import type { ModelLimit, ModelRate } from "../port/port";
 import { digits, shortId, type LimitText } from "./ModelLimits";
 import { blank, checkedProblem, decimal, incomplete, sourceProblem, type PriceText } from "./ModelPrices";
+import { ContextWindowField } from "./ContextWindowField";
 
 const CURRENCIES = ["CNY", "USD"] as const;
 const hostOf = (src: string) => { try { return new URL(src).host; } catch { return ""; } };
@@ -46,22 +47,24 @@ export function ModelConfig({
               <div className="mc-name"><span className="me-name" title={model}>{labels?.[model] ?? shortId(model)}</span></div>
               <div className="mc-section mc-basic">
                 <span className="mc-section-title">{t("models.basic_settings")}</span>
-                <span className="unit-field">
-                  <input
-                    data-action="provider.draft" data-value="model-window"
-                    aria-label={t("models.context_window_for_model", { model })} inputMode="numeric" value={lim.win}
+                <div className="mc-field">
+                  <span className="mc-field-label">{t("common.context_window")}</span>
+                  <ContextWindowField value={lim.win}
+                    onChange={(tokens) => setLimit(model, { win: tokens })}
+                    label={t("models.context_window_for_model", { model })}
                     placeholder={from?.contextWindow ? t("models.inherits_n", { n: from.contextWindow.toLocaleString("en-US") }) : t("models.inherits_not_declared")}
-                    onChange={(e) => setLimit(model, { win: digits(e.target.value) })}
-                  /><i>{t("common.window")}</i>
-                </span>
-                <span className="unit-field">
-                  <input
-                    data-action="provider.draft" data-value="model-max-output"
-                    aria-label={t("models.max_output_for_model", { model })} inputMode="numeric" value={lim.out}
-                    placeholder={from?.maxOutputTokens && from.maxOutputTokens > 0 ? t("models.inherits_n", { n: from.maxOutputTokens.toLocaleString("en-US") }) : t("models.inherits_automatic")}
-                    onChange={(e) => setLimit(model, { out: digits(e.target.value) })}
-                  /><i>{t("common.output")}</i>
-                </span>
+                    action="provider.draft" dataValue="model-window" />
+                </div>
+                <div className="mc-field">
+                  <span className="mc-field-label">{t("models.maximum_output")}</span>
+                  <span className="unit-field context-window-field">
+                    <input data-action="provider.draft" data-value="model-max-output"
+                      aria-label={t("models.max_output_for_model", { model })} inputMode="numeric" value={lim.out}
+                      placeholder={from?.maxOutputTokens && from.maxOutputTokens > 0 ? t("models.inherits_n", { n: from.maxOutputTokens.toLocaleString("en-US") }) : t("models.inherits_automatic")}
+                      onChange={(e) => setLimit(model, { out: digits(e.target.value) })} />
+                    <i>{t("common.tokens_short")}</i>
+                  </span>
+                </div>
               </div>
               <div className="mc-section mc-price">
                 <span className="mc-section-title">{t("models.optional_price_settings")}</span>

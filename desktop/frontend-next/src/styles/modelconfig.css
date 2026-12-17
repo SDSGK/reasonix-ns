@@ -1,14 +1,28 @@
 /* 合并后的模型配置：每个模型一行，基本设置与可选价格共用同一个模型名。 */
 .addp .mc-group { margin-top: 14px }
 .addp .mc-list { max-height: none }
-.addp .mc-row { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--hair) }
+.addp .mc-row { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--hair) }
 .addp .mc-name .me-name { font: var(--w-semi) var(--fs-ui) var(--mono); color: var(--text) }
-.addp .mc-section { display: grid; grid-template-columns: 150px 150px; align-items: center; gap: 6px 10px }
+/* 基本设置：两列均分、占满整行，每列 = 标签 + (输入框 单位 转换后大小)。 */
+.addp .mc-section { display: grid; gap: 8px 16px }
+.addp .mc-basic { grid-template-columns: repeat(2, minmax(0, 1fr)) }
 .addp .mc-section-title { grid-column: 1 / -1; font: var(--w-med) var(--fs-meta) var(--ui); color: var(--faint) }
+.addp .mc-field { display: flex; flex-direction: column; gap: 4px; min-width: 0 }
+.addp .mc-field-label { font: var(--w-reg) var(--fs-meta) var(--ui); color: var(--text) }
+.addp .mc-field .context-window-field { display: flex; width: 100% }
+.addp .mc-field .context-window-field input { flex: 1 1 auto; min-width: 0 }
+.addp .mc-field .context-window-field select { flex: 0 0 auto }
+.addp .mc-field .context-window-field i { flex: 0 0 auto; white-space: nowrap }
+/* 可选价格：四列均分整行，输入框拉宽到能用满右侧空间。 */
 .addp .mc-price-unit { grid-column: 1 / -1; font: var(--w-reg) var(--fs-meta) var(--ui); color: var(--ghost) }
-.addp .mc-price-fields { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: center; gap: 6px 10px }
+.addp .mc-price-fields { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: end; gap: 8px 16px }
+.addp .mc-price-fields .unit-field { width: 100% }
+.addp .mc-price-fields .unit-field input { width: 100% }
+.addp .mc-price-fields select { width: 100%; min-width: 0 }
 .addp .mc-row :is(.mp-source, .mp-source-line, .why) { grid-column: 1 / -1 }
 .addp .mc-row select { font-family: var(--mono) }
 .addp .mc-row[data-own-limit] .mc-basic .unit-field:has(input:not(:placeholder-shown)) { border-color: var(--accent) }
 .addp .mc-row[data-own-price] .mc-price .unit-field:has(input:not(:placeholder-shown)) { border-color: var(--accent) }
-@media (max-width: 640px) { .addp .mc-section, .addp .mc-price-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) } }
+@media (max-width: 720px) {
+  .addp .mc-basic, .addp .mc-price-fields { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+}
