@@ -143,3 +143,12 @@ describe("a round's time to first token", () => {
   });
 });
 
+
+describe("a mid-turn steer in the trajectory", () => {
+  it("keeps its own kind instead of pretending to be a memory recall", () => {
+    const state = run([{ kind: "steer", text: "改做另一件事" } as WireEvent]);
+    expect(state.rows).toHaveLength(1);
+    expect(state.rows[0].kind).toBe("steer");
+    expect(line(state, 0)).toContain("改做另一件事");
+  });
+});

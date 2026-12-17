@@ -160,6 +160,7 @@ export const PANELS: Messages = {
   "panels.throughput_output": { zh: "吞吐（输出）", en: "Throughput (output)" },
   "panels.time_cumulative_activity": { zh: "累计活动 {time}", en: "{time} cumulative activity" },
   "panels.time_distribution": { zh: "时间分布", en: "Time distribution" },
+  "panels.steer_delivered": { zh: "插话", en: "Steer" },
   "panels.timeline": { zh: "时间轴", en: "Timeline" },
   "panels.timeline_zoom": { zh: "时间轴缩放", en: "Timeline zoom" },
   "panels.tokens": { zh: "令牌", en: "tokens" },

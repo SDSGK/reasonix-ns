@@ -259,7 +259,10 @@ function record(ev: WireEvent): Made | null {
       };
 
     case "steer":
-      return { kind: "memory_recall", payload: [{ t: "steer delivered · " }, { b: ev.text ?? "" }] };
+      // A mid-turn steer is a real event in the run, not a memory recall: the
+      // kernel emits it when an injected message is actually delivered, and
+      // the analysis needs to show it under its own name.
+      return { kind: "steer", payload: [{ t: "steer delivered · " }, { b: ev.text ?? "" }] };
 
     case "todo_progress": {
       const p = ev.todoProgress;

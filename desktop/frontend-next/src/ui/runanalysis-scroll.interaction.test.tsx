@@ -69,3 +69,80 @@ describe("运行分析 · 展开面板是唯一滚动面（计划45 + 12-16 双�
     expect(screen.getAllByRole("button", { name: /R1/ }).length).toBeGreaterThan(0);
   });
 });
+
+describe("运行分析 · 时间分布条的密集轮次（12-17）", () => {
+  const manyTurns: TrajRow[] = Array.from({ length: 12 }, (_, i) => ({
+    seq: i + 1, at: i * 10, dur: 3, turn: i + 1, kind: "model_round",
+    payload: [], subs: [], tool: "model",
+  }));
+  const fewTurns: TrajRow[] = manyTurns.slice(0, 5);
+
+  it("shows the turn number in each segment when there are ten or fewer turns", () => {
+    const { container } = render(<RunAnalysis rows={fewTurns} onSave={async () => null} onBack={() => {}} />);
+    const bar = container.querySelector(".run-budget-turns-bar")!;
+    expect(bar.hasAttribute("data-dense")).toBe(false);
+    expect(bar.querySelectorAll(".run-budget-turn > span").length).toBe(5);
+    expect(bar.querySelector(".run-budget-turn > span")!.textContent).toContain("第 1");
+  });
+
+  it("drops the in-bar label past ten turns but keeps it on hover", () => {
+    const { container } = render(<RunAnalysis rows={manyTurns} onSave={async () => null} onBack={() => {}} />);
+    const bar = container.querySelector(".run-budget-turns-bar")!;
+    expect(bar.hasAttribute("data-dense")).toBe(true);
+    expect(bar.querySelectorAll(".run-budget-turn > span").length).toBe(0);
+    // The reader still learns which turn a segment is by hovering.
+    const first = bar.querySelector(".run-budget-turn")!;
+    expect(first.getAttribute("title")).toContain("第 1");
+    expect(first.getAttribute("aria-label")).toContain("第 1");
+  });
+
+  it("clicking a segment opens that turn below and marks it open", () => {
+    const { container } = render(<RunAnalysis rows={manyTurns} onSave={async () => null} onBack={() => {}} />);
+    const seg = container.querySelector<HTMLButtonElement>('.run-budget-turn[data-target="7"]')!;
+    expect(seg).toBeTruthy();
+    fireEvent.click(seg);
+    const turn = container.querySelector<HTMLElement>('.run-turn[data-turn="7"]')!;
+    expect(turn.getAttribute("data-open")).toBe("");
+    expect(turn.querySelector<HTMLButtonElement>(".run-turn-summary")!.getAttribute("aria-expanded")).toBe("true");
+  });
+});
+
+describe("运行分析 · 插话记录（12-17）", () => {
+  const withSteer: TrajRow[] = [
+    { seq: 1, at: 0, turn: 1, kind: "turn_started", userText: "做 X", payload: [], subs: [] },
+    { seq: 2, at: 1, dur: 3, turn: 1, kind: "model_round", payload: [], subs: [], tool: "model" },
+    { seq: 3, at: 2, turn: 1, kind: "steer", payload: [{ t: "steer delivered · " }, { b: "改做 Y" }], subs: [] },
+  ];
+
+  it("lists a delivered steer in its turn, labelled as such", () => {
+    const { container } = render(<RunAnalysis rows={withSteer} onSave={async () => null} onBack={() => {}} />);
+    fireEvent.click(container.querySelector<HTMLButtonElement>('.run-turn-summary[data-target="1"]')!);
+    const body = container.querySelector(".run-turn-body")!;
+    expect(body.textContent).toContain("插话");
+    // The steer has no duration but is still a row, labelled 插话, not hidden.
+    const steerRow = [...body.querySelectorAll(".run-turn-activity li")]
+      .find((li) => li.textContent?.includes("插话"));
+    expect(steerRow).toBeTruthy();
+    // Its delivered text is in the inspect panel when the row is opened.
+    fireEvent.click(steerRow!.querySelector("button")!);
+    expect(body.textContent).toContain("改做 Y");
+  });
+});
+
+describe("运行分析 · 零时长活动不再被吞掉（12-17）", () => {
+  // A tool that ran in under a millisecond, or whose timing frame was absent,
+  // still happened. It must appear in the turn even though its duration is 0.
+  const zeroDur: TrajRow[] = [
+    { seq: 1, at: 0, turn: 1, kind: "turn_started", userText: "看图", payload: [], subs: [] },
+    { seq: 2, at: 1, turn: 1, kind: "tool", tool: "read_file", payload: [], subs: [] },
+    { seq: 3, at: 2, turn: 1, kind: "tool", tool: "view_image", payload: [], subs: [], dur: 0 },
+  ];
+
+  it("lists tool calls with no or zero duration in the turn's activity", () => {
+    const { container } = render(<RunAnalysis rows={zeroDur} onSave={async () => null} onBack={() => {}} />);
+    fireEvent.click(container.querySelector<HTMLButtonElement>('.run-turn-summary[data-target="1"]')!);
+    const body = container.querySelector(".run-turn-body")!;
+    expect(body.textContent).toContain("read_file");
+    expect(body.textContent).toContain("view_image");
+  });
+});

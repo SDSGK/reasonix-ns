@@ -7,7 +7,8 @@
  * wrap: the turn label is clipped on narrow ones and the hover title carries
  * the full breakdown. */
 .run-budget-turns-bar { height: 26px; }
-.run-budget-turns-bar .run-budget-turn { position: relative; display: flex; min-width: 3px; overflow: hidden; border-right: 1px solid color-mix(in srgb, var(--surface) 72%, transparent); }
+.run-budget-turns-bar .run-budget-turn { position: relative; display: flex; min-width: 3px; overflow: hidden; padding: 0; border: 0; border-right: 1px solid color-mix(in srgb, var(--surface) 72%, transparent); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.run-budget-turns-bar .run-budget-turn:hover, .run-budget-turns-bar .run-budget-turn:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; z-index: 1; }
 .run-budget-turns-bar .run-budget-turn:last-child { border-right: 0; }
 .run-budget-turns-bar .run-budget-turn > i { display: block; min-width: 0; height: 100%; background: var(--ra-color); }
 .run-budget-turns-bar .run-budget-turn > span {

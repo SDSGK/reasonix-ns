@@ -395,7 +395,7 @@ export const ACTIONS: UIAction[] = [
   // in two places, not two things a person can do.
   { id: "pane.view", kind: "view", target: "none", proof: "interaction" },
   { id: "analysis.signal", kind: "view", target: "entity", proof: "interaction" }, { id: "analysis.row", kind: "view", target: "entity", proof: "interaction" },
-  { id: "analysis.turn", kind: "view", target: "entity", proof: "interaction" }, { id: "analysis.copy", kind: "shell-native", target: "none", proof: "interaction" },
+  { id: "analysis.turn", kind: "view", target: "entity", proof: "interaction" }, { id: "analysis.turn-bar", kind: "view", target: "entity", proof: "interaction" }, { id: "analysis.copy", kind: "shell-native", target: "none", proof: "interaction" },
   { id: "analysis.raw-row", kind: "view", target: "entity", proof: "interaction" },
   // The agent's browser as a person watches it: which of its pages is drawn,
   // and the controls a person has over the page on screen. They reach the

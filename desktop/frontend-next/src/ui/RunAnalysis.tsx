@@ -13,9 +13,21 @@ const COLLAPSE_MS = 260;
 
 const isRecovery = (row: TrajRow) =>
   row.kind === "protocol_recovery" && /retry|discard|fail|error|recover/i.test(spanText(row.payload));
+// A steer is delivered with no duration of its own, but it changed what the
+// turn did, so it belongs in the turn's list beside the timed calls.
+const isSteer = (row: TrajRow) => row.kind === "steer";
+// Whether a row is a real step worth listing in the turn. Durations are not
+// the test: a tool that finished in under a millisecond still ran, and a round
+// whose timing frame was lost still produced a reply. Only the connective
+// tissue (turn markers, notices, bare events) is left out.
+const isActivity = (row: TrajRow) =>
+  !!row.tool || row.kind === "model_round" || isSteer(row) || isRecovery(row) ||
+  row.kind === "completion_report" || row.kind === "delegation_admission" ||
+  row.kind === "outcome_progress" || row.kind === "readiness_audit";
 
 const labelOf = (row: TrajRow) => {
   if (row.kind === "model_round") return t("panels.model_round");
+  if (isSteer(row)) return t("panels.steer_delivered");
   if (row.tool) return row.tool;
   return spanText(row.payload) || row.kind;
 };
@@ -81,9 +93,13 @@ const bucketLabel = (key: TurnBucket) =>
   t(key === "model" ? "common.models" : key === "tool" ? "common.tool" : key === "recovery" ? "common.retry" : "common.system");
 
 /** The time distribution is a single bar cut into one segment per user turn.
- *  A segment keeps its own bucket mix; the turn label rides on top and, when
- *  the segment is too narrow to read, a hover title carries the full detail. */
-function TurnBudgetBar({ turns }: { turns: TurnGroup[] }) {
+ *  A segment keeps its own bucket mix. With few turns the number rides on top;
+ *  past a dozen the segments are too narrow to read, so the label is dropped
+ *  from the bar and lives only in the hover title. Either way a click opens
+ *  that turn below and scrolls to it. */
+const DENSE_TURNS = 10;
+function TurnBudgetBar({ turns, onPick }: { turns: TurnGroup[]; onPick: (turn: number) => void }) {
+  const dense = turns.length > DENSE_TURNS;
   const shares = turns.map((group) => ({
     group,
     total: TURN_BUCKETS.reduce((n, key) => n + group.durations[key], 0),
@@ -91,7 +107,7 @@ function TurnBudgetBar({ turns }: { turns: TurnGroup[] }) {
   const grand = shares.reduce((n, s) => n + s.total, 0);
   const safe = Math.max(grand, .001);
   return (
-    <div className="run-budget-bar run-budget-turns-bar" aria-label={t("panels.share_of_activity_time")}>
+    <div className="run-budget-bar run-budget-turns-bar" data-dense={dense ? "" : undefined} aria-label={t("panels.share_of_activity_time")}>
       {shares.map(({ group, total }) => {
         const label = t("panels.turn_number", { n: group.turn });
         const mix = TURN_BUCKETS.filter((key) => group.durations[key] > 0)
@@ -99,13 +115,15 @@ function TurnBudgetBar({ turns }: { turns: TurnGroup[] }) {
           .join(" · ");
         const title = `${label} · ${t("panels.time_cumulative_activity", { time: seconds(total * 1000, 1) })}${mix ? ` · ${mix}` : ""}`;
         return (
-          <div key={group.turn} className="run-budget-turn" style={{ width: `${(total / safe) * 100}%` }} title={title}>
+          <button type="button" key={group.turn} className="run-budget-turn" style={{ width: `${(total / safe) * 100}%` }}
+            data-action="analysis.turn-bar" data-target={String(group.turn)} title={title} aria-label={title}
+            onClick={() => onPick(group.turn)}>
             {TURN_BUCKETS.map((key) => group.durations[key] > 0 && (
               <i key={key} data-c={key} style={{ width: `${(group.durations[key] / Math.max(total, .001)) * 100}%` }}
                 title={`${label} · ${bucketLabel(key)} ${seconds(group.durations[key] * 1000, 1)}`} />
             ))}
-            <span>{label}</span>
-          </div>
+            {!dense && <span>{label}</span>}
+          </button>
         );
       })}
     </div>
@@ -159,6 +177,12 @@ export function RunAnalysis({ rows, availability, onSave, onBack }: {
       setClosingTurn(null);
       setOpenTurn(turn);
     }
+  };
+  // From the time bar: open that turn and bring its row into view. The bar
+  // sits at the top, so without the scroll the opened turn could be far below.
+  const pickFromBar = (turn: number) => {
+    if (openTurn !== turn) toggleTurn(turn);
+    requestAnimationFrame(() => root.current?.querySelector(`[data-turn="${turn}"]`)?.scrollIntoView?.({ block: "start", behavior: "smooth" }));
   };
   const copyInstruction = (group: TurnGroup) => {
     if (!navigator.clipboard?.writeText || !group.question) return;
@@ -267,7 +291,7 @@ export function RunAnalysis({ rows, availability, onSave, onBack }: {
 
       <section className="run-budget run-budget-turns" aria-label={t("panels.time_distribution")}>
         <div className="run-section-head"><b>{t("panels.time_distribution")}</b><span>{t("panels.by_user_turn")}</span></div>
-        <TurnBudgetBar turns={turns} />
+        <TurnBudgetBar turns={turns} onPick={pickFromBar} />
         <div className="run-legend">
           {buckets.map(([key, label]) => <span key={key}><i data-c={key} />{label}</span>)}
         </div>
@@ -279,9 +303,9 @@ export function RunAnalysis({ rows, availability, onSave, onBack }: {
           {turns.map((group) => {
             const expanded = openTurn === group.turn;
             const mounted = expanded || closingTurn === group.turn;
-            const rowsInTurn = group.rows.filter((r) => (r.dur ?? 0) > 0 || isRecovery(r));
+            const rowsInTurn = group.rows.filter(isActivity);
             return (
-              <li key={group.turn} className="run-turn" data-open={mounted ? "" : undefined}>
+              <li key={group.turn} className="run-turn" data-turn={String(group.turn)} data-open={mounted ? "" : undefined}>
                 <button className="run-turn-summary" data-action="analysis.turn" data-target={String(group.turn)}
                   aria-expanded={expanded} onClick={() => toggleTurn(group.turn)}>
                   <span className="run-turn-id">{t("panels.turn_number", { n: group.turn })}</span>
