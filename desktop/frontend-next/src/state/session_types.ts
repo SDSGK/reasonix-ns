@@ -53,7 +53,7 @@ export type Item =
   | { t: "ask"; id: string; ask: Ask; skipAt?: number; answered?: string[][]; answeredElsewhere?: boolean; timedOut?: boolean; by?: Via | "window"; said?: string; recorded?: string; surfaceValues?: Record<string, unknown>; surfaceExpired?: boolean }
   | { t: "compaction"; id: string; c: Compaction; done: boolean }
   | { t: "remember"; id: string; m: RememberedFact; forgotten?: boolean }
-  | { t: "worked"; id: string; ms: number; startedAt?: number }
+  | { t: "worked"; id: string; ms: number; startedAt?: number; waitedMs?: number }
   | { t: "extension"; id: string; ext: ExtensionSurface }
   // code identifies what the kernel is reporting. text is its own English,
   // kept as the fallback for a code this build has no wording for.

@@ -626,6 +626,9 @@ type Event struct {
 	WorkDurationMs int64
 	// TurnDone: unix ms the turn began; set only alongside WorkDurationMs.
 	WorkStartedAt int64
+	// TurnDone: ms of WorkDurationMs spent waiting on the person (ask, approval,
+	// plan decision) or on a blocking wait tool. The remainder is actual run time.
+	WaitedMs int64
 	// TurnStarted: which message this turn is about — the conversation's own
 	// turn number, and the session index that message takes. Both nil when the
 	// turn opened no authored message.

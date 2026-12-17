@@ -1,0 +1,13 @@
+/* 自定义来源的图标选择：复用厂商 SVG 与工作区项目图标。 */
+.addp .pi-field { display: flex; flex-direction: column; gap: 4px }
+.addp .pi-picker { position: relative }
+.addp .pi-current { display: inline-flex; align-items: center; gap: 8px; min-height: 28px; padding: 3px 8px; border: 1px solid var(--hair); border-radius: var(--r-sm); background: var(--bg, var(--page)); color: var(--text); font: var(--w-reg) var(--fs-ui) var(--ui); cursor: pointer }
+.addp .pi-current .studio-icon:last-child { width: 12px; height: 12px; color: var(--faint) }
+.addp .pi-choices { position: absolute; z-index: 5; top: calc(100% + 4px); left: 0; width: min(360px, 90vw); padding: 10px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--page); box-shadow: 0 12px 32px color-mix(in srgb, var(--page, #000) 40%, transparent) }
+.addp .pi-label { margin: 8px 0 4px; font: var(--w-med) var(--fs-meta) var(--ui); color: var(--faint) }
+.addp .pi-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px }
+.addp .pi-grid button { display: grid; place-items: center; width: 32px; height: 32px; padding: 4px; border: 1px solid var(--hair); border-radius: var(--r-sm); background: var(--bg, var(--page)); cursor: pointer }
+.addp .pi-grid button[aria-checked="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent) }
+.addp .pi-choices > [role="menuitemradio"] { display: inline-flex; align-items: center; gap: 8px; padding: 4px 8px; border: 1px solid var(--hair); border-radius: var(--r-sm); background: var(--bg, var(--page)); color: var(--text); cursor: pointer }
+.addp .pi-choices > [role="menuitemradio"][aria-checked="true"] { border-color: var(--accent) }
+@media (max-width: 640px) { .addp .pi-grid { grid-template-columns: repeat(6, 1fr) } }

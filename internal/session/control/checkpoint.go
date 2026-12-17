@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reasonix/internal/contract/tool"
 	"reasonix/internal/state/sessionstore"
 	"strconv"
 	"strings"
@@ -109,12 +110,15 @@ type guardedTurnCompletion struct {
 	workMs atomic.Int64
 	// startedAt is the wall-clock unix ms the turn was admitted.
 	startedAt int64
+	// waited accumulates the turn's person/job waits, read when TurnDone is cut.
+	waited *tool.WaitClock
 }
 
 type guardedTurnCompletionKey struct{}
 
 func withGuardedTurnCompletion(ctx context.Context) (context.Context, *guardedTurnCompletion) {
-	completion := &guardedTurnCompletion{startedAt: time.Now().UnixMilli()}
+	ctx, waited := tool.WithWaitClock(ctx)
+	completion := &guardedTurnCompletion{startedAt: time.Now().UnixMilli(), waited: waited}
 	return context.WithValue(ctx, guardedTurnCompletionKey{}, completion), completion
 }
 

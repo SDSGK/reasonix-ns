@@ -775,6 +775,7 @@ func usageSourceOrDefault(source, fallback string) string {
 // Turn policy lives in beginRunTurn / runToolLoop / handleFinalResponse.
 func (a *Agent) Run(ctx context.Context, input string) (runErr error) {
 	ctx = a.compositionContext(ctx)
+	ctx, waited := tool.WaitClockOrCreate(ctx)
 	ctx, report := takeRunTimeSink(ctx)
 	runMaxSteps := a.maxSteps
 	runMaxStepsKey := a.maxStepsKey
@@ -830,6 +831,7 @@ func (a *Agent) Run(ctx context.Context, input string) (runErr error) {
 	state.runMaxStepsKey = runMaxStepsKey
 	state.runLimitHostOwned = runLimitHostOwned
 	state.workDurationMs = workDurationMs
+	state.waited = waited
 	err := a.runToolLoop(ctx, state)
 	report(state.answeredMs, err)
 	return err

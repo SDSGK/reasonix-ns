@@ -777,7 +777,7 @@ const Row = memo(function Row({
     case "remember":
       return <RememberCard m={it.m} forgotten={it.forgotten} onForget={(name) => onForget(it.id, name)} />;
     case "worked":
-      return <WorkedLine ms={it.ms} startedAt={it.startedAt} />;
+      return <WorkedLine ms={it.ms} startedAt={it.startedAt} waitedMs={it.waitedMs} />;
     case "extension":
       return <ExtensionCard ext={it.ext} onInvoke={onExtInvoke} onSubmit={onExtSubmit} />;
     case "notice":

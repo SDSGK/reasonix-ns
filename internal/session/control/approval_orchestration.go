@@ -330,6 +330,9 @@ func (c *Controller) ask(ctx context.Context, questions []event.AskQuestion, ori
 	// The run is blocked on the person from here: the sidebar says so, in the
 	// colour that means "needs you".
 	c.recordAwaitingOutcome()
+	waited := tool.WaitClockFrom(ctx)
+	waited.Begin()
+	defer waited.End()
 	// A question blocks the run on the user exactly like an approval prompt.
 	go c.hooks.Notification(ctx, askNotificationText(questions, origin), "question_prompt")
 
@@ -647,6 +650,9 @@ func (c *Controller) requestApprovalDecision(ctx context.Context, req approvalRe
 	// The run is blocked on the person from here: the sidebar says so, in the
 	// colour that means "needs you".
 	c.recordAwaitingOutcome()
+	waited := tool.WaitClockFrom(ctx)
+	waited.Begin()
+	defer waited.End()
 	// The agent now needs the user's attention; a Notification hook can ping an
 	// external channel (desktop notice, phone) while the run blocks on the reply.
 	go c.hooks.Notification(ctx, approvalNotificationText(req.tool, req.subject), "permission_prompt")

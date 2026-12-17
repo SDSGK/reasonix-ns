@@ -19,7 +19,7 @@ async function open(e: ProviderEntry) {
   const edit = vi.spyOn(port, "editProvider").mockResolvedValue(undefined as never);
   const external = vi.spyOn(port, "openExternal").mockResolvedValue(undefined as never);
   render(<EditConn entry={e} port={port as never} busy="" setBusy={() => {}} onDone={() => {}} onRevert={() => {}} />);
-  await screen.findByText("按模型设置价格");
+  await screen.findAllByText("可选价格设置");
   return { edit, external };
 }
 const field = (name: string) => screen.getByRole<HTMLInputElement>("textbox", { name });

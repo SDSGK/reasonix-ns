@@ -44,6 +44,11 @@ export const PROJECT_ICONS: StudioIconName[] = [
 ];
 
 const ICON_NAMES = new Set<string>(PROJECT_ICONS);
+
+/** Whether a stored mark names one of the workspace icons we can draw. */
+export function isProjectIcon(name: string | undefined): name is StudioIconName {
+  return !!name && ICON_NAMES.has(name);
+}
 const COLOR_NAMES = new Set<string>(PROJECT_COLORS.map((c) => c.id));
 
 /** The colour a choice wears, as a CSS value. The default leaves the row's own

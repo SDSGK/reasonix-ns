@@ -87,3 +87,29 @@ func TestReloadIsRefusedNotTreatedAsUnknownWhenNothingCanRebuild(t *testing.T) {
 		t.Fatalf("/reload status = %d, want 409", code)
 	}
 }
+
+func TestProviderMarkPrefersTheChosenGlyph(t *testing.T) {
+	// A hand-written source's own choice wins over the preset vendor; a source
+	// with no choice still falls back to what its preset declares.
+	p := &config.ProviderEntry{Name: "custom", Kind: "openai", Mark: "brain"}
+	if got := providerMark(p); got != "brain" {
+		t.Fatalf("mark = %q, want the chosen brain", got)
+	}
+	presets := config.CuratedProviderPresets()
+	if len(presets) > 0 {
+		preset := presets[0]
+		p2 := &config.ProviderEntry{Name: "preset", Kind: "openai", PresetID: preset.ID}
+		if got := providerMark(p2); got != preset.Vendor {
+			t.Fatalf("mark = %q, want preset vendor %q", got, preset.Vendor)
+		}
+		// A chosen mark overrides even a preset with a vendor.
+		p2.Mark = "brain"
+		if got := providerMark(p2); got != "brain" {
+			t.Fatalf("chosen mark lost to preset: %q", got)
+		}
+	}
+	p3 := &config.ProviderEntry{Name: "plain", Kind: "openai"}
+	if got := providerMark(p3); got != "" {
+		t.Fatalf("mark = %q, want empty for a source with no mark", got)
+	}
+}

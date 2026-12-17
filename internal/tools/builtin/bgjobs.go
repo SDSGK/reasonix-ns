@@ -266,12 +266,13 @@ func (waitJob) Execute(ctx context.Context, args json.RawMessage) (string, error
 	if emit, ok := tool.ProgressFrom(ctx); ok {
 		opts.Echo = emit
 	}
-	// A host phase reporter lets the client show "waiting on background work"
-	// for exactly as long as this call really parks. The jobs layer fires the
-	// pair only when a target is still running, so a wait over finished jobs
-	// leaves the phase alone.
+	// The block/unblock pair drives the host's phase and the turn's wait clock,
+	// but only fires when a target is still running — a wait over finished jobs
+	// leaves both alone.
+	waited := tool.WaitClockFrom(ctx)
 	if onBlock, onUnblock := tool.WaitPhaseReporterFrom(ctx); onBlock != nil {
-		opts.OnBlock, opts.OnUnblock = onBlock, onUnblock
+		opts.OnBlock = func() { onBlock(); waited.Begin() }
+		opts.OnUnblock = func() { waited.End(); onUnblock() }
 	}
 	if pattern := strings.TrimSpace(p.UntilMatches); pattern != "" {
 		re, err := regexp.Compile(pattern)

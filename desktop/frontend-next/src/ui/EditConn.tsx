@@ -11,8 +11,10 @@ import { EffortShape } from "./EffortShape";
 import { ContextWindowField } from "./ContextWindowField";
 import type { ModelEffort, ModelLimit, ProviderEdit } from "../port/port";
 import { KIND_LABEL } from "./vendors";
-import { ModelLimits, limitTextOf, limitsToSend, type LimitText } from "./ModelLimits";
-import { ModelPrices, incomplete, priceTextOf, pricesToSend, sourceBad, type PriceText } from "./ModelPrices";
+import { limitTextOf, limitsToSend, type LimitText } from "./ModelLimits";
+import { incomplete, priceTextOf, pricesToSend, sourceBad, type PriceText } from "./ModelPrices";
+import { ModelConfig } from "./ModelConfig";
+import { ProviderIconPicker } from "./ProviderIconPicker";
 import { BillingModeField, PAYG } from "./BillingModeField";
 import { useModelBatch } from "./useModelBatch";
 import { EndpointSwitches, hasEndpointSwitches } from "./EndpointSwitches";
@@ -48,6 +50,7 @@ export function EditConn({
   const [picked, setPicked] = useState<string[]>(entry.models);
   const [aliases, setAliases] = useState<Record<string, string>>(entry.modelAliases ?? {});
   const [hidePrefix, setHidePrefix] = useState(entry.hideModelPrefix === true);
+  const [mark, setMark] = useState(entry.mark ?? "");
   const [vision, setVision] = useState<string[]>(seededVision);
   const [visionSettable, setVisionSettable] = useState<string[] | undefined>(
     entry.visionSettable ? [...new Set([...entry.visionSettable, ...(initialCheck?.vision ?? [])])] : undefined,
@@ -231,6 +234,7 @@ export function EditConn({
     apiKey: apiKey.trim(),
     models: picked,
     ...(hidePrefix !== (entry.hideModelPrefix === true) && { hideModelPrefix: hidePrefix }),
+    ...(mark !== (entry.mark ?? "") && { mark }),
     modelAliases: Object.fromEntries(Object.entries(aliases).filter(([m, value]) => picked.includes(m) && value.trim()).map(([m, value]) => [m, value.trim()])),
     default: picked.includes(def) ? def : picked[0] ?? "",
     vision: vision.filter((m) => picked.includes(m)),
@@ -340,6 +344,11 @@ export function EditConn({
               setDiff(null);
             }} disabled={busy !== "" || checkingModel !== ""} spellCheck={false} />
         </label>
+        <div className="grow full pi-field">
+          <span>{t("models.icon_for_this_source")}</span>
+          <ProviderIconPicker id={entry.name} value={mark} onChange={setMark} />
+          <i className="tip">{t("models.icon_reuse_hint")}</i>
+        </div>
       </div>
 
       <div className="addp-section compact">
@@ -358,10 +367,10 @@ export function EditConn({
             <i className="tip">{t("models.the_per_turn_generation_limit")}</i>
           </label>
         </div>
-        {(picked.length > 1 || picked.some((m) => entry.modelLimits?.[m])) && (
-          <ModelLimits models={picked} value={limitText} onChange={setLimitText} inherited={inheritedLimitsFor} labels={entry.modelShorts} />
-        )}
-        {picked.length > 0 && <ModelPrices models={picked} value={priceText} onChange={setPriceText} official={entry.officialPricing === true} stored={entry.modelPrices ?? {}} labels={entry.modelShorts}
+        {picked.length > 0 && <ModelConfig models={picked}
+          limits={limitText} onLimits={setLimitText} inherited={inheritedLimitsFor}
+          prices={priceText} onPrices={setPriceText} official={entry.officialPricing === true} stored={entry.modelPrices ?? {}}
+          labels={entry.modelShorts}
           onOpenSource={(url) => void Promise.resolve(port.openExternal(url)).catch(() => {})} />}
         {picked.length > 0 && <div className="fields"><BillingModeField value={billing} onChange={setBilling} /></div>}
       </div>

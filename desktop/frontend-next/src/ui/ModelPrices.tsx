@@ -12,7 +12,7 @@ export interface PriceText {
 }
 
 const CURRENCIES = ["CNY", "USD"] as const;
-const blank = (cur = "CNY"): PriceText => ({ inp: "", out: "", hit: "", cur, src: "", chk: "" });
+export const blank = (cur = "CNY"): PriceText => ({ inp: "", out: "", hit: "", cur, src: "", chk: "" });
 const typed = (n: number) => String(n);
 
 export function priceTextOf(own: ModelRate | undefined): PriceText {

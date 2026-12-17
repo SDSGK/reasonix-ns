@@ -12,8 +12,8 @@
     "doc-owner": 0,
     "doc-prose": 1427,
     "error-text": 9,
-    "essay": 2508,
-    "file-size": 17934,
+    "essay": 2507,
+    "file-size": 17936,
     "flat-view": 0,
     "frontend-parity": 13,
     "function-size": 1729,
@@ -1001,7 +1001,7 @@
     },
     "internal/runtime/agent/agent.go": {
       "complexity": 32,
-      "file-size": 1023,
+      "file-size": 1025,
       "function-size": 92
     },
     "internal/runtime/agent/agent_options.go": {
@@ -1480,7 +1480,7 @@
       "essay": 4
     },
     "internal/tools/builtin/bgjobs.go": {
-      "essay": 13
+      "essay": 12
     },
     "internal/tools/builtin/bgjobs_test.go": {
       "essay": 2

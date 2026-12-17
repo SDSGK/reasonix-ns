@@ -683,6 +683,8 @@ export interface WireEvent {
   thoughtMs?: number;
   // turn_done: ms the run took up to its final answer; absent when it gave none.
   workDurationMs?: number;
+  // turn_done: the wait portion of workDurationMs (person/job waits).
+  waitedMs?: number;
   // turn_done: unix ms the turn began; sent only alongside workDurationMs.
   workStartedAt?: number;
   level?: string;

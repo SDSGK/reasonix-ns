@@ -105,6 +105,7 @@ func (c *Controller) finishGuardedTurn(err error, completion *guardedTurnComplet
 		CheckpointTurn: c.validatedCheckpointTurn(completion),
 		WorkDurationMs: turnWorkMs(err, cancelRequested, completion),
 		WorkStartedAt:  turnWorkStartedAt(err, cancelRequested, completion),
+		WaitedMs:       turnWaitedMs(err, cancelRequested, completion),
 		ItemID:         activeInboxID,
 	}
 	// Ack active durable items before exposing TurnDone. Frontends commonly
@@ -704,6 +705,22 @@ func turnWorkMs(err error, cancelled bool, completion *guardedTurnCompletion) in
 		return 0
 	}
 	return completion.workMs.Load()
+}
+
+// turnWaitedMs is the wait portion of the turn's work time. It follows the
+// same reporting rule as work time: a failed, cancelled or unanswered turn
+// reports neither. It is capped at the work time so the running remainder can
+// never go negative.
+func turnWaitedMs(err error, cancelled bool, completion *guardedTurnCompletion) int64 {
+	if err != nil || cancelled || completion == nil || completion.waited == nil {
+		return 0
+	}
+	work := completion.workMs.Load()
+	wait := completion.waited.WaitedMs()
+	if wait > work {
+		return work
+	}
+	return wait
 }
 
 // turnWorkStartedAt is when the turn that reports a run time began; it is

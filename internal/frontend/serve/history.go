@@ -63,9 +63,12 @@ type historyMessage struct {
 	// turn it is the turn's start.
 	CreatedAt int64 `json:"createdAt,omitempty"`
 	// WorkDurationMs is the turn's run time, set only on the message that closed it.
-	WorkDurationMs int64             `json:"workDurationMs,omitempty"`
-	ToolCalls      []historyToolCall `json:"toolCalls,omitempty"`
-	ToolCallID     string            `json:"toolCallId,omitempty"`
+	WorkDurationMs int64 `json:"workDurationMs,omitempty"`
+	// WaitedMs is the wait portion of the run time. Historical turns predate
+	// this split, so it is normally absent; the field keeps the wire symmetric.
+	WaitedMs   int64             `json:"waitedMs,omitempty"`
+	ToolCalls  []historyToolCall `json:"toolCalls,omitempty"`
+	ToolCallID string            `json:"toolCallId,omitempty"`
 	// The host's own account of a result that did not succeed. Without it a
 	// rebuilt card has only the words, which a tool's own output can imitate.
 	ToolFailed      bool   `json:"toolFailed,omitempty"`

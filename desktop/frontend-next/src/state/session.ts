@@ -624,7 +624,7 @@ function apply(s: SessionState, ev: SessionEvent): SessionState {
         doing: ev.outcome === "no_progress" ? "app.held" : ev.cancelled ? "common.cancelled" : ev.err ? "common.interrupted" : "common.done_2",
         waiting: {},
         plan: livePlan(s.plan),
-        items: [...sealTurn(sealSay(s.items, true, ev.cancelled ? "stopped" : ev.err && ev.outcome !== "no_progress" ? "failed" : undefined), ev.outcome === "no_progress" || ev.cancelled ? undefined : ev.err), ...worked(ev.workDurationMs, ev.workStartedAt)],
+        items: [...sealTurn(sealSay(s.items, true, ev.cancelled ? "stopped" : ev.err && ev.outcome !== "no_progress" ? "failed" : undefined), ev.outcome === "no_progress" || ev.cancelled ? undefined : ev.err), ...worked(ev.workDurationMs, ev.workStartedAt, ev.waitedMs)],
       };
 
     default:
@@ -754,7 +754,7 @@ export function fromHistory(msgs: HistoryMessage[], options: { snapshot?: string
           out.push({ t: "say", id: allocate(), text: part.text, reasoning, done: true, model: m.modelRef, thoughtMs: reasoning ? m.thoughtMs : undefined });
           reasoning = undefined;
         }
-        out.push(...worked(m.workDurationMs, turnStart).map((item) => options.snapshot ? { ...item, id: allocate() } : item));
+        out.push(...worked(m.workDurationMs, turnStart, m.waitedMs).map((item) => options.snapshot ? { ...item, id: allocate() } : item));
       }
       for (const [ordinal, c] of (m.toolCalls ?? []).entries()) {
         if (c.id) {

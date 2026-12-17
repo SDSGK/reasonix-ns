@@ -265,6 +265,8 @@ export interface ProviderEdit {
   modelAliases?: Record<string, string>;
   // Omitted leaves the choice alone.
   hideModelPrefix?: boolean;
+  // Omitted leaves the chosen glyph alone; empty clears it back to default.
+  mark?: string;
   // Omitted leaves the wire format alone.
   kind?: string;
   baseUrl?: string;

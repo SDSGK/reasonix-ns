@@ -138,6 +138,9 @@ export const CHAT: Messages = {
   "chat.detailed": { zh: "详尽", en: "Detailed" },
   "chat.differences_only": { zh: "仅看差异", en: "Differences only" },
   "chat.done_in_t": { zh: "已完成 · {t}", en: "Done · {t}" },
+
+  "chat.run_with_wait": { zh: "运行 {run}（等待 {wait}）", en: "Run {run} (waited {wait})" },
+  "chat.run_and_wait_detail": { zh: "运行 {run} · 等待 {wait} · 合计 {total}", en: "Run {run} · waited {wait} · total {total}" },
   "chat.dont_know": { zh: "不知道如何回答？点击此处可以打开", en: "Don't know how to answer? Click here to open the" },
   "chat.download_as_file": { zh: "下载为文件", en: "Download as file" },
   "chat.download_the_reply": { zh: "下载回复", en: "Download the reply" },

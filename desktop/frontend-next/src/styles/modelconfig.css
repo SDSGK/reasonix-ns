@@ -1,0 +1,14 @@
+/* 合并后的模型配置：每个模型一行，基本设置与可选价格共用同一个模型名。 */
+.addp .mc-group { margin-top: 14px }
+.addp .mc-list { max-height: none }
+.addp .mc-row { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--hair) }
+.addp .mc-name .me-name { font: var(--w-semi) var(--fs-ui) var(--mono); color: var(--text) }
+.addp .mc-section { display: grid; grid-template-columns: 150px 150px; align-items: center; gap: 6px 10px }
+.addp .mc-section-title { grid-column: 1 / -1; font: var(--w-med) var(--fs-meta) var(--ui); color: var(--faint) }
+.addp .mc-price-unit { grid-column: 1 / -1; font: var(--w-reg) var(--fs-meta) var(--ui); color: var(--ghost) }
+.addp .mc-price-fields { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: center; gap: 6px 10px }
+.addp .mc-row :is(.mp-source, .mp-source-line, .why) { grid-column: 1 / -1 }
+.addp .mc-row select { font-family: var(--mono) }
+.addp .mc-row[data-own-limit] .mc-basic .unit-field:has(input:not(:placeholder-shown)) { border-color: var(--accent) }
+.addp .mc-row[data-own-price] .mc-price .unit-field:has(input:not(:placeholder-shown)) { border-color: var(--accent) }
+@media (max-width: 640px) { .addp .mc-section, .addp .mc-price-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) } }

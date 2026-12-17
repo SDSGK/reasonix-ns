@@ -63,6 +63,9 @@ func (s *Server) editProvider(w http.ResponseWriter, r *http.Request) {
 	if body.HideModelPrefix != nil {
 		entry.HideModelPrefix = *body.HideModelPrefix
 	}
+	if body.Mark != nil {
+		entry.Mark = strings.TrimSpace(*body.Mark)
+	}
 	applyVisionSelection(entry, trimmedNonEmpty(body.Vision))
 
 	if !applyNumericFields(w, entry, body.ContextWindow, body.MaxOutputTokens, body.IdleTimeoutSeconds) {
@@ -157,6 +160,9 @@ type providerEditBody struct {
 	ModelAliases *map[string]string          `json:"modelAliases"`
 	// HideModelPrefix leaves the prefix every model shares out of how they are drawn.
 	HideModelPrefix *bool `json:"hideModelPrefix"`
+	// Mark is the chosen glyph: a vendor slug or a workspace project icon. Sent
+	// empty it clears a previous choice; unsent leaves it alone.
+	Mark *string `json:"mark"`
 	// Declarations a panel used to write one click at a time. Pointers, so
 	// an unsent one leaves the stored choice alone. Whether thinking
 	// parameters are sent is reasoningProtocol "none", not a field of its own.

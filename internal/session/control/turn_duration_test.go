@@ -86,3 +86,31 @@ func TestTurnWorkMsSumsRunsAndSkipsStoppedTurns(t *testing.T) {
 		t.Fatalf("a failed turn reports %d, want 0", got)
 	}
 }
+
+func TestTurnWaitedMs(t *testing.T) {
+	_, clock := tool.WithWaitClock(context.Background())
+	c := &guardedTurnCompletion{waited: clock}
+	c.workMs.Store(60_000)
+	if got := turnWaitedMs(nil, false, c); got != 0 {
+		t.Fatalf("no wait reported as %d", got)
+	}
+	clock.Begin()
+	clock.End()
+	wait := clock.WaitedMs()
+	got := turnWaitedMs(nil, false, c)
+	if got != wait {
+		t.Fatalf("waited = %d, want %d", got, wait)
+	}
+	// A failed or cancelled turn reports neither work nor wait.
+	if got := turnWaitedMs(errors.New("boom"), false, c); got != 0 {
+		t.Fatalf("failed turn reported wait %d", got)
+	}
+	if got := turnWaitedMs(nil, true, c); got != 0 {
+		t.Fatalf("cancelled turn reported wait %d", got)
+	}
+	// Wait is capped at work so the running remainder cannot go negative.
+	c.workMs.Store(0)
+	if got := turnWaitedMs(nil, false, c); got != 0 {
+		t.Fatalf("wait not capped: %d", got)
+	}
+}

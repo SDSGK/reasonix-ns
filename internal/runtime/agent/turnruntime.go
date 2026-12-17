@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"reasonix/internal/contract/tool"
 	"reasonix/internal/runtime/taskpolicy"
 )
 
@@ -23,6 +24,7 @@ type turnRuntime struct {
 	executorHandoff bool
 	input           string
 	workDurationMs  func() int64
+	waited          *tool.WaitClock
 	// answeredMs is the run time at the last answer that asked for no tool.
 	answeredMs int64
 

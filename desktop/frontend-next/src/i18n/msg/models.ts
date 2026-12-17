@@ -108,6 +108,17 @@ export const MODELS: Messages = {
   "models.missing_key": { zh: "缺少密钥", en: "Missing key" },
   "models.model_catalogue": { zh: "模型目录", en: "Model catalogue" },
   "models.model_limits": { zh: "模型限制", en: "Model limits" },
+
+  "models.model_configuration": { zh: "模型配置", en: "Model configuration" },
+
+  "models.choose_icon": { zh: "选择图标", en: "Choose an icon" },
+  "models.vendor_icons": { zh: "厂商图标", en: "Vendor icons" },
+  "models.workspace_icons": { zh: "工作区图标", en: "Workspace icons" },
+  "models.icon_for_this_source": { zh: "此来源的图标", en: "Icon for this source" },
+  "models.icon_reuse_hint": { zh: "复用厂商图标或工作区项目图标", en: "Reuse a vendor or workspace project icon" },
+  "models.basic_settings": { zh: "基本设置", en: "Basic settings" },
+  "models.optional_price_settings": { zh: "可选价格设置", en: "Optional price settings" },
+  "models.price_per_million_hint": { zh: "价格按每百万 token 计", en: "Prices are per million tokens" },
   "models.model_name_prefix_of_name": { zh: "{name} 的模型名前缀", en: "Model name prefix of {name}" },
   "models.model_sources_are_configured_on": { zh: "模型来源要在运行内核的那台机器上配置。", en: "Model sources are configured on the machine running the kernel." },
   "models.move_name_down_alt_down": { zh: "下移 {name}（Alt+下方向键）", en: "Move {name} down (Alt+Down Arrow)" },

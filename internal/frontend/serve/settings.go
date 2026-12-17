@@ -423,6 +423,11 @@ func presetVendor(p *config.ProviderEntry) (vendor string, relay bool) {
 }
 
 func providerMark(p *config.ProviderEntry) string {
+	// A chosen mark (vendor slug or workspace icon) wins; otherwise the preset's
+	// vendor supplies one, and a hand-written source has none.
+	if p != nil && strings.TrimSpace(p.Mark) != "" {
+		return p.Mark
+	}
 	vendor, _ := presetVendor(p)
 	return vendor
 }

@@ -35,6 +35,10 @@ type ProviderEntry struct {
 	Model        string            `toml:"model"`         // a single model (back-compat)
 	Models       []string          `toml:"models"`        // a vendor's model list (one base_url/key, many models)
 	ModelAliases map[string]string `toml:"model_aliases"` // display only; keys are exact model IDs within this provider
+	// Mark is the glyph this source wears in the model picker. A preset brings
+	// its vendor slug; a hand-written source may set one to reuse a vendor mark
+	// or one of the workspace's project icons. Empty draws the default glyph.
+	Mark string `toml:"mark"`
 	// HideModelPrefix drops the prefix every listed model shares (a router's group)
 	// from how the models are drawn; ids and refs never change.
 	HideModelPrefix bool              `toml:"hide_model_prefix"`
