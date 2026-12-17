@@ -1,16 +1,26 @@
-/* ContextWindowField 的三段：数字输入框（吃掉剩余宽度）+ 窄单位下拉 +
-   token 预览。三段都显式定量，避免 .unit-field 的全局 input{width:100%}
-   把下拉挤到占满整框、数字无处可输。所有使用处（连接顶部、每模型行）一致。 */
-.unit-field.context-window-field { display: flex; align-items: stretch; min-width: 0 }
-.unit-field.context-window-field input {
-  flex: 1 1 0; width: auto; min-width: 44px;
-}
-.unit-field.context-window-field select {
-  flex: 0 0 62px; width: 62px; min-width: 0; padding: 0 4px;
-  border: 0; border-left: 1px solid var(--hair);
-  background: var(--raised); color: var(--text);
-  font: var(--w-reg) var(--fs-micro) var(--ui);
-}
-.unit-field.context-window-field > i {
-  flex: 0 0 auto; white-space: nowrap;
-}
+/* A number input + a real unit button in one box, with the computed token
+   count as plain text outside it. The box itself is only what you can type. */
+.cwf { display: inline-flex; align-items: center; gap: 10px; min-width: 0; max-width: 100% }
+.cwf-entry { position: relative; display: flex; align-items: stretch; flex: 1 1 220px; min-width: 160px; max-width: 100%;
+  border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--raised) }
+.cwf-entry:focus-within { border-color: var(--focus); box-shadow: 0 0 0 2px color-mix(in oklab, var(--focus) 26%, transparent) }
+.cwf-entry input { flex: 1 1 0; width: auto; min-width: 40px; height: 32px; padding: 0 10px;
+  border: 0; outline: 0; background: transparent; color: var(--text); font: var(--w-reg) var(--fs-ui) var(--mono) }
+/* The unit is a button: visible edge, raised fill and a caret. */
+.cwf-unit { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; padding: 0 10px;
+  border: 0; border-left: 1px solid var(--border); border-radius: 0 var(--r-sm) var(--r-sm) 0;
+  background: color-mix(in oklab, var(--muted) 14%, var(--raised));
+  color: var(--text); font: var(--w-med) var(--fs-meta) var(--ui); cursor: pointer; white-space: nowrap }
+.cwf-unit:hover { background: color-mix(in oklab, var(--muted) 26%, var(--raised)) }
+.cwf-unit:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px }
+.cwf-caret { width: 12px; height: 12px; opacity: .7 }
+.cwf-menu { position: absolute; z-index: 6; top: calc(100% + 4px); right: 0; display: flex; flex-direction: column;
+  min-width: 80px; padding: 4px; border: 1px solid var(--border); border-radius: var(--r-sm);
+  background: var(--page); box-shadow: 0 8px 24px color-mix(in srgb, var(--page, #000) 35%, transparent) }
+.cwf-menu button { padding: 6px 10px; border: 0; border-radius: var(--r-xs); background: transparent;
+  color: var(--text); font: var(--w-reg) var(--fs-meta) var(--mono); text-align: left; cursor: pointer }
+.cwf-menu button:hover { background: var(--overlay) }
+.cwf-menu button[aria-checked="true"] { color: var(--accent); background: color-mix(in oklab, var(--accent) 12%, transparent) }
+/* Read-only result, deliberately outside the box so it never looks typeable. */
+.cwf-result { flex: 0 0 auto; color: var(--faint); font: var(--w-reg) var(--fs-meta) var(--mono); white-space: nowrap }
+@media (max-width: 720px) { .cwf { flex-wrap: wrap } .cwf-entry { flex-basis: 100% } }

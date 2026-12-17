@@ -35,9 +35,9 @@ describe("合并的模型配置列表", () => {
 
   it("token 窗口与价格各自写入对应状态，互不串台", async () => {
     const { onLimits, onPrices } = setup();
-    fireEvent.change(screen.getByRole("textbox", { name: "minimax-m4 的上下文窗口" }), { target: { value: "200000" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "minimax-m4 的上下文窗口" }), { target: { value: "200" } });
     fireEvent.change(screen.getByRole("textbox", { name: "minimax-m4 的输入单价" }), { target: { value: "1.5" } });
-    expect(onLimits).toHaveBeenCalledWith({ "minimax-m4": { win: "200000", out: "" } });
+    expect(onLimits).toHaveBeenCalledWith({ "minimax-m4": { win: "209715200", out: "" } });
     expect(onPrices).toHaveBeenCalledWith({ "minimax-m4": expect.objectContaining({ inp: "1.5" }) });
   });
 

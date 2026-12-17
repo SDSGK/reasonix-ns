@@ -7,25 +7,29 @@ const ruleFor = (selector: string): string => {
   return css.slice(at, css.indexOf("}", at));
 };
 
-// The field is three parts in one box. The global .unit-field rule gives every
-// input width:100%, which starves the unit select and hides the token preview —
-// the number becomes impossible to type. Each part needs an explicit share.
+// The box holds only what the reader types: the number and the unit button.
+// The computed token count lives outside it (.cwf-result) so it never reads
+// as an editable field. The unit is a button, not a bare dropdown.
 describe("context window field layout", () => {
-  it("gives the number input the remaining width instead of a full width", () => {
-    const rule = ruleFor(".unit-field.context-window-field input");
+  it("gives the number input the remaining width of the entry box", () => {
+    const rule = ruleFor(".cwf-entry input");
     expect(rule).toMatch(/flex:\s*1 1 0/);
     expect(rule).toMatch(/width:\s*auto/);
     expect(rule).toMatch(/min-width:/);
   });
 
-  it("keeps the unit select narrow so it cannot swallow the input", () => {
-    const rule = ruleFor(".unit-field.context-window-field select");
-    expect(rule).toMatch(/flex:\s*0 0 \d+px/);
-    expect(rule).toMatch(/width:\s*\d+px/);
+  it("styles the unit as a button with a visible edge", () => {
+    const rule = ruleFor(".cwf-unit");
+    expect(rule).toMatch(/border-left:\s*1px solid/);
+    expect(rule).toMatch(/background:/);
+    expect(rule).toMatch(/cursor:\s*pointer/);
   });
 
-  it("never wraps the token preview", () => {
-    const rule = ruleFor(".unit-field.context-window-field > i");
-    expect(rule).toMatch(/white-space:\s*nowrap/);
+  it("keeps the computed result outside the box, on its own line when narrow", () => {
+    const result = ruleFor(".cwf-result");
+    expect(result).toMatch(/white-space:\s*nowrap/);
+    // The result is a sibling of .cwf-entry, not a child of it.
+    expect(css).toContain(".cwf-result");
+    expect(css).not.toMatch(/\.cwf-entry \.cwf-result/);
   });
 });

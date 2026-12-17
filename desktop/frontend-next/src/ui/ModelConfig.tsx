@@ -1,7 +1,7 @@
 import { t } from "../i18n";
 import "../styles/modelconfig.css";
 import type { ModelLimit, ModelRate } from "../port/port";
-import { digits, shortId, type LimitText } from "./ModelLimits";
+import { shortId, type LimitText } from "./ModelLimits";
 import { blank, checkedProblem, decimal, incomplete, sourceProblem, type PriceText } from "./ModelPrices";
 import { ContextWindowField } from "./ContextWindowField";
 
@@ -53,17 +53,15 @@ export function ModelConfig({
                     onChange={(tokens) => setLimit(model, { win: tokens })}
                     label={t("models.context_window_for_model", { model })}
                     placeholder={from?.contextWindow ? t("models.inherits_n", { n: from.contextWindow.toLocaleString("en-US") }) : t("models.inherits_not_declared")}
-                    action="provider.draft" dataValue="model-window" />
+                    action="provider.draft" dataValue="model-window" defaultUnit="MB" />
                 </div>
                 <div className="mc-field">
                   <span className="mc-field-label">{t("models.maximum_output")}</span>
-                  <span className="unit-field context-window-field">
-                    <input data-action="provider.draft" data-value="model-max-output"
-                      aria-label={t("models.max_output_for_model", { model })} inputMode="numeric" value={lim.out}
-                      placeholder={from?.maxOutputTokens && from.maxOutputTokens > 0 ? t("models.inherits_n", { n: from.maxOutputTokens.toLocaleString("en-US") }) : t("models.inherits_automatic")}
-                      onChange={(e) => setLimit(model, { out: digits(e.target.value) })} />
-                    <i>{t("common.tokens_short")}</i>
-                  </span>
+                  <ContextWindowField value={lim.out}
+                    onChange={(tokens) => setLimit(model, { out: tokens })}
+                    label={t("models.max_output_for_model", { model })}
+                    placeholder={from?.maxOutputTokens && from.maxOutputTokens > 0 ? t("models.inherits_n", { n: from.maxOutputTokens.toLocaleString("en-US") }) : t("models.inherits_automatic")}
+                    action="provider.draft" dataValue="model-max-output" defaultUnit="KB" />
                 </div>
               </div>
               <div className="mc-section mc-price">

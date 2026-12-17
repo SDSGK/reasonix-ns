@@ -25,8 +25,8 @@ it("saves an explicitly configured source without requiring protocol detection",
   await userEvent.type(screen.getByLabelText("来源名称"), "my-relay");
   await userEvent.selectOptions(await screen.findByLabelText("接口协议"), "anthropic");
   await userEvent.type(screen.getByLabelText("接口地址"), "https://relay.example/v1");
-  await userEvent.type(screen.getByLabelText("上下文窗口"), "200000");
-  await userEvent.type(screen.getByLabelText("最大输出"), "32000");
+  await userEvent.type(screen.getByLabelText("上下文窗口"), "200");
+  await userEvent.type(screen.getByLabelText("最大输出"), "32");
   await userEvent.type(screen.getByRole("searchbox", { name: "搜索或添加模型" }), "claude-custom{enter}");
   await userEvent.click(screen.getByRole("button", { name: "添加来源" }));
 
@@ -36,8 +36,8 @@ it("saves an explicitly configured source without requiring protocol detection",
     name: "my-relay",
     kind: "anthropic",
     models: ["claude-custom"],
-    contextWindow: 200000,
-    maxOutputTokens: 32000,
+    contextWindow: 209715200,
+    maxOutputTokens: 32768,
   }));
 });
 

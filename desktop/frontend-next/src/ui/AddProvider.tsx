@@ -281,12 +281,12 @@ export function AddProvider({
         <div className="fields token-limits">
           <label className="grow">
             <span>{t("common.context_window")}</span>
-            <ContextWindowField value={win} onChange={setWin} label={t("common.context_window")} placeholder="128000" action="provider.draft" dataValue="context-window" />
+            <ContextWindowField value={win} onChange={setWin} label={t("common.context_window")} placeholder="128000" action="provider.draft" dataValue="context-window" defaultUnit="MB" />
             <i className="tip">{t("models.the_shared_capacity_for_input")}</i>
           </label>
           <label className="grow">
             <span>{t("models.maximum_output")}</span>
-            <span className="unit-field"><input aria-label={t("models.maximum_output")} data-action="provider.draft" data-value="max-output" inputMode="numeric" value={maxOut} placeholder={t("common.auto")} onChange={(e) => setMaxOut(digits(e.target.value))} /><i>tokens</i></span>
+            <ContextWindowField value={maxOut} onChange={setMaxOut} label={t("models.maximum_output")} placeholder={t("common.auto")} action="provider.draft" dataValue="max-output" defaultUnit="KB" />
             <i className="tip">{t("models.the_per_turn_reply_limit")}</i>
           </label>
         </div>
@@ -439,7 +439,6 @@ export function AddProvider({
   );
 }
 
-function digits(value: string): string { return value.replace(/\D/g, ""); }
 function numeric(value: string): number { return value.trim() ? Number(value) : 0; }
 
 // A second provider from the same vendor must not overwrite the first.

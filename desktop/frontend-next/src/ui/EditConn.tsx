@@ -358,12 +358,12 @@ export function EditConn({
         <div className="fields token-limits">
           <label className="grow">
             <span>{t("common.context_window")}</span>
-            <ContextWindowField value={win} onChange={setWin} label={t("common.context_window")} placeholder={t("common.not_declared")} action="connection.draft" dataValue="context-window" />
+            <ContextWindowField value={win} onChange={setWin} label={t("common.context_window")} placeholder={t("common.not_declared")} action="connection.draft" dataValue="context-window" defaultUnit="MB" />
             <i className="tip">{t("models.the_total_input_tool_results")}</i>
           </label>
           <label className="grow">
             <span>{t("models.maximum_output")}</span>
-            <span className="unit-field"><input aria-label={t("models.maximum_output")} inputMode="numeric" value={maxOut} placeholder={t("common.auto")} onChange={(e) => setMaxOut(e.target.value.replace(/\D/g, ""))} /><i>tokens</i></span>
+            <ContextWindowField value={maxOut} onChange={setMaxOut} label={t("models.maximum_output")} placeholder={t("common.auto")} action="connection.draft" dataValue="max-output" defaultUnit="KB" />
             <i className="tip">{t("models.the_per_turn_generation_limit")}</i>
           </label>
         </div>

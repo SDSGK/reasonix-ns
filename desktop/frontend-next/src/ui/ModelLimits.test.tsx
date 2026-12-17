@@ -35,12 +35,12 @@ it("shows the inherited value as a placeholder and never sends it as an override
 
 it("sends one model's own window and output cap, digits only", async () => {
   const editProvider = mount(relay());
-  await userEvent.type(screen.getByRole("textbox", { name: "small 的上下文窗口" }), "32,000");
+  await userEvent.type(screen.getByRole("textbox", { name: "small 的上下文窗口" }), "32");
   await userEvent.type(screen.getByRole("textbox", { name: "small 的最大输出" }), "4096");
   await userEvent.click(screen.getByRole("button", { name: "保存" }));
   await waitFor(() => expect(editProvider).toHaveBeenCalled());
   expect(editProvider).toHaveBeenCalledWith(expect.objectContaining({
-    contextWindow: 131072, modelLimits: { small: { contextWindow: 32000, maxOutputTokens: 4096 } },
+    contextWindow: 131072, modelLimits: { small: { contextWindow: 33554432, maxOutputTokens: 4194304 } },
   }));
 });
 
@@ -58,8 +58,8 @@ it("follows a provider-wide window typed but not yet saved", async () => {
   mount(relay());
   const wide = screen.getByRole("textbox", { name: "上下文窗口" });
   await userEvent.clear(wide);
-  await userEvent.type(wide, "200000");
-  expect((screen.getByRole("textbox", { name: "big 的上下文窗口" }) as HTMLInputElement).placeholder).toBe("继承 200,000");
+  await userEvent.type(wide, "200");
+  expect((screen.getByRole("textbox", { name: "big 的上下文窗口" }) as HTMLInputElement).placeholder).toBe("继承 200");
 });
 
 it("keeps a hand-written no-cap output limit while its field is untouched", async () => {

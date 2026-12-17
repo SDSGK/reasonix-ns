@@ -24,3 +24,14 @@ export function toTokens(value: string, unit: ContextUnit): number {
 export function tokenPreview(value: string, unit: ContextUnit): string {
   return toTokens(value, unit).toLocaleString("en-US");
 }
+
+/** A stored token count written in the field's unit: 1048576 tokens read as
+ *  "1" when the unit is MB. Keeps up to 2 decimals so a value that was typed
+ *  in another unit still round-trips closely; 0 is the empty field. */
+export function tokensToDisplay(tokens: string, unit: ContextUnit): string {
+  const n = Number(tokens);
+  if (!tokens || !Number.isFinite(n) || n <= 0) return tokens === "0" ? "" : tokens;
+  if (unit === "byte") return String(n);
+  const shown = n / MULTIPLIER[unit];
+  return String(Math.round(shown * 100) / 100);
+}

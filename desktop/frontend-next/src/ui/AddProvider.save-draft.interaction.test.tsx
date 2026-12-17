@@ -50,8 +50,8 @@ async function fillDraft(container: HTMLElement) {
   await user.type(screen.getByLabelText("来源名称"), "relay");
   await user.type(screen.getByLabelText("接口地址"), "https://relay.example/v1");
   await user.type(screen.getByLabelText("API Key"), "test-key");
-  await user.type(screen.getByLabelText("上下文窗口"), "32000");
-  await user.type(screen.getByLabelText("最大输出"), "4000");
+  await user.type(screen.getByLabelText("上下文窗口"), "32");
+  await user.type(screen.getByLabelText("最大输出"), "4");
   await user.type(screen.getByRole("searchbox", { name: "搜索或添加模型" }), "alpha{enter}beta{enter}");
   await user.click(container.querySelector("summary")!);
   await user.selectOptions(screen.getByText("思考协议").closest("label")!.querySelector("select")!, "openai");
@@ -109,8 +109,8 @@ it.each([false, true].flatMap((strict) => ["success", "failure", "name"].map((ou
     expect(sent).toHaveLength(1);
     expect(sent[0].path).toBe("/providers");
     expect(draft).toMatchObject({ name: "relay", baseUrl: "https://relay.example/v1", apiKey: "test-key",
-      kind: "openai", models: ["alpha", "beta"], default: "alpha", contextWindow: 32000,
-      maxOutputTokens: 4000, reasoningProtocol: "openai", headers: { "X-Site": "studio" }, extraBody: { temperature: 0.2 } });
+      kind: "openai", models: ["alpha", "beta"], default: "alpha", contextWindow: 33554432,
+      maxOutputTokens: 4096, reasoningProtocol: "openai", headers: { "X-Site": "studio" }, extraBody: { temperature: 0.2 } });
     expect(onCancel).not.toHaveBeenCalled();
     if (outcome === "success") {
       expect(onDone).toHaveBeenCalledTimes(1);
@@ -157,7 +157,7 @@ it.each([false, true])("keeps normal draft editing and cancel available (StrictM
   const { container, sent, onCancel, onDone } = draw(strict);
   await fillDraft(container);
   await changeDraft(container);
-  expect(screen.getByLabelText<HTMLInputElement>("上下文窗口").value).toBe("320009");
+  expect(screen.getByLabelText<HTMLInputElement>("上下文窗口").value).toBe("329");
   expect(screen.getByRole("checkbox", { name: "选用 beta" }).getAttribute("aria-checked")).toBe("false");
   expect(screen.getByRole("checkbox", { name: "选用 manual-model" }).getAttribute("aria-checked")).toBe("true");
   expect(onCancel).toHaveBeenCalledTimes(1);

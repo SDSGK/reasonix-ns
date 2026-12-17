@@ -224,7 +224,6 @@ it("sends the converted token count, not the typed MB value", async () => {
   await g.add("manual/Exact-ID");
   await g.user.clear(screen.getByLabelText("上下文窗口"));
   await g.user.type(screen.getByLabelText("上下文窗口"), "1");
-  await g.user.selectOptions(screen.getByLabelText("上下文窗口单位"), "MB");
   expect(document.querySelector('[data-action="provider.draft-tokens"]')?.textContent).toContain("1,048,576");
   await g.user.click(screen.getByRole("button", { name: "添加来源" }));
   await waitFor(() => expect(g.onDone).toHaveBeenCalledOnce());
