@@ -1,0 +1,30 @@
+/* A notice that clears itself shows the time it has left as a bar across its
+   whole width: full at the start, empty when it closes. It is visual only —
+   the timer in useAutoDismiss owns the dismissal, so a reduced-motion reader
+   or a dropped frame still gets a notice that closes on time. */
+
+.rtbar, .errbar { position: relative; overflow: hidden; }
+
+.dismiss-progress {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 2px;
+  transform-origin: left center;
+  background: currentColor;
+  opacity: .5;
+  animation-name: dismiss-countdown;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+  pointer-events: none;
+}
+
+@keyframes dismiss-countdown {
+  from { transform: scaleX(1) }
+  to { transform: scaleX(0) }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dismiss-progress { display: none }
+}

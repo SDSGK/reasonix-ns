@@ -6,6 +6,28 @@ import type { SessionState } from "../state/session_types";
 import { stallShown } from "../state/stall";
 import { StudioIcon } from "./StudioIcon";
 import { StallBar, type StallAction } from "./StallBar";
+import { DismissProgress, useAutoDismiss } from "./useAutoDismiss";
+
+// A runtime notice says one thing and asks nothing: it clears itself after a
+// short read, the same as pressing 知道了. The one with a settings link is
+// still dismissible by the timer — the link stays available until it goes.
+function NoticeRow({ notice, onSeen, onSettings }: { notice: RuntimeNotice; onSeen: (id: string) => void; onSettings?: (section: string) => void }) {
+  const wording = noticeWording(notice.code, notice.detail);
+  const why = leftoverDetail(notice.code, notice.detail, wording?.vars);
+  useAutoDismiss(true, () => onSeen(notice.id));
+  return (
+    <div className="rtbar" data-lvl={notice.level} role="status">
+      <StudioIcon name={notice.level === "warn" ? "warning" : "info"} />
+      <span className="t">{wording ? t(wording.text, wording.vars) : notice.text}</span>
+      {why && <span className="why">{why}</span>}
+      {notice.code === EXTENSION_SKIPPED && wording?.vars && onSettings && (
+        <button data-action="settings.section" data-value="ext" onClick={() => onSettings("extensions")}>{t("app.open_tools_and_integrations")}</button>
+      )}
+      <button onClick={() => onSeen(notice.id)}>{t("common.got_it")}</button>
+      <DismissProgress />
+    </div>
+  );
+}
 
 // Something the runtime has to report about itself. It sits with the composer
 // rather than in the transcript — nobody in the conversation said it — and it is
@@ -23,21 +45,7 @@ export function RuntimeBar({ notices, onSeen, watch, onStall, onSettings }: {
   return (
     <>
       {stall && onStall && <StallBar stall={stall} onAct={onStall} />}
-      {notices.map((n) => {
-        const wording = noticeWording(n.code, n.detail);
-        const why = leftoverDetail(n.code, n.detail, wording?.vars);
-        return (
-          <div key={n.id} className="rtbar" data-lvl={n.level} role="status">
-            <StudioIcon name={n.level === "warn" ? "warning" : "info"} />
-            <span className="t">{wording ? t(wording.text, wording.vars) : n.text}</span>
-            {why && <span className="why">{why}</span>}
-            {n.code === EXTENSION_SKIPPED && wording?.vars && onSettings && (
-              <button data-action="settings.section" data-value="ext" onClick={() => onSettings("extensions")}>{t("app.open_tools_and_integrations")}</button>
-            )}
-            <button onClick={() => onSeen(n.id)}>{t("common.got_it")}</button>
-          </div>
-        );
-      })}
+      {notices.map((n) => <NoticeRow key={n.id} notice={n} onSeen={onSeen} onSettings={onSettings} />)}
     </>
   );
 }

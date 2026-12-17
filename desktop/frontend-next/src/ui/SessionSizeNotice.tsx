@@ -2,6 +2,7 @@ import { useState } from "react";
 import { t } from "../i18n";
 import type { ContextBreakdown, SessionUsage } from "../port/port";
 import { StudioIcon } from "./StudioIcon";
+import { DismissProgress, useAutoDismiss } from "./useAutoDismiss";
 
 const SEEN_KEY = "reasonix:session-size-seen";
 
@@ -137,7 +138,12 @@ export function SessionSizeNotice({ usage, ctx, path }: {
   const [dismissed, setDismissed] = useState<string | null>(null);
   const cost = sessionCost(usage, ctx);
   const advice = adviceFor(cost);
-  if (dismissed === path || !path || seen(path) || advice === "none") return null;
+  const showing = dismissed !== path && !!path && !seen(path) && advice !== "none";
+  const dismiss = () => { markSeen(path ?? ""); setDismissed(path ?? ""); };
+  // A notice that only says something clears itself; pressing 知道了 does the
+  // same mark, so a reader who does press it and one who does not end alike.
+  useAutoDismiss(showing, dismiss);
+  if (!showing) return null;
   const readings = Math.round(cost.nominal) || 1;
   return (
     <div className="rtbar" data-lvl="warn" role="status">
@@ -163,7 +169,8 @@ export function SessionSizeNotice({ usage, ctx, path }: {
             ? t("session.the_window_is_nearly_full")
             : t("session.long_but_cheap_to_reread")}
       </span>
-      <button data-action="session.size-advice-dismiss" onClick={() => { markSeen(path ?? ""); setDismissed(path ?? ""); }}>{t("common.got_it")}</button>
+      <button data-action="session.size-advice-dismiss" onClick={dismiss}>{t("common.got_it")}</button>
+      <DismissProgress />
     </div>
   );
 }

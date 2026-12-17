@@ -4,6 +4,7 @@ import { t } from "../i18n";
 import type { FeedbackMine } from "../port/feedback";
 import type { AgentPort } from "../port/port";
 import { loadLevelNoticePref, useShowsLevelNotice } from "../state/levelnotices";
+import { DismissProgress, useAutoDismiss } from "./useAutoDismiss";
 
 const LEVEL_NAME = ["feedback.new_seed", "feedback.sprout", "feedback.seedling", "feedback.sapling", "feedback.bloom", "feedback.canopy", "feedback.grove"] as const;
 const FOCUS_GAP_MS = 30_000;
@@ -50,9 +51,9 @@ export function LevelUpNotice({ port, tick, fallback }: { port: AgentPort | null
   }, [read]);
 
   const up = enabled ? mine?.promotion : null;
-  if (!up || !port) return <>{fallback}</>;
   const next = mine?.profile?.nextLevel;
   const dismiss = async () => {
+    if (!up || !port) return;
     setError(false);
     try {
       await port.ackFeedbackPromotion(up.to);
@@ -61,6 +62,10 @@ export function LevelUpNotice({ port, tick, fallback }: { port: AgentPort | null
       setError(true);
     }
   };
+  // Reading a "level went up" note is acknowledgement: let it clear itself
+  // and write the same ack a press of 知道了 would.
+  useAutoDismiss(!!up && !!port, () => void dismiss());
+  if (!up || !port) return <>{fallback}</>;
   return (
     <div className="errbar" data-kind="note" role="status">
       <StudioIcon name="info" />
@@ -70,6 +75,7 @@ export function LevelUpNotice({ port, tick, fallback }: { port: AgentPort | null
         {error ? " " + t("about.that_could_not_be_remembered") : ""}
       </span>
       <button data-action="level-up.notice-dismiss" onClick={() => void dismiss()}>{t("common.got_it")}</button>
+      <DismissProgress />
     </div>
   );
 }

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "./testkit";
 import { SessionSizeNotice, sessionCost, sessionReadings } from "./SessionSizeNotice";
@@ -111,6 +111,17 @@ describe("the notice that a conversation has grown long", () => {
   it("warns about a session that is nearly full even when it read little", () => {
     const { container } = render(<SessionSizeNotice usage={usage(200_000)} ctx={ctx(200_000, 180_000)} path="/s/3" />);
     expect(container.textContent).toContain("这个会话已经很长了");
+  });
+
+  it("clears itself after ten seconds and remembers it was seen", () => {
+    vi.useFakeTimers();
+    render(<SessionSizeNotice usage={usage(800_000)} ctx={ctx(200_000)} path="/s/auto" />);
+    expect(screen.getByRole("status")).toBeTruthy();
+    expect(document.querySelector(".dismiss-progress")).toBeTruthy();
+    act(() => { vi.advanceTimersByTime(10_000); });
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(localStorage.getItem("reasonix:session-size-seen")).toBe("/s/auto");
+    vi.useRealTimers();
   });
 
   it("does not say it again for the same conversation", () => {
