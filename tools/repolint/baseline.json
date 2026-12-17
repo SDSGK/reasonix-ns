@@ -13,10 +13,10 @@
     "doc-prose": 1427,
     "error-text": 9,
     "essay": 2508,
-    "file-size": 17915,
+    "file-size": 17922,
     "flat-view": 0,
     "frontend-parity": 13,
-    "function-size": 1728,
+    "function-size": 1729,
     "layer-order": 0,
     "layering": 0,
     "marker": 0,
@@ -65,6 +65,12 @@
     "desktop/frontend-next/perf/README.md": {
       "doc-prose": 21
     },
+    "desktop/frontend-next/src/port/mock.ts": {
+      "file-size": 1
+    },
+    "desktop/frontend-next/src/port/port.ts": {
+      "file-size": 1
+    },
     "desktop/frontend-next/src/styles/LAYOUT.md": {
       "doc-prose": 108
     },
@@ -92,7 +98,7 @@
       "file-size": 97
     },
     "desktop/frontend-next/src/ui/WorkbenchPanel.tsx": {
-      "file-size": 92
+      "file-size": 97
     },
     "desktop/frontend-next/src/ui/Workspaces.tsx": {
       "file-size": 3
@@ -774,6 +780,9 @@
     },
     "internal/frontend/serve/provider_setup.go": {
       "essay": 1
+    },
+    "internal/frontend/serve/routes.go": {
+      "function-size": 1
     },
     "internal/frontend/serve/serve.go": {
       "essay": 17,

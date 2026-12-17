@@ -61,6 +61,13 @@ export const WORKBENCH_ACTIONS: UIAction[] = [
   { id: "workbench.text-cut", kind: "view", target: "none", proof: "interaction" }, { id: "workbench.text-copy", kind: "view", target: "none", proof: "interaction" },
   { id: "workbench.text-paste", kind: "view", target: "none", proof: "interaction" }, { id: "workbench.text-select-all", kind: "view", target: "none", proof: "interaction" },
   { id: "workbench.copy-ref", kind: "shell-native", target: "entity", proof: "interaction" },
+  { id: "fileop.copy", kind: "view", target: "entity", proof: "interaction" },
+  { id: "fileop.cut", kind: "view", target: "entity", proof: "interaction" },
+  { id: "fileop.paste", kind: "kernel-mutation", target: "entity", proof: "authority-effect" },
+  { id: "fileop.rename", kind: "kernel-mutation", target: "entity", proof: "authority-effect" },
+  { id: "fileop.delete", kind: "kernel-mutation", target: "entity", proof: "authority-effect" },
+  { id: "fileop.mkdir", kind: "kernel-mutation", target: "entity", proof: "authority-effect" },
+
   { id: "workbench.menu", kind: "view", target: "entity", proof: "interaction" },
   { id: "workbench.file", kind: "view", target: "entity", proof: "interaction" },
   { id: "workbench.stage-folder", kind: "kernel-mutation", target: "entity", proof: "authority-effect" },

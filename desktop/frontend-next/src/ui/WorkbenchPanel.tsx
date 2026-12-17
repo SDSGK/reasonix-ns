@@ -65,6 +65,8 @@ import { AgentRunView } from "./AgentRunView";
 import { JobRunView } from "./JobRunView";
 import { useAgentTabs, type AgentRequest } from "./useAgentTabs";
 import { readRecentFiles, rememberFile } from "./recentFiles";
+import { useFileOps } from "./useFileOps";
+import { useFileTreeRevision } from "./fileTreeRefresh";
 
 export function WorkbenchPanel({
   port, tabs: allTabs, manual, shown, scheme, changes, onTreeChanged, running = false, wrote = 0,
@@ -199,6 +201,8 @@ export function WorkbenchPanel({
   // fromBar: opened from the file's own toolbar, so what goes wrong is said beside the file.
   const [menu, setMenu] = useState<(FileMenu & { scope: typeof scope; id: number; fromBar?: boolean }) | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
+  const treeRevision = useFileTreeRevision();
+  const ops = useFileOps(port, workspaceRoot ?? "", (text) => setListFailed(text));
   useEffect(closeMenu, [closeMenu, scope, shown]);
   const reveal = (path: string) => {
     const say = menu?.fromBar ? setFailed : setListFailed;
@@ -262,7 +266,7 @@ export function WorkbenchPanel({
     return () => {
       live = false;
     };
-  }, [port, scope, folderRequests, shown, changeKey, query, hidden, glance, running, wrote]);
+  }, [port, scope, folderRequests, shown, changeKey, query, hidden, glance, running, wrote, treeRevision]);
   // Closing the column preserves its tabs; only each tab’s close button removes it.
   const agentPage = tabs.find((tab) => tab.active) ?? tabs[0];
   const agentTarget = agentPage?.target ?? "";
@@ -871,7 +875,8 @@ export function WorkbenchPanel({
           </div>
           {menu?.scope === scope && shown && (
             <WorkbenchFileMenu key={menu.id} menu={menu} root={workspaceRoot}
-              revealable={revealable} platform={platform} onReveal={reveal} onAddToChat={onAddToChat} onClose={closeMenu} />
+              revealable={revealable} platform={platform} onReveal={reveal} onAddToChat={onAddToChat} onClose={closeMenu}
+              onFileOp={(a, p) => ops.onFileOp(a, p)} canPaste={ops.canPaste} onPaste={ops.onPaste} />
           )}
         </aside>
       </div>

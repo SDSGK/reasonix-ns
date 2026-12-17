@@ -12,6 +12,9 @@ import { fileKind } from "./fileKind";
 import { StudioIcon } from "./StudioIcon";
 import { WsMark } from "./WsMark";
 import { useTreeKeys } from "./tree";
+import { WorkbenchFileMenu, type FileMenu } from "./WorkbenchFileMenu";
+import { useFileOps } from "./useFileOps";
+import { useFileTreeRevision } from "./fileTreeRefresh";
 
 export const fileKey = (root: string) => `file:${root}`;
 
@@ -66,6 +69,9 @@ const SidebarFileTree = memo(function SidebarFileTree({ port, root, drafts, onOp
   useSyncExternalStore(subscribeOpened, openedVersion, openedVersion);
   const opened = openedOf(root);
   const [failure, setFailure] = useState("");
+  const [menu, setMenu] = useState<(FileMenu & { id: number }) | null>(null);
+  const ops = useFileOps(port, root, setFailure);
+  const treeRevision = useFileTreeRevision();
   const draftsKey = drafts.join("\n");
   useEffect(() => {
     sidebarFileTree.open(fileKey(root));
@@ -99,7 +105,7 @@ const SidebarFileTree = memo(function SidebarFileTree({ port, root, drafts, onOp
       }
     })();
     return () => { live = false; };
-  }, [port, root, draftsKey]);
+  }, [port, root, draftsKey, treeRevision]);
 
   // treeRows takes the folders that are folded. Only what the reader opened
   // is unfolded; every other folder starts collapsed.
@@ -136,6 +142,7 @@ const SidebarFileTree = memo(function SidebarFileTree({ port, root, drafts, onOp
           style={{ paddingInlineStart: 10 + row.depth * 14 }}
           aria-expanded={row.kind === "folder" ? !closed.has(row.path) : undefined}
           title={row.path}
+          onContextMenu={(e) => { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); const keyed = e.clientX === 0 && e.clientY === 0; setMenu({ path: row.path, folder: row.kind === "folder", anchor: e.currentTarget, x: keyed ? r.left + 16 : e.clientX, y: keyed ? r.bottom : e.clientY, id: Date.now() }); }}
           onClick={() => activate(row)}>
           <StudioIcon name={row.kind === "folder" ? "chevron" : "file"}
             className={row.kind === "folder" ? "tree-chevron" : undefined}
@@ -144,6 +151,10 @@ const SidebarFileTree = memo(function SidebarFileTree({ port, root, drafts, onOp
         </button>
       ))}
       {!rows.length && !failure && <p className="workbench-no-files">{t("workbench.no_matching_files")}</p>}
+      {menu && <WorkbenchFileMenu menu={menu} root={root} revealable={false} platform=""
+        onReveal={() => {}} onClose={() => setMenu(null)}
+        onFileOp={(a, p) => ops.onFileOp(a, p)} canPaste={ops.canPaste}
+        onPaste={(target) => ops.onPaste(target)} />}
     </div>
   );
 });

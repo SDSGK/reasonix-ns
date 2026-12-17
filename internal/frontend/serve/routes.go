@@ -119,6 +119,7 @@ func (s *Server) routes() http.Handler {
 	s.workspacePreviewRoutes(mux)
 	mux.HandleFunc("GET /workspace/image", s.workspaceImage)
 	mux.HandleFunc("PUT /workspace/file", s.workspaceFileWrite)
+	mux.HandleFunc("POST /workspace/op", s.workspaceOp)
 	mux.HandleFunc("POST /workspace/editor", s.openInEditor)
 	mux.HandleFunc("POST /workspace/open-document", s.openDocument)
 	mux.HandleFunc("GET /workspace/locate", s.workspaceLocate)

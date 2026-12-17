@@ -388,6 +388,7 @@ export class MockPort extends MockWorkspace implements AgentPort {
     return hidden ? { files: [".gitignore", "README.md"], directories: [".reasonix", "internal"] } : { files: ["README.md"], directories: ["internal"] };
   }
   async saveWorkspaceFile(file: import("./port").WorkspaceFile) { return { ...file, revision: file.revision + "-saved" }; }
+  async workspaceOp(op: import("./workspace").WorkspaceOpRequest) { return { action: op.action, path: op.path, to: op.to }; }
 
   async trajectory(): Promise<TrajectoryRead> {
     return { availability: "complete", events: [] };

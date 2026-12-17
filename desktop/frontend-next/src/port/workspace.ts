@@ -83,6 +83,23 @@ export interface ChangeDiff {
   truncated: boolean;
 }
 
+export interface WorkspaceOpRequest {
+  action: "copy" | "move" | "rename" | "delete" | "mkdir";
+  path: string;
+  to?: string;
+  name?: string;
+  permanent?: boolean;
+}
+
+export interface WorkspaceOpResult {
+  action: string;
+  path: string;
+  to?: string;
+  trashed?: string;
+  purged?: boolean;
+  conflict?: boolean;
+}
+
 export interface WorkspaceFiles {
   files: string[];
   directories: string[];

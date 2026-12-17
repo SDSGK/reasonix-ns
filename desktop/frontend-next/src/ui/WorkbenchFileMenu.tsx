@@ -9,6 +9,7 @@ import { fileReference } from "./fileReference";
 
 export type FileMenu = { path: string; folder: boolean; x: number; y: number; anchor: HTMLElement };
 
+
 export function absoluteWorkspacePath(root: string, path: string): string {
   if (!root.startsWith("/") && !/^[a-z]:[\\/]/i.test(root) && !/^\\\\[^\\]+\\[^\\]+/.test(root)) return "";
   const separator = root.startsWith("\\\\") || /^[a-z]:\\/i.test(root) ? "\\" : "/";
@@ -16,10 +17,12 @@ export function absoluteWorkspacePath(root: string, path: string): string {
   return base + separator + (separator === "\\" ? path.replaceAll("/", "\\") : path);
 }
 
-export function WorkbenchFileMenu({ menu, root, revealable, platform, onReveal, onOpen, onAddToChat, onClose }: {
+export function WorkbenchFileMenu({ menu, root, revealable, platform, onReveal, onOpen, onAddToChat, onClose, onFileOp, canPaste, onPaste }: {
   menu: FileMenu; root: string; revealable: boolean; platform: string;
   onReveal: (path: string) => void; onAddToChat?: (reference: string) => void; onClose: () => void;
   onOpen?: (path: string) => void;
+  onFileOp?: (action: "copy" | "cut" | "rename" | "delete" | "mkdir", path: string) => void;
+  canPaste?: boolean; onPaste?: (target: string) => void;
 }) {
   const [state, setState] = useState<"idle" | "copying" | "failed">("idle");
   const live = useRef(false);
@@ -94,6 +97,29 @@ export function WorkbenchFileMenu({ menu, root, revealable, platform, onReveal, 
         onClick={() => void copy(absolute, menu.path)}>
         <StudioIcon name="copy" /><span>{t("common.copy_path")}</span>
       </button>
+      {onFileOp && <hr />}
+      {onFileOp && <>
+        <button role="menuitem" data-action="fileop.copy" data-target={menu.path} onClick={() => { close(); onFileOp("copy", menu.path); }}>
+          <StudioIcon name="copy" /><span>{t("workbench.fileop.copy")}</span>
+        </button>
+        <button role="menuitem" data-action="fileop.cut" data-target={menu.path} onClick={() => { close(); onFileOp("cut", menu.path); }}>
+          <StudioIcon name="moveFile" /><span>{t("workbench.fileop.cut")}</span>
+        </button>
+        {canPaste && onPaste && (
+          <button role="menuitem" data-action="fileop.paste" data-target={menu.path} onClick={() => { close(); onPaste(menu.folder ? menu.path : (menu.path.includes("/") ? menu.path.slice(0, menu.path.lastIndexOf("/")) : "")); }}>
+            <StudioIcon name="download" /><span>{t("workbench.paste")}</span>
+          </button>
+        )}
+        <button role="menuitem" data-action="fileop.rename" data-target={menu.path} onClick={() => { close(); onFileOp("rename", menu.path); }}>
+          <StudioIcon name="edit" /><span>{t("workbench.fileop.rename")}</span>
+        </button>
+        <button role="menuitem" data-action="fileop.delete" data-target={menu.path} onClick={() => { close(); onFileOp("delete", menu.path); }}>
+          <StudioIcon name="trash" /><span>{t("workbench.fileop.delete_to_trash")}</span>
+        </button>
+        <button role="menuitem" data-action="fileop.mkdir" data-target={menu.path} onClick={() => { close(); onFileOp("mkdir", menu.path); }}>
+          <StudioIcon name="folder" /><span>{t("workbench.fileop.new_folder")}</span>
+        </button>
+      </>}
       {(revealable || (onOpen && !menu.folder)) && <hr />}
       {revealable && (
         <button role="menuitem" data-action="workbench.reveal" data-target={menu.path} onClick={() => { close(); onReveal(menu.path); }}>
