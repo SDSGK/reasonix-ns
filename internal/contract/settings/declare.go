@@ -136,6 +136,7 @@ var table = []Entry{
 	{ID: "agent.write_lease_max_wait_minutes", Class: Guarded, Effect: OnOpen},
 	{ID: "agent.plan_approval", Class: Guarded, Effect: OnOpen},
 	{ID: "agent.default_mode", Class: Preference, Effect: OnOpen},
+	{ID: "agent.mode_explicit", Class: Preference, Effect: OnOpen},
 	{ID: "agent.goal_auto_retry", Class: Guarded, Effect: OnOpen},
 	{ID: "agent.output_style", Class: Preference, Effect: OnOpen},
 	{ID: "agent.auto_plan", Class: Preference, Effect: OnOpen},

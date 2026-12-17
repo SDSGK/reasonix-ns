@@ -30,6 +30,7 @@ var constraints = map[string]Entry{
 	"memory.proactive":                              {Via: viaString((*config.Config).SetMemoryProactive)},
 	"agent.auto_plan":                               {Via: viaString((*config.Config).SetAutoPlan)},
 	"agent.default_mode":                            {Via: viaString((*config.Config).SetDefaultMode)},
+	"agent.mode_explicit":                           {Via: viaBool((*config.Config).SetModeExplicitValue)},
 	"agent.web_search_model":                        {Via: viaString((*config.Config).SetWebSearchModel)},
 	"ui.show_reasoning":                             {Via: viaBool((*config.Config).SetShowReasoning)},
 	"wiki.inject":                                   {Via: viaBool((*config.Config).SetWikiInject)},

@@ -1093,7 +1093,11 @@ type AgentConfig struct {
 	WriteLease         string `toml:"write_lease"`     // "optimistic" (default) or "strict"; the user file only
 	PlanApproval       string `toml:"plan_approval"`   // "ask" (default) or "auto": the plan card answers itself; the user file only
 	DefaultMode        string `toml:"default_mode"`    // "normal" (default) or "plan": how a new conversation starts; the user file only
-	GoalAutoRetry      int    `toml:"goal_auto_retry"` // 0 (default) stops at an unavailable completion check; N retries it up to N times in a row; the user file only
+	// ModeExplicit records that the person chose a mode by hand at least once.
+	// Until they do, the product keeps returning to plan mode after a plan runs;
+	// once they do, their choice is honoured and no longer overridden. User file only.
+	ModeExplicit  bool `toml:"mode_explicit"`
+	GoalAutoRetry int  `toml:"goal_auto_retry"` // 0 (default) stops at an unavailable completion check; N retries it up to N times in a row; the user file only
 
 	// WriteLeaseMaxWaitMinutes bounds one wait behind another session's write
 	// claim; 0, the default, waits for as long as the turn lasts. The user file only.

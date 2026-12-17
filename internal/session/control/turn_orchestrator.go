@@ -406,6 +406,14 @@ func (o *turnOrchestrator) gatePlanApproval(ctx context.Context) error {
 	}
 	c.sharePlanRuntime()
 	defer func() {
+		// R8: a finished plan returns to planning until the person picks a mode
+		// by hand; once they have, honour that choice rather than overriding it.
+		if !c.ModeExplicit() {
+			if _, ok := c.plan().Transition(executing, planmode.Replan); ok {
+				c.sharePlanRuntime()
+				return
+			}
+		}
 		c.plan().Transition(executing, planmode.Exit)
 		c.sharePlanRuntime()
 	}()

@@ -85,6 +85,16 @@ const SAID: Record<string, string> = {
 
   // ── 忙：不是出错，是「现在不行」 ─────────────────────────────────
   "plan.decision_stale": "kernel.that_decision_is_no_longer",
+
+  "plan.record_failed": "kernel.the_file_operation_failed_try",
+  "workspace.op_invalid": "kernel.the_file_operation_failed_try",
+  "workspace.op_unsupported": "kernel.the_file_operation_failed_try",
+  "workspace.op_failed": "kernel.the_file_operation_failed_try",
+  "workspace.op_missing": "kernel.the_file_was_not_found",
+  "workspace.op_outside": "kernel.that_path_is_outside_the_2",
+  "workspace.op_root": "kernel.that_path_is_outside_the_2",
+  "workspace.op_bad_name": "kernel.the_file_operation_failed_try",
+  "workspace.op_exists": "kernel.the_file_operation_failed_try",
   "busy.switch_model": "kernel.a_turn_is_in_progress",
   "busy.switch_model_jobs": "kernel.the_turn_has_finished_but",
   "busy.change_effort": "kernel.a_task_is_running_stop_3",

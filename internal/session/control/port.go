@@ -320,6 +320,9 @@ type RuntimeSettings interface {
 	SavePlanApprovalSettings(auto bool) error
 	DefaultModeSettings() DefaultModeSettings
 	SaveDefaultModeSettings(plan bool) error
+	ModeExplicit() bool
+	RestoreModeChoice()
+	RecordModeChoice(plan bool) error
 	ToolSettings() ToolSettings
 	SaveToolDisabled(name string, disabled bool) error
 	CompactionSettings() CompactionSettings

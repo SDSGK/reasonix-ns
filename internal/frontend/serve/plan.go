@@ -40,5 +40,11 @@ func (s *Server) plan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.ctl().SetPlanMode(body.On)
+	// A hand-picked mode is a lasting choice: remember it so a finished plan
+	// no longer overrides it with plan mode, and new sessions start the same.
+	if err := s.ctl().RecordModeChoice(body.On); err != nil {
+		saveFailed(w, http.StatusInternalServerError, "plan.record_failed", err)
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }

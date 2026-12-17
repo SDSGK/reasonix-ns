@@ -13,7 +13,7 @@
     "doc-prose": 1427,
     "error-text": 9,
     "essay": 2508,
-    "file-size": 17922,
+    "file-size": 17934,
     "flat-view": 0,
     "frontend-parity": 13,
     "function-size": 1729,
@@ -279,7 +279,7 @@
       "process-input": 2
     },
     "internal/contract/config/config.go": {
-      "file-size": 775,
+      "file-size": 779,
       "process-input": 3
     },
     "internal/contract/config/credentials.go": {
@@ -1236,7 +1236,7 @@
     },
     "internal/session/control/controller.go": {
       "essay": 29,
-      "file-size": 404
+      "file-size": 412
     },
     "internal/session/control/controller_test.go": {
       "essay": 9

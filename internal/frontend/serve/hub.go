@@ -389,6 +389,7 @@ func (h *Hub) openBound(ctx context.Context, req OpenRequest, inherited *agentco
 	if settings != nil {
 		built.Controller.SetPlanMode(settings.Mode == "plan")
 	}
+	built.Controller.RestoreModeChoice()
 	srv := New(built.Controller, bc, h.opts.Serve)
 	if branchModelFallback {
 		srv.branchModelFallback = savedModel

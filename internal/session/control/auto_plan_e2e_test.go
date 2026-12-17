@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"reasonix/internal/contract/event"
+	"reasonix/internal/contract/planmode"
 	"reasonix/internal/contract/provider"
 	"reasonix/internal/contract/tool"
 	"reasonix/internal/runtime/agent"
@@ -91,8 +92,8 @@ func TestPlanGateEndToEnd(t *testing.T) {
 	if got := sessionstore.StripTransientUserBlocks(firstUserMessage(msgs)); !strings.HasPrefix(got, PlanModeMarker) {
 		t.Fatalf("first model input = %q, want the plan marker prefixed", got)
 	}
-	if c.PlanMode() {
-		t.Fatal("plan mode should be off after approval")
+	if !c.PlanMode() {
+		t.Fatal("a finished plan should return to plan mode until the person picks a mode themselves")
 	}
 	if !seeded {
 		t.Fatal("approved plan should seed the task list")
@@ -190,5 +191,42 @@ func TestPlanGateRejectionStaysInPlan(t *testing.T) {
 	}
 	if prov.call != 1 {
 		t.Fatalf("provider called %d times, want 1 (plan only, no execution)", prov.call)
+	}
+}
+
+// A person who picked their mode by hand keeps it: a finished plan does not
+// drag them back to plan mode against their choice.
+func TestPlanGateKeepsExplicitModeAfterExecution(t *testing.T) {
+	prov := &scriptedTurns{turns: [][]provider.Chunk{
+		textTurn("Plan:\n1. Add the field\n2. Wire it up"),
+		textTurn("Done — implemented the plan."),
+	}}
+	ag := agent.New(prov, tool.NewRegistry(), sessionstore.NewSession(""), agent.Options{}, event.Discard)
+	approvalID := make(chan string, 1)
+	c := New(Options{
+		Runner:   ag,
+		Executor: ag,
+		Sink: event.FuncSink(func(e event.Event) {
+			if e.Kind == event.ApprovalRequest {
+				approvalID <- e.Approval.ID
+			}
+		}),
+	})
+	c.SetPlanMode(true)
+	c.modeState.explicit.Store(true) // the person chose a mode themselves
+
+	go func() { c.Approve(<-approvalID, true, false, false) }()
+	input := "实现 issue #2400"
+	if err := c.runOneTurn(context.Background(), orchestratedTurn{input: input, raw: input}); err != nil {
+		t.Fatalf("runOneTurn: %v", err)
+	}
+	if c.ModeExplicit() != true {
+		t.Fatal("an explicit mode choice must remain recorded")
+	}
+	if c.PlanMode() {
+		t.Fatal("an explicit choice must not be overridden by a finished plan")
+	}
+	if c.PlanPhase() != planmode.Inactive {
+		t.Fatalf("phase = %v, want inactive after an explicit choice", c.PlanPhase())
 	}
 }

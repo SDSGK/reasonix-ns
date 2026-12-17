@@ -155,3 +155,30 @@ func TestNilRuntimeIsInactiveAndUnmovable(t *testing.T) {
 		t.Error("nil runtime accepted a compare-and-move")
 	}
 }
+
+func TestReplanReturnsExecutingToPlanning(t *testing.T) {
+	r := NewRuntime()
+	planning, _ := r.Apply(Enter)
+	awaiting, _ := r.Transition(planning, Submit)
+	executing, _ := r.Transition(awaiting, Start)
+	if !executing.Phase.AdmitsSideEffects() {
+		t.Fatal("executing must admit side effects")
+	}
+	replanned, ok := r.Transition(executing, Replan)
+	if !ok {
+		t.Fatal("Replan must be legal from Executing")
+	}
+	if replanned.Phase != Planning {
+		t.Fatalf("phase = %v, want planning", replanned.Phase)
+	}
+	if replanned.Phase.AdmitsSideEffects() {
+		t.Fatal("planning must gate side effects again — a finished plan does not open agent mode")
+	}
+	if replanned.Epoch <= executing.Epoch {
+		t.Fatal("Replan must raise the epoch so late execution work is stale")
+	}
+	// Replan is not legal from anywhere else.
+	if _, ok := r.Transition(replanned, Replan); ok {
+		t.Fatal("Replan must be refused outside Executing")
+	}
+}

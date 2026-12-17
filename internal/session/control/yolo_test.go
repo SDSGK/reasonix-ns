@@ -75,8 +75,8 @@ func TestAutoApproveToolsStillRequiresExplicitPlanApproval(t *testing.T) {
 	if got := sessionstore.StripTransientUserBlocks(firstUserMessage(ag.Session().Messages)); !strings.HasPrefix(got, PlanModeMarker) {
 		t.Fatalf("first model input = %q, want the plan marker prefixed", got)
 	}
-	if c.PlanMode() {
-		t.Fatal("plan mode should be off after approval")
+	if !c.PlanMode() {
+		t.Fatal("a finished plan should return to plan mode until the person picks a mode themselves")
 	}
 	if !c.AutoApproveTools() {
 		t.Fatal("tool auto-approval should remain on after plan approval")

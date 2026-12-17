@@ -58,6 +58,9 @@ const (
 	Start
 	// Revise sends an unapproved plan back for more planning.
 	Revise
+	// Replan returns a finished execution to planning, so the next change is
+	// gated again rather than silently running in agent mode.
+	Replan
 	// Exit leaves the workflow from anywhere.
 	Exit
 )
@@ -72,6 +75,8 @@ func (a Action) String() string {
 		return "start"
 	case Revise:
 		return "revise"
+	case Replan:
+		return "replan"
 	default:
 		return "exit"
 	}
@@ -88,6 +93,8 @@ func (p Phase) next(a Action) (Phase, bool) {
 		return Executing, p == AwaitingApproval
 	case Revise:
 		return Planning, p == AwaitingApproval
+	case Replan:
+		return Planning, p == Executing
 	case Exit:
 		return Inactive, p != Inactive
 	}

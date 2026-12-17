@@ -14,6 +14,7 @@ export const SETTING_SCREEN: Record<string, string> = {
   "desktop.default_tool_approval_mode": "tools:approval",
   "agent.plan_approval": "session:plan-approval",
   "agent.default_mode": "common:default-mode",
+  "agent.mode_explicit": "common:default-mode",
   "permissions.mode": "tools:approval",
   "tools.disabled": "tools:tool-list",
   "permissions.allow": "tools:rules",

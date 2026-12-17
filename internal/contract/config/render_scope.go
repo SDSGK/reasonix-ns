@@ -180,6 +180,7 @@ func renderScopeAgent(b *strings.Builder, c *Config, scope RenderScope, defaults
 	agentSetting(b, "write_lease_max_wait_minutes", c.Agent.WriteLeaseMaxWaitMinutes, defaults.Agent.WriteLeaseMaxWaitMinutes, "minutes a write waits behind another session's claim before it fails with workspace.claim_timeout; 0 = wait as long as the turn lasts (default), 120 is a sensible limit; user file only")
 	agentSetting(b, "plan_approval", c.Agent.PlanApproval, defaults.Agent.PlanApproval, "auto: the plan card answers itself and execution starts; user file only")
 	agentSetting(b, "default_mode", c.Agent.DefaultMode, defaults.Agent.DefaultMode, "plan: a new conversation starts in plan mode (the mode picker still switches it); a resumed one keeps its own; user file only")
+	agentBool(b, "mode_explicit", c.Agent.ModeExplicit, "true: the person chose plan/agent by hand, so a finished plan does not override that choice; user file only")
 	if c.Agent.OutputStyle != "" {
 		fmt.Fprintf(b, "output_style = %q   # persona/tone folded into the prompt\n", c.Agent.OutputStyle)
 	} else {

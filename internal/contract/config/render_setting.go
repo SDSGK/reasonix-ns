@@ -22,3 +22,13 @@ func quoteIfString[T int | string](v T) any {
 	}
 	return v
 }
+
+// agentBool writes one [agent] boolean key. Written as an active line only when
+// set, matching how bool preferences are kept elsewhere in the file.
+func agentBool(b *strings.Builder, key string, value bool, note string) {
+	if value {
+		fmt.Fprintf(b, "%s = true   # %s\n", key, note)
+		return
+	}
+	fmt.Fprintf(b, "# %s = false   # %s\n", key, note)
+}

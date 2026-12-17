@@ -82,6 +82,14 @@ var errNoSessionPath = errors.New("session has content but no session path; conv
 
 // Controller drives one chat session. Construct with New; drive with the command
 // methods; observe through the Sink passed in Options.
+// modeFlags carries the projection-debt and explicit-mode-choice facts. Both
+// are set from distinct lifecycles; grouping them keeps Controller's scalar
+// state count bounded without sharing a lock between unrelated facts.
+type modeFlags struct {
+	restateProjection atomic.Bool
+	explicit          atomic.Bool
+}
+
 type Controller struct {
 	providerHealth        providerhealth.Checker
 	composition           *compositionControl
@@ -97,9 +105,9 @@ type Controller struct {
 	guardianPath string // persisted guardian session file ("" when disabled)
 	systemPrompt string
 	commands     atomic.Pointer[[]command.Command]
-	// restateProjection answers "not visible" until a turn is handed to the
-	// runner; a model switch sets it. See projection_debt.go.
-	restateProjection atomic.Bool
+	// modeState groups the two mutually-independent flags about how a run
+	// presents itself and who chose its mode.
+	modeState modeFlags
 	// hookContexts carries one-shot lifecycle hook context into the next real
 	// user turn without changing the cache-stable system prompt.
 	hookContexts []string
