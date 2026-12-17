@@ -55,6 +55,13 @@ it("switches between project and recent tabs, showing recent sessions as an inli
   const open = vi.spyOn(hub, "open");
   await userEvent.click(rows[0]);
   await waitFor(() => expect(open).toHaveBeenCalledWith(expect.objectContaining({ root, sessionPath: path })));
-  // Opening returns to the project tab.
-  await waitFor(() => expect(projectTab.getAttribute("aria-pressed")).toBe("true"));
+  // Opening a conversation keeps the recent tab in view so several can be
+  // opened back to back without re-entering it each time.
+  expect(recentTab.getAttribute("aria-pressed")).toBe("true");
+  expect(projectTab.getAttribute("aria-pressed")).toBe("false");
+  // Rows stay mounted, so the next one can be clicked without a tab switch.
+  expect(screen.getAllByRole("button", { name: /· my-website$/ }).length).toBe(2);
+  await userEvent.click(screen.getByRole("button", { name: "Older conversation · my-website" }));
+  await waitFor(() => expect(open).toHaveBeenCalledWith(expect.objectContaining({ sessionPath: "/sessions/older.jsonl" })));
+  expect(recentTab.getAttribute("aria-pressed")).toBe("true");
 });

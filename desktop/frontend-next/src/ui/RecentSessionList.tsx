@@ -8,6 +8,7 @@ import { useRef, type KeyboardEvent } from "react";
 import { t } from "../i18n";
 import type { HubPort, TreeSession, TreeWorkspace } from "../port/hub";
 import type { RemoteHost } from "../port/remote";
+import { useProjectAliases } from "./projectAlias";
 import { SessionAge } from "./SessionAge";
 import { StudioIcon } from "./StudioIcon";
 import { attentionOf, useRecentSessions } from "./useRecentSessions";
@@ -32,6 +33,7 @@ function CountChip({ attention, n }: { attention: "running" | "awaiting" | "fail
 
 export function RecentSessionList({ hub, hosts, runs = {}, onPick }: Props) {
   const list = useRecentSessions(hub, runs);
+  const aliases = useProjectAliases();
   const box = useRef<HTMLDivElement>(null);
   const startOfToday = new Date().setHours(0, 0, 0, 0);
   const isToday = (at?: number) => !!at && at >= startOfToday;
@@ -84,18 +86,22 @@ export function RecentSessionList({ hub, hosts, runs = {}, onPick }: Props) {
           // plain rows: painting every settled session green made the whole
           // history glow and drowned out the one that needs attention.
           const outcome = attention === "awaiting" ? "awaiting" : undefined;
+          const root = session.workspaceRoot || ws.root;
+          // The person's own project name leads; the disk folder is shown as
+          // the secondary hint, and the full path lives in the hover title.
+          const project = aliases[root] || ws.name;
           return [
             (i === 0 || isToday(list.rows[i - 1].session.lastActiveAt) !== isToday(session.lastActiveAt))
               && <p key={`g${session.path}`} className="recent-group">{t(isToday(session.lastActiveAt) ? "common.today" : "session.earlier")}</p>,
             <button key={session.path} className="pickrow recent-session sessrow" disabled={list.opening}
-              data-action="session.open" data-target={session.path} aria-label={`${session.title || session.name} · ${ws.name}`}
-              title={`${session.workspaceRoot || ws.root}\n${session.path}`} onClick={() => void pick(ws, session)}
+              data-action="session.open" data-target={session.path} aria-label={`${session.title || session.name} · ${project}`}
+              title={`${root}\n${session.path}`} onClick={() => void pick(ws, session)}
               data-run={attention === "running" ? "running" : undefined}
               data-outcome={outcome}>
               <StudioIcon name="chat" />
-              <span className="recent-session-text"><b>{session.title || session.name}</b><small>{ws.name} · {session.workspaceRoot || ws.root}</small></span>
+              <span className="recent-session-text"><b>{session.title || session.name}</b><small>{project}{project !== ws.name ? ` · ${ws.name}` : ""}</small></span>
               {attention === "running" || attention === "awaiting"
-                ? <span className="sessword" data-run={attention === "running" ? "running" : "halt"}>{t(attention === "running" ? "common.running" : "session.needs_you")}</span>
+                ? <span className="sessword" data-run={attention === "running" ? "running" : "halt"}>{t(attention === "running" ? "running" : "session.needs_you")}</span>
                 : <SessionAge at={session.lastActiveAt} />}
             </button>,
           ];

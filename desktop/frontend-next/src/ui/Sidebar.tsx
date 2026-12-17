@@ -307,9 +307,8 @@ function SidebarView({
     setRailScope("all");
     onFold(host ? remoteProjectKey(host, workspace.root) : workspace.root, false);
     setLocated({ target: host ? remoteProjectKey(host, workspace.root) + ":" + session.path : session.path });
-    // Opening a conversation returns to the project tree so the row can be
-    // focused there; the recent list keeps its own place when we come back.
-    setView("projects");
+    // Stay on the recent tab: opening one conversation must not yank the list
+    // away, so several can be opened in a row without re-entering the tab.
   }, [runtimes, onFocusPane, onOpenRemote, readRemoteTree, onOpen, onError]);
 
   // Each node handed to Workspaces below is bound to its own inputs. An inline

@@ -9,7 +9,7 @@
 // available. Loading history widens the window rather than paginating a list
 // that the frontend reorders anyway.
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { reason } from "../i18n/kernel";
 import type { HubPort, TreeSession, TreeWorkspace } from "../port/hub";
 import { hidesLegacySessions, onHidesLegacySessionsChange } from "../state/prefs";
@@ -54,11 +54,19 @@ export function useRecentSessions(hub: HubPort, runs: Record<string, { run: stri
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
+  // A tree change only refreshes data; it must not tear the list down. Keep a
+  // separate revision so the read runs without flipping `busy` (which swaps
+  // every row for a spinner). The rows are keyed by session path in the view,
+  // so a quiet setTree updates just the conversations that changed.
+  const [refresh, setRefresh] = useState(0);
+  const loaded = useRef(false);
 
-  useEffect(() => hub.onTreeChanged(() => setRetry((n) => n + 1)), [hub]);
+  useEffect(() => hub.onTreeChanged(() => setRefresh((n) => n + 1)), [hub]);
   useEffect(() => {
     let stale = false;
-    setBusy(true);
+    // Only the very first read shows a spinner. Later reads — a tree change, a
+    // new host, wider history — arrive behind the rows already on screen.
+    if (!loaded.current) setBusy(true);
     setError("");
     // A bounded window keeps the first read small. limit=0 asks the kernel for
     // every row inside the window so the attention sort is global; history
@@ -68,11 +76,12 @@ export function useRecentSessions(hub: HubPort, runs: Record<string, { run: stri
     const read = host ? hub.remoteTree(host, window) : hub.tree(window);
     void read.then((next) => {
       if (stale) return;
+      loaded.current = true;
       setTree(next ?? []);
     }).catch((e: unknown) => { if (!stale) setError(reason(e)); })
       .finally(() => { if (!stale) setBusy(false); });
     return () => { stale = true; };
-  }, [hub, host, showHistory, hideLegacy, retry]);
+  }, [hub, host, showHistory, hideLegacy, retry, refresh]);
 
   const rows = useMemo<RecentRow[]>(() => (tree ?? [])
     .flatMap((ws) => ws.sessions.map((session) => ({ ws, session })))
