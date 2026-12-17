@@ -28,14 +28,35 @@ const dirty = (entry: Entry) => !!entry.file && entry.draft !== entry.file.conte
 // there" for a file the reply's own tooltip points at. So the folder travels
 // with the read; a kernel that does not hold that folder, or that finds no
 // such name in it, reads the name in the workspace itself.
+const flat = (p: string) => p.replaceAll("\\", "/");
+
+/** A disk path from the sidebar file tree converted to a workspace-relative
+ *  name. The kernel only accepts local paths here — an absolute path answers
+ *  "not in this workspace" even when the file is plainly inside it. Returns
+ *  "" when the path is not under the given root. */
+export function relativeInside(root: string, disk: string): string {
+  const base = flat(root).replace(/\/+$/, "");
+  const path = flat(disk);
+  const windows = /^[A-Za-z]:/.test(base);
+  const head = `${base}/`;
+  const inside = windows ? path.toLowerCase().startsWith(head.toLowerCase()) : path.startsWith(head);
+  if (!inside) return "";
+  const rest = path.slice(head.length);
+  return rest && !rest.split("/").some((part) => part === ".." || part === "") ? rest : "";
+}
+
 async function readNamed(port: AgentPort, path: string, root: string) {
-  if (!root) return port.workspaceFile(path);
+  // The rail opens a file by its absolute disk path. Names the kernel can read
+  // are relative; hand it the part inside this workspace when it is there.
+  const local = root ? relativeInside(root, path) : "";
+  const named = local || path;
+  if (!root || local) return port.workspaceFile(named);
   try {
-    return await port.workspaceFile(path, root);
+    return await port.workspaceFile(named, root);
   } catch (e) {
     const code = e instanceof HttpError ? e.reason?.code ?? "" : "";
     if (code !== WORKSPACE_FILE_MISSING && code !== WORKSPACE_ROOT_NOT_GRANTED) throw e;
-    return await port.workspaceFile(path);
+    return await port.workspaceFile(named);
   }
 }
 
