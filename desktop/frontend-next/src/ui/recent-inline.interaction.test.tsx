@@ -18,6 +18,20 @@ const recent = (rows: object[]) => [{
   root: "/p", name: "folder-name", recentOffset: 0, remaining: 0, sessions: rows,
 }] as never;
 
+it("shows the load-older control as dots that spell out the label on hover", async () => {
+  const hub = new MockHub();
+  hub.tree = async () => recent([{ path: "/a", name: "a", title: "Chat", lastActiveAt: 9000 }]);
+  render(<RecentSessionList hub={hub} hosts={[]} onPick={async () => {}} />);
+  const btn = await screen.findByRole("button", { name: "加载更多" });
+  expect(btn.querySelector(".recent-load-dots")!.textContent).toBe("....");
+  expect(btn.querySelector(".recent-load-label")!.textContent).toBe("加载更多");
+  // Hover (or keyboard focus) swaps dots for the spelled-out label; the label
+  // is hidden by default and shown on :hover / :focus-visible in the stylesheet.
+  expect(treerowsCss).toContain(".recent-load-label { display: none; }");
+  expect(treerowsCss).toContain(".recent-load-more:hover .recent-load-label");
+  expect(treerowsCss).toContain(".recent-load-more:focus-visible .recent-load-label");
+});
+
 it("separates later day groups with extra space and a hairline, but not the first", () => {
   // A group that follows a session row is a later day ("更早"); it must read
   // as a distinct block. The first group has no preceding row, so stays tight.

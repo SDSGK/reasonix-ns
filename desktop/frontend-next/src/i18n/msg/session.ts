@@ -201,7 +201,6 @@ export const SESSION: Messages = {
   "session.show_full_path": { zh: "查看完整路径", en: "Show full path" },
   "session.show_in_file_manager": { zh: "在文件管理器中显示", en: "Show in file manager" },
   "session.load_more": { zh: "加载更多", en: "Load more" },
-  "session.load_history": { zh: "加载历史对话信息", en: "Load older conversations" },
   "session.show_run_analysis": { zh: "显示运行分析", en: "Show run analysis" },
   "session.show_session_tabs": { zh: "显示会话标签栏", en: "Show session tabs" },
   "session.show_tabs_at_the_top": { zh: "打开多个会话时，在顶部显示标签，方便切换会话。", en: "Show tabs at the top when multiple sessions are open, for quick switching." },

@@ -110,7 +110,11 @@ export function RecentSessionList({ hub, hosts, runs = {}, onPick }: Props) {
       </div>
       {!list.showHistory && !list.busy && !list.error && list.rows.length > 0
         && <div className="recent-inline-pages">
-          <button className="pickgo" data-action="session.load-history" onClick={() => list.setShowHistory(true)}>{t("session.load_history")}</button>
+          <button className="pickgo recent-load-more" data-action="session.load-history" aria-label={t("session.load_more")}
+            title={t("session.load_more")} onClick={() => list.setShowHistory(true)}>
+            <span className="recent-load-dots" aria-hidden="true">....</span>
+            <span className="recent-load-label" aria-hidden="true">{t("session.load_more")}</span>
+          </button>
         </div>}
     </div>
   );

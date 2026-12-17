@@ -92,10 +92,10 @@ it("bounds the first read to a week and widens it only when history is requested
   expect(first.limit).toBe(0);
   expect(first.since).toBeGreaterThan(0);
 
-  await userEvent.click(screen.getByRole("button", { name: "加载历史对话信息" }));
+  await userEvent.click(screen.getByRole("button", { name: "加载更多" }));
   await waitFor(() => expect(asked.length).toBeGreaterThan(1));
   expect(asked.at(-1)!.since).toBe(0);
-  expect(screen.queryByRole("button", { name: "加载历史对话信息" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "加载更多" })).toBeNull();
 });
 
 it("does not offer history loading while the list is empty", async () => {
@@ -103,5 +103,5 @@ it("does not offer history loading while the list is empty", async () => {
   hub.tree = async () => recent([]) as never;
   render(<RecentSessionList hub={hub} hosts={[]} onPick={async () => {}} />);
   await screen.findByText("没有匹配的会话");
-  expect(screen.queryByRole("button", { name: "加载历史对话信息" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "加载更多" })).toBeNull();
 });
