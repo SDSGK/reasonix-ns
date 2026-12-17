@@ -62,6 +62,9 @@
 .recent-inline-list { flex: 1; min-height: 120px; }
 .recent-inline-list[aria-busy="true"] { opacity: .7; }
 .recent-inline .recent-group { padding-inline: 8px; }
+/* "今天" and "更早" read as two distinct blocks: every group after the first
+   (the one that follows a session row) gets breathing room and a hairline. */
+.recent-inline .recent-session + .recent-group { margin-top: 10px; padding-top: 14px; border-top: 1px solid var(--hair); }
 .recent-inline .recent-session { min-height: 46px; }
 .recent-inline-pages { display: flex; align-items: center; gap: 6px; padding: 8px 0 2px; flex-wrap: wrap; }
 .recent-inline-pages > button { flex: 1; min-width: 84px; padding: 5px 8px; border: 1px solid var(--border); border-radius: var(--r-xs); background: var(--raised); color: var(--muted); font: var(--w-reg) var(--fs-meta) var(--ui); cursor: pointer; }

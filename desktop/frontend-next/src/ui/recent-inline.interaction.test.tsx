@@ -2,6 +2,7 @@
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import "./testkit";
+import treerowsCss from "../styles/treerows.css?raw";
 import { RecentSessionList } from "./RecentSessionList";
 import { resetProjectAlias, setProjectAlias } from "./projectAlias";
 import { MockHub } from "../port/mock_hub";
@@ -16,6 +17,15 @@ afterEach(() => {
 const recent = (rows: object[]) => [{
   root: "/p", name: "folder-name", recentOffset: 0, remaining: 0, sessions: rows,
 }] as never;
+
+it("separates later day groups with extra space and a hairline, but not the first", () => {
+  // A group that follows a session row is a later day ("更早"); it must read
+  // as a distinct block. The first group has no preceding row, so stays tight.
+  expect(treerowsCss).toContain(".recent-session + .recent-group");
+  const rule = treerowsCss.slice(treerowsCss.indexOf(".recent-session + .recent-group"));
+  expect(rule).toContain("margin-top:");
+  expect(rule).toContain("border-top:");
+});
 
 it("names a row with the project alias first, the folder second, and the full path on hover", async () => {
   setProjectAlias("/p", "我的项目");
