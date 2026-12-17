@@ -239,7 +239,7 @@ it("opens a clicked file in the workbench instead of injecting it into the compo
   // The kernel answers a relative name and records that name on the file —
   // while the rail's tab still carries the absolute disk path.
   vi.spyOn(machine, "workspaceFile").mockResolvedValue({
-    path: "README.md", content: "# Rail opened me", revision: "r1", observedVersion: "v1",
+    path: "README.md", content: "# Rail opened me\n\n![logo](docs/pic.svg)", revision: "r1", observedVersion: "v1",
   } as never);
   await userEvent.click(filesTab());
   await userEvent.click(await waitFor(() => railFile("README.md")));
@@ -252,6 +252,13 @@ it("opens a clicked file in the workbench instead of injecting it into the compo
   // And the markdown must actually render: the file record's relative path
   // has to match the view's reference, or the pane stays blank with no error.
   await waitFor(() => expect(screen.getByText("Rail opened me")).toBeTruthy());
+  // A relative image in that document resolves against its workspace-relative
+  // path, not the absolute disk path — otherwise it becomes
+  // <root>/Users/.../docs/pic.svg and 404s.
+  const img = document.querySelector(".workbench-read img") as HTMLImageElement | null;
+  expect(img).toBeTruthy();
+  expect(img!.getAttribute("src")).toContain("docs/pic.svg");
+  expect(img!.getAttribute("src")!).not.toContain("Users%2F");
 });
 
 it("closes the workbench tree when a sidebar tree opens, but a manual pick still works", async () => {

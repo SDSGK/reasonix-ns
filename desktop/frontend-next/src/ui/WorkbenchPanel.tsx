@@ -451,7 +451,10 @@ export function WorkbenchPanel({
   // tree. Held stable per document, so typing re-renders the text alone.
   const openRef = useRef(openFile);
   openRef.current = openFile;
-  const docRefs = useMemo<LocalRefs>(() => documentRefs(filePath, port, (path) => openRef.current(path)), [filePath, port]);
+  // docRef resolves a document's own links against its workspace-relative
+  // path. A rail-opened file's filePath is absolute, which would make an image
+  // like docs/logo.svg resolve to <root>/Users/.../docs/logo.svg and 404.
+  const docRefs = useMemo<LocalRefs>(() => documentRefs(fileRef, port, (path) => openRef.current(path)), [fileRef, port]);
   const toggleFolder = async (path: string) => {
     if (listedScope.current !== scope) return;
     const ticket = Symbol();
