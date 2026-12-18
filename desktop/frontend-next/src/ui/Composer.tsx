@@ -262,9 +262,15 @@ export function Composer({ port, status, running, queued = false, quote, restore
     el.setSelectionRange(from, to);
     pending.current = null;
   }, []);
-  useFitHeight(box, text, placeCaret);
-  // useFitHeight 会把主输入框撑到内容高度，只有在 short fold 之类的高度上限
-  // 下才会溢出；占位 shot 本身也是「内容多到写不进框」的一种，同样给入口。
+  // Cap the growing box so a long draft scrolls and earns the expand icon;
+  // an unbounded box never reports overflow for typed text.
+  const fitRoom = useCallback((el: HTMLTextAreaElement) => {
+    const line = parseFloat(getComputedStyle(el).lineHeight) || 22;
+    const cap = typeof window === "undefined" ? line * 10 : Math.min(line * 10, window.innerHeight * 0.4);
+    return Math.max(line * 2, cap);
+  }, []);
+  useFitHeight(box, text, placeCaret, fitRoom);
+  // A held paste is the other "does not fit" case, before text overflows.
   const measureOverflow = useCallback(() => {
     const el = box.current;
     const next = !!el && (el.scrollHeight > el.clientHeight + 1 || shots.length > 0);

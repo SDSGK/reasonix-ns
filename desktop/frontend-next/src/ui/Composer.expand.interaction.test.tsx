@@ -38,6 +38,16 @@ function draw(over: { onSubmit?: (text: string) => Promise<boolean>; quote?: { n
 }
 
 describe("composer expand", () => {
+  it("shows the icon once typed content overflows the capped box, without any paste", async () => {
+    const { box } = draw();
+    // jsdom does not lay out textareas, so model the box that fitRoom caps:
+    // content taller than the visible box -> the real scrollbar case.
+    Object.defineProperty(box, "clientHeight", { configurable: true, value: 220 });
+    Object.defineProperty(box, "scrollHeight", { configurable: true, value: 600 });
+    await userEvent.type(box, "a long draft");
+    expect(await screen.findByRole("button", { name: t("composer.expand_input") })).toBeTruthy();
+  });
+
   it("offers the expand control only when the box is crowded", async () => {
     const { box } = draw();
     expect(screen.queryByRole("button", { name: t("composer.expand_input") })).toBeNull();
