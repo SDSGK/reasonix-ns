@@ -70,6 +70,7 @@ func stabilize(in []eventwire.Event) []eventwire.Event {
 			e.DecisionReceipt = &r
 		}
 		e.ThoughtMs = 0                           // a measured wall clock that is 0 or 1 ms depending on load; whether thinking happened is the reasoning event itself
+		e.WaitedMs = 0                            // a measured wait; whether a turn waited is not stable across host load
 		e.WorkStartedAt = min(e.WorkStartedAt, 1) // a wall-clock reading; only whether the turn reported one is structure
 		if e.Tool != nil {
 			t := *e.Tool

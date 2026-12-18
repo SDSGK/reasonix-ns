@@ -23,6 +23,12 @@ func TestVerifyBackspaceViaPersonEnv(t *testing.T) {
 	if !hasTerm {
 		t.Fatal("PersonEnv did not add a TERM")
 	}
+	// This drives a real zsh because it is the shell whose no-TERM echo was the
+	// bug. Linux and Windows runners have no /bin/zsh, so there is nothing to
+	// exercise there — skip rather than fail the whole suite on a missing shell.
+	if _, err := os.Stat("/bin/zsh"); err != nil {
+		t.Skip("no /bin/zsh on this platform; the zsh echo case is macOS-only")
+	}
 
 	m := NewManager()
 	defer m.CloseAll()
