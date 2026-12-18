@@ -13,7 +13,7 @@
     "doc-prose": 1427,
     "error-text": 9,
     "essay": 2507,
-    "file-size": 17947,
+    "file-size": 17957,
     "flat-view": 0,
     "frontend-parity": 13,
     "function-size": 1729,
@@ -98,7 +98,7 @@
       "file-size": 97
     },
     "desktop/frontend-next/src/ui/WorkbenchPanel.tsx": {
-      "file-size": 106
+      "file-size": 116
     },
     "desktop/frontend-next/src/ui/Workspaces.tsx": {
       "file-size": 3

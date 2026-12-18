@@ -27,6 +27,7 @@ import { ManualBrowsers } from "./ManualBrowsers";
 import { WorkbenchTabIcon } from "./WorkbenchTabIcon";
 import { WorkbenchTerminals } from "./WorkbenchTerminals";
 import { useTerminalTabs } from "./useTerminalTabs";
+import { WorkbenchQuickCommands } from "./WorkbenchQuickCommands";
 import { useOnBump } from "./useOnBump";
 import { StudioIcon } from "./StudioIcon";
 import { LazyMarkdown } from "./LazyMarkdown";
@@ -112,7 +113,7 @@ export function WorkbenchPanel({
   const [showFiles, setShowFiles] = useState(false);
   const sidebarTreeOpen = useSidebarFileTreeActive();
   const [sidebarFileAsk, takeSidebarFileAsk] = useWorkbenchFileRequest();
-  const [explorerView, setExplorerView] = useState<"files" | "changes" | "history">("files");
+  const [explorerView, setExplorerView] = useState<"files" | "changes" | "history" | "commands">("files");
   const [launcher, setLauncher] = useState(false);
   const newTab = useRef<HTMLButtonElement>(null);
   const toggleLauncher = () => { supersede(); setLauncher((open) => !open); };
@@ -822,6 +823,10 @@ export function WorkbenchPanel({
               aria-pressed={explorerView === "history"} style={explorerTabStyle(explorerView === "history")} onClick={() => setExplorerView("history")}>
               {t("workbench.commit_history")}
             </button>
+            <button type="button" data-explorer-view="commands" data-action="workbench.quick-commands" aria-label={t("workbench.quick_commands")}
+              aria-pressed={explorerView === "commands"} style={explorerTabStyle(explorerView === "commands")} onClick={() => setExplorerView("commands")}>
+              {t("workbench.quick_commands")}
+            </button>
           </div>
           <div className="workbench-explorer-view" data-view={explorerView} style={explorerPaneStyle}>
             {explorerView === "files" ? (
@@ -862,6 +867,11 @@ export function WorkbenchPanel({
                   current={active?.kind === "file" ? active.path : ""} onFolder={(path) => void toggleFolder(path)} onFile={openFile} onMenu={offerMenu}
                   onNewFile={(at) => ops.onFileOp("touch", "", at)} />
               </>
+            ) : explorerView === "commands" ? (
+              <WorkbenchQuickCommands root={workspaceRoot ?? ""}
+                port={port} terminals={terminals.terminals}
+                openTerminal={terminals.open}
+                focusTerminal={(id) => pick(`terminal:${id}`)} onError={setFailed} />
             ) : (
               <WorkbenchGit
                 port={port}

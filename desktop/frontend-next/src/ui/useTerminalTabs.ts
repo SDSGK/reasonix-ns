@@ -68,8 +68,10 @@ export function useTerminalTabs({ port, shown, pick, setDismissed, onExternal, o
       add(info);
       const used = kind || shells.find((s) => s.path === info.shell)?.kind;
       if (used) rememberShell(used);
+      return info;
     } catch (e) {
       onError(t("terminal.could_not_open", { why: reason(e) }));
+      return undefined;
     }
   }, [port, add, shells, onError]);
 

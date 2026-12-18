@@ -47,6 +47,12 @@ it("switches the explorer between files, changes and commit history", async () =
   await user.click(tab("files"));
   expect(container.querySelector(".workbench-filelist")).toBeTruthy();
   expect(container.querySelector(".workbench-history")).toBeNull();
+
+  // The quick-command list is its own explorer view, distinct from the tree.
+  await user.click(tab("commands"));
+  expect(tab("commands").getAttribute("aria-pressed")).toBe("true");
+  expect(container.querySelector(".quick-commands")).toBeTruthy();
+  expect(container.querySelector(".workbench-filelist")).toBeNull();
 });
 
 it("creates a file at the workspace root from the file tree title bar", async () => {
