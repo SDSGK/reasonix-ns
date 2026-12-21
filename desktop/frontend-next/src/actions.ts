@@ -1,8 +1,5 @@
-import { MARKET_ACTIONS } from "./actions_market";
-import { SCHEDULE_ACTIONS } from "./actions_schedule";
-import { DOCUMENT_ACTIONS } from "./actions_document";
-import { FEEDBACK_ACTIONS } from "./actions_feedback";
-import { WORKBENCH_ACTIONS } from "./actions_workbench";
+import { MARKET_ACTIONS } from "./actions_market"; import { SCHEDULE_ACTIONS } from "./actions_schedule"; import { DOCUMENT_ACTIONS } from "./actions_document";
+import { FEEDBACK_ACTIONS } from "./actions_feedback"; import { WORKBENCH_ACTIONS } from "./actions_workbench"; import { GALAXY_ACTIONS } from "./actions_galaxy";
 
 // The census oracle is independent of production literals so disagreements fail.
 // An id names the intent; data-target and data-value name its entity and choice.
@@ -171,10 +168,6 @@ export const ACTIONS: UIAction[] = [
   { id: "agent.group-fold", kind: "view", target: "none", proof: "interaction" },
   { id: "agent.stop", kind: "kernel-mutation", target: "none", proof: "interaction" },
   { id: "agent.show-call", kind: "navigation", target: "none", proof: "interaction" },
-  // Talking to a sub-agent from its own view: the draft is only what is being
-  // typed, and sending it hands the sub-agent another turn.
-  { id: "agent.continue-draft", kind: "view", target: "none", proof: "interaction" },
-  { id: "agent.continue-send", kind: "kernel-mutation", target: "none", proof: "interaction" },
 
   // ── The turn ─────────────────────────────────────────────────────────────
   // Send and stop remain two actions even when they sit together: during a
@@ -285,6 +278,7 @@ export const ACTIONS: UIAction[] = [
   { id: "community.more", kind: "view", target: "none", proof: "interaction" },
   ...FEEDBACK_ACTIONS,
   ...WORKBENCH_ACTIONS,
+  ...GALAXY_ACTIONS,
   { id: "side.collapse", kind: "view", target: "none", proof: "interaction" },
   { id: "side.toggle", kind: "view", target: "none", proof: "interaction" },
   { id: "side.quote", kind: "view", target: "none", proof: "interaction" },
@@ -336,6 +330,9 @@ export const ACTIONS: UIAction[] = [
   { id: "ask.open-side", kind: "view", target: "none", proof: "interaction" },
   { id: "code.download", kind: "interaction", target: "none", proof: "interaction" },
   { id: "code.fold", kind: "view", target: "none", proof: "interaction" },
+  { id: "code.run-ask", kind: "view", target: "none", proof: "interaction" },
+  { id: "code.run-cancel", kind: "view", target: "none", proof: "interaction" },
+  { id: "code.run-go", kind: "view", target: "none", proof: "interaction" },
   { id: "remote-ask.answer", kind: "interaction", target: "none", proof: "interaction" },
   { id: "browser.login", kind: "interaction", target: "none", proof: "interaction" },
   { id: "browser.trust-certificate", kind: "shell-native", target: "none", proof: "interaction" },

@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { t } from "../i18n";
 import type { HubPort, TreeWorkspace } from "../port/hub";
 import { StudioIcon } from "./StudioIcon";
 import { generateWikiInSession } from "./wikiSession";
+import { beginWikiGeneration, endWikiGeneration, requestWikiFocus, watchWikiResult } from "./wikiGenerate";
 
 // The project's wiki: what it is made of, written once so a new session starts
 // from that map instead of scanning the tree again. The menu offers the write
@@ -28,6 +29,7 @@ export function ProjectWikiAction({ ws, hub, dismiss, onError }: {
 }) {
   const [exists, setExists] = useState(false);
   const [busy, setBusy] = useState(false);
+  const baseline = useRef("");
   const canRead = hub.workspaceWiki;
   const canWrite = hub.generateWorkspaceWiki;
 
@@ -38,7 +40,11 @@ export function ProjectWikiAction({ ws, hub, dismiss, onError }: {
     // rather than left to escape the effect and take the tree down with it.
     void Promise.resolve()
       .then(() => hub.workspaceWiki!(ws.root))
-      .then((w) => { if (alive) setExists(w.exists); })
+      .then((w) => {
+        if (!alive) return;
+        setExists(w.exists);
+        baseline.current = (w.summary ?? w.doc ?? "").trim();
+      })
       .catch(() => {});
     return () => { alive = false; };
   }, [canRead, ws.root]);
@@ -51,9 +57,17 @@ export function ProjectWikiAction({ ws, hub, dismiss, onError }: {
     if (!hub.open || !hub.portFor) return;
     setBusy(true);
     dismiss();
-    void generateWikiInSession(hub as Parameters<typeof generateWikiInSession>[0], ws)
-      .then(() => setExists(true))
-      .catch(onError)
+    // The busy flag and the refresh signal are shared with the workbench wiki
+    // pages: starting here must mark the project busy and, once the file is
+    // written, make every page re-read. The menu's own exists flag stays false
+    // — submitting the prompt is not the same as the wiki being written.
+    beginWikiGeneration(ws.root);
+    void generateWikiInSession(hub as Parameters<typeof generateWikiInSession>[0], ws, (pane) => requestWikiFocus(pane.id))
+      .then(() => {
+        if (!hub.workspaceWiki) return;
+        watchWikiResult(ws.root, baseline.current, () => hub.workspaceWiki!(ws.root), (w) => (w.summary ?? w.doc ?? "").trim());
+      })
+      .catch((e) => { endWikiGeneration(ws.root); onError(e); })
       .finally(() => setBusy(false));
   };
 

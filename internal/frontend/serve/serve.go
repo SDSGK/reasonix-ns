@@ -24,6 +24,7 @@ import (
 	"reasonix/internal/contract/event"
 	"reasonix/internal/contract/provider"
 	"reasonix/internal/contract/surface"
+	"reasonix/internal/contract/tool"
 	"reasonix/internal/platform/terminal"
 	"reasonix/internal/runtime/delegation"
 	"reasonix/internal/session/control"
@@ -93,6 +94,8 @@ type Server struct {
 	// siblings lists the other local panes open on the same workspace, set by
 	// the hub; nil for a server outside one.
 	siblings func(self *Server) []*Server
+	// galaxyBackend is the hub-owned console runtime the galaxy tool uses.
+	galaxyBackend tool.GalaxyBackend
 	// resolver is what every rebuild of this pane resolves models through, set
 	// by the hub. Nil leaves boot reading this machine's own config.
 	resolver provider.Resolver

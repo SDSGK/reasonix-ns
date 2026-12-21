@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
 import { t } from "../i18n";
 import { reason } from "../i18n/kernel";
 import { host } from "../port/host";
@@ -14,6 +14,8 @@ import { useColumnOpening } from "./useColumnOpening";
 import { WorkbenchLauncher } from "./WorkbenchLauncher";
 import { WorkbenchWiki } from "./WorkbenchWiki";
 import { useWorkbenchWiki, type WikiHub } from "./useWorkbenchWiki";
+import { useWorkbenchQuickCommands } from "./useWorkbenchQuickCommands";
+import { runRequest, watchRun } from "./runCommands";
 import { WorkbenchStatus } from "./WorkbenchStatus";
 import { WorkbenchFileTree } from "./WorkbenchFileTree";
 import { WorkbenchChangesPage } from "./WorkbenchChangesPage";
@@ -113,7 +115,7 @@ export function WorkbenchPanel({
   const [showFiles, setShowFiles] = useState(false);
   const sidebarTreeOpen = useSidebarFileTreeActive();
   const [sidebarFileAsk, takeSidebarFileAsk] = useWorkbenchFileRequest();
-  const [explorerView, setExplorerView] = useState<"files" | "changes" | "history" | "commands">("files");
+  const [explorerView, setExplorerView] = useState<"files" | "changes" | "history">("files");
   const [launcher, setLauncher] = useState(false);
   const newTab = useRef<HTMLButtonElement>(null);
   const toggleLauncher = () => { supersede(); setLauncher((open) => !open); };
@@ -156,6 +158,7 @@ export function WorkbenchPanel({
   const [dismissed, setDismissed] = useState<Set<string>>(() => new Set()),
     [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const { wikiOpen, openWiki, wikiRoot } = useWorkbenchWiki({ supersede, setLauncher, setShowFiles, setDismissed, setSelected });
+  const { quickCommandsOpen, openQuickCommands, quickCommandsRoot } = useWorkbenchQuickCommands({ supersede, setLauncher, setShowFiles, setDismissed, setSelected });
   const { agents, setAgents } = useAgentTabs(agentRequest, pick, setDismissed, agentScope);
   // The explorer's own failure, drawn in the explorer: the file view's error
   // sits in a canvas the docked file list hides.
@@ -185,6 +188,19 @@ export function WorkbenchPanel({
   const { renaming, setRenaming, labelFor, nameTab } = useTabNames((surface) => labelOf(surface, hosts));
   const [failed, setFailed] = useState("");
   const terminals = useTerminalTabs({ port, shown, pick, setDismissed, onExternal, onError: setFailed, request: terminalRequest });
+  // A command block in the transcript asks to be run here. Open a fresh
+  // terminal (the request is already risk-confirmed at the card) and feed it
+  // the block verbatim; the shell runs the lines in order. `shown` gates it so
+  // only the workbench in front acts on a global request.
+  const askedRun = useSyncExternalStore(watchRun, runRequest);
+  const ranNonce = useRef(0);
+  useEffect(() => {
+    if (!askedRun || !shown || ranNonce.current === askedRun.nonce) return;
+    ranNonce.current = askedRun.nonce;
+    void terminals.open(askedRun.shell || undefined).then((info) => {
+      if (info) void port.terminalInput(info.id, askedRun.code.endsWith("\n") ? askedRun.code : `${askedRun.code}\n`).catch((e) => setFailed(reason(e)));
+    });
+  }, [askedRun?.nonce, shown]); // eslint-disable-line react-hooks/exhaustive-deps
   // Showing a file where it lives needs a shell on the kernel's own machine.
   const revealable = !remote && port.revealsFiles();
   const [platform, setPlatform] = useState("");
@@ -320,13 +336,14 @@ export function WorkbenchPanel({
       [
         ...(changesOpen ? [{ kind: "changes" } as const] : []),
         ...(wikiOpen ? [{ kind: "wiki", root: wikiRoot } as const] : []),
+        ...(quickCommandsOpen ? [{ kind: "quickCommands", root: quickCommandsRoot } as const] : []),
         ...browsers.map((id) => ({ kind: "manual", id }) as const),
         ...tabs.map((tab) => ({ kind: "browser", tab }) as const),
         ...openFiles.map((path) => ({ kind: "file", path }) as const),
         ...agents,
         ...terminals.tabs,
       ].filter((s) => !dismissed.has(keyOf(s))),
-    [changesOpen, wikiOpen, wikiRoot, browsers, tabs, openFiles, agents, terminals.tabs, dismissed],
+    [changesOpen, wikiOpen, wikiRoot, quickCommandsOpen, quickCommandsRoot, browsers, tabs, openFiles, agents, terminals.tabs, dismissed],
   );
   const active =
     surfaces.find((s) => keyOf(s) === selected) ??
@@ -638,7 +655,7 @@ export function WorkbenchPanel({
                 else if (e.key === "F2" && surface.kind === "browser") { e.preventDefault(); setRenaming(keyOf(surface)); }
               }}
             >
-              {surface.kind === "wiki" ? <StudioIcon name="book" /> : <WorkbenchTabIcon surface={surface} />}
+              {surface.kind === "wiki" ? <StudioIcon name="book" /> : surface.kind === "quickCommands" ? <StudioIcon name="bolt" /> : <WorkbenchTabIcon surface={surface} />}
               <span className="workbench-tab-name">{labelFor(surface)}</span>
               {fitted[keyOf(surface)]?.narrow && <span className="workbench-tab-short" aria-hidden="true">{shortTitle(labelFor(surface))}</span>}
               {surface.kind === "terminal" && surface.busy && <i className="workbench-tab-busy" aria-hidden />}
@@ -710,6 +727,7 @@ export function WorkbenchPanel({
               changes={changes.length}
               onFiles={chooseFiles}
               onBrowser={() => void addBrowser()} onTerminal={() => void terminals.open()} onWiki={() => openWiki(workspaceRoot)}
+              onQuickCommands={() => openQuickCommands(workspaceRoot)}
               recent={recentFiles} onOpenFile={openFile}
             />
           )}
@@ -730,6 +748,7 @@ export function WorkbenchPanel({
               remote={remote} onOpen={openDiff} onChanged={onTreeChanged} />
           )}
           {active?.kind === "wiki" && <WorkbenchWiki hub={hub} root={active.root} onError={(e) => setFailed(reason(e))} />}
+          {active?.kind === "quickCommands" && <WorkbenchQuickCommands root={active.root} port={port} terminals={terminals.terminals} openTerminal={terminals.open} focusTerminal={(id) => pick(`terminal:${id}`)} onError={setFailed} />}
           {active?.kind === "job" && <JobRunView key={active.id} port={port} id={active.id} name={active.name} shown={shown && !launcher} />}
           {active?.kind === "agent" && <AgentRunView key={active.ref} port={port} run={active} shown={shown && !launcher} onShowCall={onShowCall} />}
           {active?.kind === "file" && (
@@ -823,10 +842,6 @@ export function WorkbenchPanel({
               aria-pressed={explorerView === "history"} style={explorerTabStyle(explorerView === "history")} onClick={() => setExplorerView("history")}>
               {t("workbench.commit_history")}
             </button>
-            <button type="button" data-explorer-view="commands" data-action="workbench.quick-commands" aria-label={t("workbench.quick_commands")}
-              aria-pressed={explorerView === "commands"} style={explorerTabStyle(explorerView === "commands")} onClick={() => setExplorerView("commands")}>
-              {t("workbench.quick_commands")}
-            </button>
           </div>
           <div className="workbench-explorer-view" data-view={explorerView} style={explorerPaneStyle}>
             {explorerView === "files" ? (
@@ -867,11 +882,6 @@ export function WorkbenchPanel({
                   current={active?.kind === "file" ? active.path : ""} onFolder={(path) => void toggleFolder(path)} onFile={openFile} onMenu={offerMenu}
                   onNewFile={(at) => ops.onFileOp("touch", "", at)} />
               </>
-            ) : explorerView === "commands" ? (
-              <WorkbenchQuickCommands root={workspaceRoot ?? ""}
-                port={port} terminals={terminals.terminals}
-                openTerminal={terminals.open}
-                focusTerminal={(id) => pick(`terminal:${id}`)} onError={setFailed} />
             ) : (
               <WorkbenchGit
                 port={port}

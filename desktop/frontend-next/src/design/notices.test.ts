@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import css from "./notices.css?raw";
+import toastCss from "../styles/toasts.css?raw";
 
 const rule = (selector: string) => {
   const at = css.indexOf(`${selector} {`);
@@ -37,6 +38,15 @@ describe("the notice strip follows the board", () => {
     expect(rule(".toast-actions .act")).toMatch(/height:\s*32px/);
     expect(rule(".toast-actions .act.ghost")).toMatch(/height:\s*24px/);
     expect(rule(".toast-actions .act[data-primary]")).toMatch(/background:\s*var\(--accent\)/);
+  });
+
+  it("lines a toast's icon up with its first text line and anchors the countdown bar", () => {
+    const toast = toastCss.slice(toastCss.indexOf(".toast {"), toastCss.indexOf("\n", toastCss.indexOf(".toast {")));
+    expect(toast).toMatch(/position:\s*relative/);
+    expect(toast).toMatch(/overflow:\s*hidden/);
+    const icon = toastCss.slice(toastCss.indexOf(".toast-icon {"), toastCss.indexOf("\n", toastCss.indexOf(".toast-icon {")));
+    expect(icon).toMatch(/align-items:\s*center/);
+    expect(icon).toMatch(/height:\s*1\.5em/);
   });
 
   it("draws the leave dialog at 380 with its footer rule, and the settings placeholder at 440", () => {

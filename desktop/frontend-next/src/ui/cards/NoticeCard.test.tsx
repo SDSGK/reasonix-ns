@@ -329,3 +329,27 @@ describe("a notice about a setting the model named", () => {
     expect(box.querySelector(".nrule")?.textContent).toBe("peers.enabled");
   });
 });
+
+describe("a notice about a launched project", () => {
+  it("offers to open the galaxy focused on the launched star", () => {
+    const focus = vi.fn();
+    const box = render(<NoticeCard item={notice({ level: "info", code: "galaxy_launch", text: "已在星云中启动 Demo", detail: JSON.stringify({ projectId: "p1", name: "Demo", url: "http://127.0.0.1:5173" }) })} onGalaxyFocus={focus} />).container;
+    const button = box.querySelector('button[data-action="galaxy.focus"]')!;
+    expect(button).not.toBeNull();
+    expect(button.textContent).toContain("Demo");
+    fireEvent.click(button);
+    expect(focus).toHaveBeenCalledExactlyOnceWith("p1");
+  });
+
+  it("degrades to a plain notice when the card payload is malformed", () => {
+    const focus = vi.fn();
+    const box = render(<NoticeCard item={notice({ level: "info", code: "galaxy_launch", text: "launched", detail: "garbled" })} onGalaxyFocus={focus} />).container;
+    expect(box.querySelector('button[data-action="galaxy.focus"]')).toBeNull();
+    expect(box.textContent).toContain("launched");
+  });
+
+  it("does not draw a jump button when no focus callback is wired", () => {
+    const box = draw({ level: "info", code: "galaxy_launch", text: "launched", detail: JSON.stringify({ projectId: "p1", name: "Demo" }) });
+    expect(box.querySelector('button[data-action="galaxy.focus"]')).toBeNull();
+  });
+});

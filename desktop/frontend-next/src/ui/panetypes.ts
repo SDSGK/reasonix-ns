@@ -60,6 +60,8 @@ export interface PaneProps {
   viewRequest?: { to: PaneView; n: number };
   sessionRef?: { n: number; id: string; title: string };
   onSettings: (section?: string) => void;
+  // Opens the galaxy focused on a project launched from a conversation card.
+  onGalaxyFocus?: (projectId: string) => void;
   // Opens the feedback form; a notice in this pane can be reported from where it appeared.
   onFeedback?: () => void;
   // Open a session this pane made, beside it: a branch is its own conversation.

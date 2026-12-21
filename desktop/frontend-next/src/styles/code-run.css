@@ -1,0 +1,28 @@
+/* Running a command-line fence from the transcript. The play button sits with
+   the block's other actions; the risk prompt opens inline under the header so
+   the commands it is about to run stay in view. */
+
+.code-act.code-run { color: var(--accent); }
+.code-act.code-run:hover, .code-act.code-run:focus-visible { color: var(--accent); background: var(--accent-wash); }
+
+.code-run-ask {
+  position: relative;
+  z-index: 2;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--float);
+  box-shadow: var(--shadow-float);
+}
+.code-run-ask-t { display: flex; flex-direction: column; gap: 6px; font: var(--w-reg) var(--fs-ui)/1.5 var(--ui); }
+.code-run-ask-t b { font: var(--w-semi) var(--fs-lead)/1.3 var(--ui); }
+.code-run-ask-t > span { color: var(--muted); }
+.code-run-ask-t ul { list-style: none; margin: 2px 0 0; padding: 0; max-height: 140px; overflow: auto; }
+.code-run-ask-t li { padding: 2px 0; }
+.code-run-ask-t li code { font: var(--w-reg) var(--fs-meta)/1.45 var(--mono); color: var(--text); overflow-wrap: anywhere; }
+.code-run-ask-t .code-run-ask-more { color: var(--ghost); font: var(--w-reg) var(--fs-micro) var(--ui); }
+.code-run-ask-a { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+.code-run-ask-a button {
+  height: 30px; padding: 0 14px; border: 1px solid var(--border); border-radius: var(--r-sm);
+  background: transparent; color: var(--text); font: var(--w-reg) var(--fs-ui) var(--ui); cursor: pointer;
+}
+.code-run-ask-a button:last-child { border-color: var(--accent); background: var(--accent); color: var(--accent-fg); }

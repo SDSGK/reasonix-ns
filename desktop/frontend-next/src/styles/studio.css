@@ -105,6 +105,9 @@ body { background: var(--page); }
 .prefs-nav .upd-dot { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 .prefs-nav .upd-dot { top: 6px; left: 21px; right: auto; }
 .navbtn .fbk-badge { position: absolute; top: 3px; right: 2px; min-width: 14px; height: 14px; padding: 0 4px; display: inline-grid; place-items: center; border-radius: var(--r-pill); background: var(--accent); color: var(--accent-fg); font: var(--w-med) var(--fs-micro)/1 var(--ui); }
+.navbtn .gal-badge { position: absolute; top: 3px; right: 2px; min-width: 14px; height: 14px; padding: 0 4px; display: inline-grid; place-items: center; border-radius: var(--r-pill); background: var(--accent); color: var(--accent-fg); font: var(--w-med) var(--fs-micro)/1 var(--ui); }
+.studio-galaxy-entry { position: relative; }
+.studio-galaxy-entry .gal-badge { position: absolute; top: 4px; right: 8px; min-width: 14px; height: 14px; padding: 0 4px; display: inline-grid; place-items: center; border-radius: var(--r-pill); background: var(--accent); color: var(--accent-fg); font: var(--w-med) var(--fs-micro)/1 var(--ui); }
 .navgrp { gap: 3px; }
 .navbtn { width: 36px; height: 36px; border-radius: var(--r-sm); }
 .navbtn:hover { background: var(--overlay); box-shadow: none; }
@@ -466,6 +469,7 @@ body { background: var(--page) !important; }
 .studio-icon[data-flip] { transform: rotate(180deg); }
 .studio-rail-head { padding: 23px 22px 5px; container-type: inline-size; }
 .studio-brand { padding: 0 0 19px; gap: 9px; }
+.studio-actions { display: flex; flex-direction: column; gap: 3px; } .studio-action-row { display: flex; align-items: center; gap: 3px; width: 100%; } .studio-action-row .studio-new-task { flex: 1 1 auto; width: auto; min-width: 0; margin-left: -8px; } .studio-action-row .studio-search { width: 34px; flex: none; margin: 0; height: 34px; } .studio-galaxy-entry { width: calc(100% + 8px); margin-left: -8px; height: 34px; min-height: 34px; padding: 0 7px; }
 .studio-new-task {
   height: 34px;
   padding: 0 7px; gap: 9px; margin-left: -8px; width: calc(100% + 8px);

@@ -1,0 +1,303 @@
+package serve
+
+import (
+	"fmt"
+	"path/filepath"
+	"strings"
+
+	"reasonix/internal/contract/config"
+	"reasonix/internal/frontend/console"
+)
+
+// kernelConsoleRuntime adapts the console package to ConsoleRoutes. It is
+// assembled by the host; a window without a state root has no runtime and the
+// routes answer 503 rather than crashing.
+type kernelConsoleRuntime struct {
+	store *console.Store
+	root  string
+}
+
+func newKernelConsoleRuntime() ConsoleRuntime {
+	base := config.MemoryUserDir()
+	if strings.TrimSpace(base) == "" {
+		return nil
+	}
+	root := filepath.Join(base, "console")
+	store, err := console.NewStore(root)
+	if err != nil {
+		return nil
+	}
+	// StopProject has no dir parameter; it finds process.json through this root.
+	console.SetProcessRuntimeRoot(root)
+	return &kernelConsoleRuntime{store: store, root: root}
+}
+
+func (k *kernelConsoleRuntime) Projects() ([]console.Project, []string) {
+	settings, err := k.store.LoadSettings()
+	if err != nil {
+		return nil, []string{"console settings: " + err.Error()}
+	}
+	cfgs, err := k.store.LoadProjects()
+	if err != nil {
+		return nil, []string{"console projects: " + err.Error()}
+	}
+	usage, err := k.store.LoadUsage()
+	if err != nil {
+		return nil, []string{"console usage: " + err.Error()}
+	}
+	return console.ScanProjects(settings, cfgs, usage, nil)
+}
+
+func (k *kernelConsoleRuntime) find(id string) (console.Project, console.Settings, string, error) {
+	projects, _ := k.Projects()
+	for _, p := range projects {
+		if p.ID == id {
+			settings, err := k.store.LoadSettings()
+			if err != nil {
+				return p, settings, "", err
+			}
+			// jobsProjectDir joins the runtime base with the id; pass the base.
+			base, err := k.store.RuntimeBase()
+			if err != nil {
+				return p, settings, "", err
+			}
+			return p, settings, base, nil
+		}
+	}
+	return console.Project{}, console.Settings{}, "", fmt.Errorf("no such project: %s", id)
+}
+
+func (k *kernelConsoleRuntime) Start(id string) error {
+	p, settings, rd, err := k.find(id)
+	if err != nil {
+		return err
+	}
+	res, err := console.SmartStart(p, settings, rd)
+	if err != nil {
+		return err
+	}
+	if !res.OK {
+		return fmt.Errorf("start did not succeed for %s", id)
+	}
+	return nil
+}
+
+func (k *kernelConsoleRuntime) StartPath(dir string) error {
+	p, err := console.ProjectFromDir(dir)
+	if err != nil {
+		return err
+	}
+	if !p.Runnable {
+		return fmt.Errorf("no runnable project found at %s", dir)
+	}
+	base, err := k.store.RuntimeBase()
+	if err != nil {
+		return err
+	}
+	settings, err := k.store.LoadSettings()
+	if err != nil {
+		return err
+	}
+	res, err := console.SmartStart(p, settings, base)
+	if err != nil {
+		return err
+	}
+	if !res.OK {
+		return fmt.Errorf("start did not succeed for %s", dir)
+	}
+	return nil
+}
+
+// pathProject rebuilds the same deterministic id used by StartPath, so the
+// process recorded in process.json can be found and stopped/restarted.
+func (k *kernelConsoleRuntime) pathProject(dir string) (console.Project, error) {
+	p, err := console.ProjectFromDir(dir)
+	if err != nil {
+		return p, err
+	}
+	if !p.Runnable {
+		return p, fmt.Errorf("no runnable project found at %s", dir)
+	}
+	return p, nil
+}
+
+func (k *kernelConsoleRuntime) StopPath(dir string) error {
+	p, err := k.pathProject(dir)
+	if err != nil {
+		return err
+	}
+	settings, err := k.store.LoadSettings()
+	if err != nil {
+		return err
+	}
+	return console.StopProject(p, settings)
+}
+
+func (k *kernelConsoleRuntime) RestartPath(dir string) error {
+	if err := k.StopPath(dir); err != nil {
+		return err
+	}
+	return k.StartPath(dir)
+}
+
+func (k *kernelConsoleRuntime) Stop(id string) error {
+	p, settings, _, err := k.find(id)
+	if err != nil {
+		return err
+	}
+	return console.StopProject(p, settings)
+}
+
+func (k *kernelConsoleRuntime) Restart(id string) error {
+	p, settings, rd, err := k.find(id)
+	if err != nil {
+		return err
+	}
+	res, err := console.SmartRestart(p, settings, rd)
+	if err != nil {
+		return err
+	}
+	if !res.OK {
+		return fmt.Errorf("restart did not succeed for %s", id)
+	}
+	return nil
+}
+
+func (k *kernelConsoleRuntime) Settings() (console.Settings, error) {
+	return k.store.LoadSettings()
+}
+
+func (k *kernelConsoleRuntime) SaveSettings(set console.Settings) error {
+	return k.store.SaveSettings(set)
+}
+
+// InspectDirs returns the true view of each directory (detected type/port and
+// live status from process.json), used for workspace stars in the galaxy.
+func (k *kernelConsoleRuntime) InspectDirs(dirs []string) []console.Project {
+	out := make([]console.Project, 0, len(dirs))
+	for _, dir := range dirs {
+		p, err := console.InspectProject(dir, k.store.Root())
+		if err != nil {
+			continue
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// SaveProjectConfig persists one project's run overrides to projects.json.
+func (k *kernelConsoleRuntime) SaveProjectConfig(id string, cfg console.ProjectConfig) error {
+	if err := console.ValidateProjectID(id); err != nil {
+		return err
+	}
+	cfgs, err := k.store.LoadProjects()
+	if err != nil {
+		return err
+	}
+	cfgs[id] = cfg
+	return k.store.SaveProjects(cfgs)
+}
+
+func (k *kernelConsoleRuntime) Toolchain() console.Toolchain {
+	return console.DetectToolchain()
+}
+
+func (k *kernelConsoleRuntime) Build(id string) error {
+	p, settings, _, err := k.find(id)
+	if err != nil {
+		return err
+	}
+	res, err := console.BuildProject(p, settings, console.BuildOptions{Quick: false})
+	if err != nil {
+		return err
+	}
+	if !res.OK {
+		return fmt.Errorf("build did not succeed for %s", id)
+	}
+	return nil
+}
+
+// Jobs returns the persisted job ledger, optionally filtered by project.
+func (k *kernelConsoleRuntime) Jobs(projectID string) []console.Job {
+	return console.ListJobs(k.root, projectID)
+}
+
+// Job looks up one job by id.
+func (k *kernelConsoleRuntime) Job(id string) (*console.Job, error) {
+	return console.GetJob(k.root, id)
+}
+
+// Enqueue records a queued job and runs it asynchronously.
+func (k *kernelConsoleRuntime) Enqueue(action console.JobAction, id string) (string, error) {
+	job := console.NewJob(action, id)
+	p, settings, rd, err := k.find(id)
+	if err != nil {
+		return "", err
+	}
+	go console.RunJob(job.ID, action, p, settings, rd)
+	return job.ID, nil
+}
+
+// StartAll and StopAll drive bulk operations; the caller filters the projects.
+func (k *kernelConsoleRuntime) StartAll(projects []console.Project) map[string]error {
+	settings, err := k.store.LoadSettings()
+	if err != nil {
+		return map[string]error{"*": err}
+	}
+	return console.StartAll(projects, settings, k.root)
+}
+
+func (k *kernelConsoleRuntime) StopAll(projects []console.Project) map[string]error {
+	settings, err := k.store.LoadSettings()
+	if err != nil {
+		return map[string]error{"*": err}
+	}
+	return console.StopAll(projects, settings, k.root)
+}
+
+// Probe returns reachability of a project's configured port.
+func (k *kernelConsoleRuntime) Probe(id string) (bool, error) {
+	p, _, _, err := k.find(id)
+	if err != nil {
+		return false, err
+	}
+	if p.Port == nil {
+		return false, fmt.Errorf("project %s has no port", id)
+	}
+	return console.Ping(*p.Port)
+}
+
+// Metrics samples a running project's process.
+func (k *kernelConsoleRuntime) Metrics(id string) (*console.Metrics, error) {
+	p, _, _, err := k.find(id)
+	if err != nil {
+		return nil, err
+	}
+	if p.Status.PID == nil {
+		return nil, fmt.Errorf("project %s is not running", id)
+	}
+	return console.SampleMetrics(*p.Status.PID, p.Type)
+}
+
+// Logs lists the log sources discovered for a project.
+func (k *kernelConsoleRuntime) Logs(id string) ([]console.LogSource, error) {
+	p, _, _, err := k.find(id)
+	if err != nil {
+		return nil, err
+	}
+	return console.DiscoverLogSources(p), nil
+}
+
+// SyncHot copies a project's static files once.
+func (k *kernelConsoleRuntime) SyncHot(id string) error {
+	p, _, _, err := k.find(id)
+	if err != nil {
+		return err
+	}
+	return console.SyncStaticFiles(p)
+}
+
+// DetectType reports the launch type of a directory before it is added.
+func (k *kernelConsoleRuntime) DetectType(dir string) (console.ProjectType, console.ProjectMode) {
+	return console.DetectProjectType(dir)
+}

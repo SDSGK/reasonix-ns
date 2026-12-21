@@ -1,0 +1,150 @@
+/* Full-screen galaxy surface shell. Only styles that are unique to the
+   mounted view live here; the star map and pages bring their own CSS. */
+
+.studio-galaxy-view {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface, #0b1020);
+  color: var(--text, #e7ecf7);
+}
+
+/* The whole galaxy trades places with the conversation. Give the surface a
+   shared view-transition name so swapping(..., "galaxy") can fade the old
+   frame out and the new one in; reduced motion is handled by swapping() and
+   disabled again below. */
+@supports (view-transition-name: none) {
+  .studio-galaxy-view { view-transition-name: galaxy; }
+  [data-vt="galaxy"]::view-transition-old(galaxy) {
+    animation: m-exit var(--t-panel, .26s) var(--ease-in) both;
+  }
+  [data-vt="galaxy"]::view-transition-new(galaxy) {
+    animation: m-fade var(--t-panel, .26s) var(--ease-out) both;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-vt="galaxy"]::view-transition-old(galaxy),
+  [data-vt="galaxy"]::view-transition-new(galaxy) {
+    animation: none;
+  }
+}
+
+.studio-galaxy-view-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  /* Leave the macOS traffic lights clear but cover Studio's chrome row. */
+  padding: calc(var(--chrome-h, 45px) + 6px) 20px 10px;
+  border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+  flex: none;
+}
+
+.studio-galaxy-view-brand {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.studio-galaxy-view-tabs {
+  display: flex;
+  gap: 4px;
+}
+
+.studio-galaxy-view-tabs button {
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  padding: 6px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  font: inherit;
+}
+
+.studio-galaxy-view-tabs button.on,
+.studio-galaxy-view-tabs button:hover {
+  border-color: var(--border, rgba(255, 255, 255, 0.16));
+  background: var(--surface-2, rgba(255, 255, 255, 0.06));
+}
+
+.studio-galaxy-view-stat {
+  margin-left: auto;
+  color: var(--muted, #9aa6c0);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.studio-galaxy-view-close {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 1.4rem;
+  line-height: 1;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.studio-galaxy-view-close:hover {
+  background: var(--surface-2, rgba(255, 255, 255, 0.08));
+}
+
+.studio-galaxy-view-warning {
+  margin: 0;
+  padding: 8px 16px;
+  color: var(--warn, #f0b429);
+  font-size: 0.9rem;
+  border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+}
+
+.studio-galaxy-view-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* Secondary pages (settings/catalog/detail/logs/manual) breathe; the star
+   map itself stays edge-to-edge. */
+.studio-galaxy-view-body > .studio-galaxy-page {
+  padding: clamp(16px, 2.4vw, 32px) clamp(16px, 3vw, 40px) 40px;
+  max-width: 1600px;
+  margin: 0 auto;
+}
+
+.studio-galaxy-jobs {
+  position: absolute;
+  right: 12px;
+  bottom: 44px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  pointer-events: none;
+}
+.studio-galaxy-job {
+  padding: 3px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--float) 90%, transparent);
+  color: var(--muted);
+  font: var(--fs-micro, 11px)/1.4 var(--mono);
+}
+.studio-galaxy-job.running { color: var(--warn); }
+.studio-galaxy-job.succeeded { color: var(--ok); }
+.studio-galaxy-job.failed { color: var(--err); }
+
+@media (max-width: 720px) {
+  .studio-galaxy-view-bar {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 10px;
+  }
+
+  .studio-galaxy-view-stat {
+    order: 3;
+    width: 100%;
+  }
+}

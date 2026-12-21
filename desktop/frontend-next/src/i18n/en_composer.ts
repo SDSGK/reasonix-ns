@@ -2,6 +2,8 @@
 // that remain available while an agent is live.
 export const EN_COMPOSER: Record<string, string> = {
   "本次改动 · {n} 个文件": "This turn · {n} files changed",
+  "本次改动 · ": "This turn · ",
+  " 个文件": " files changed",
   "点击文件名查看改动": "Click a file to view its diff",
   "查看 {path} 的改动": "View the diff of {path}",
   "活跃子智能体": "Active subagents",

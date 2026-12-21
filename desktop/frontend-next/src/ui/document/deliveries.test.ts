@@ -20,6 +20,41 @@ it("keeps the latest declaration per file within a turn and preserves previous t
   expect(map.get("s2")?.map((f) => f.description)).toEqual(["second"]);
 });
 
+it("includes ordinary edit/write changes as a finished turn's snapshot", () => {
+  const edit = (id: string): Item => ({ t: "tool", id, running: false, children: [], tool: {
+    name: "edit_file", readOnly: false, args: JSON.stringify({ path: "src/api.js" }),
+    diff: "@@\n+a\n+b", added: 2, removed: 0,
+  } });
+  const items: Item[] = [
+    { t: "user", id: "u1", text: "go" },
+    edit("t1"),
+    { t: "say", id: "s1", text: "done", done: true },
+  ];
+  const map = deliveriesByReply(items);
+  expect(map.get("s1")?.map((f) => [f.path, f.added])).toEqual([["src/api.js", 2]]);
+});
+
+it("holds back the running turn's snapshot so the floating card owns it", () => {
+  const edit = (id: string, running: boolean): Item => ({ t: "tool", id, running, children: [], tool: {
+    name: "edit_file", readOnly: false, args: JSON.stringify({ path: "src/api.js" }),
+    diff: "@@\n+a", added: 1, removed: 0,
+  } });
+  const items: Item[] = [
+    { t: "user", id: "u1", text: "one" },
+    edit("t1", false),
+    { t: "say", id: "s1", text: "done", done: true },
+    { t: "user", id: "u2", text: "two" },
+    edit("t2", true),
+  ];
+  // With the last turn running, its files are withheld; the finished turn stays.
+  const map = deliveriesByReply(items, true);
+  expect(map.has("s1")).toBe(true);
+  expect(map.size).toBe(1);
+  // Once the turn ends the snapshot appears.
+  const ended = deliveriesByReply([...items.slice(0, 4), edit("t2", false)], true);
+  expect(ended.size).toBe(2);
+});
+
 it("preserves structured deliveries through live folding and history restoration", () => {
   const files = [{ root: "/granted", path: "report 100%.md", description: "Report" }];
   const tool = { id: "present", name: "present_files", readOnly: true, output: "done", deliveries: files };

@@ -26,12 +26,18 @@ interface Props {
   onFeedback: () => void;
   /** A new session in the window's folder, the same action as the sidebar's. */
   onNew: () => void;
+  /** Opens the project galaxy (a full-screen surface, not a settings section). */
+  onGalaxy?: () => void;
+  /** Number of running console projects; shown as a badge on the galaxy entry. */
+  galaxyRunning?: number;
+  /** True while the galaxy surface is mounted, for aria-current. */
+  galaxyOpen?: boolean;
   feedbackUnread: number;
   /** False keeps the column mounted but out of the way and out of reach. */
   shown: boolean;
 }
 
-export function Nav({ at, onGo, onFiles, onHome, onRail, onFeedback, onNew, feedbackUnread, shown }: Props) {
+export function Nav({ at, onGo, onFiles, onHome, onRail, onFeedback, onNew, onGalaxy, galaxyRunning, galaxyOpen, feedbackUnread, shown }: Props) {
   const destinations = useDestinations();
   const btn = ([key, label, sec, action]: [Mark, string, string | null, string?]) => {
     const account = key === "account";
@@ -56,6 +62,17 @@ export function Nav({ at, onGo, onFiles, onHome, onRail, onFeedback, onNew, feed
         <button className="navbtn" data-action="session.new" aria-label={t("common.start_a_new_session")} onClick={onNew}>
           <StudioIcon name="plus" aria-hidden="true" />
           <span className="navhint" role="tooltip">{t("common.start_a_new_session")}</span>
+        </button>
+        <button
+          className="navbtn"
+          data-action="console.galaxy.open"
+          aria-label={t("app.project_launch")}
+          aria-current={galaxyOpen ? "page" : undefined}
+          onClick={() => onGalaxy?.()}
+        >
+          <StudioIcon name="galaxy" aria-hidden="true" />
+          {(galaxyRunning ?? 0) > 0 && <i className="gal-badge" aria-hidden="true" title={t("common.n_running", { n: galaxyRunning ?? 0 })}>{(galaxyRunning ?? 0) > 9 ? "9+" : galaxyRunning}</i>}
+          <span className="navhint" role="tooltip">{t("app.project_launch")}</span>
         </button>
         {[HOME, ...destinations].map(btn)}
       </div>

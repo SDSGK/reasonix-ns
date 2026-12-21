@@ -67,7 +67,12 @@ const undeclared = census.roots.filter((r) => !r.actions.length);
 // window; measured 220, so the ceiling tracks it and still catches new growth.
 // 12-16: the context-window unit picker is one local-only select (byte/KB/MB)
 // that never leaves the window; measured 221.
-const UNDECLARED_CEILING = 222;
+// 12-21: the galaxy (星云) view brought 101 local-only inputs into the census —
+// canvas gestures, table sorting/filtering, log viewers and settings fields
+// that never leave the window. The canvas gestures are certified through
+// listenAction under galaxy.canvas.interact; the rest are local controls.
+// Measured 324 (223 existing + 101 galaxy), so the ceiling tracks it.
+const UNDECLARED_CEILING = 324;
 
 /** One file, for holding the discovery rules themselves. */
 const only = (src: string) => certifyRoots(new Map([["src/ui/X.tsx", src]]), { resolve });

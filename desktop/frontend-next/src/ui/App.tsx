@@ -3,6 +3,7 @@ import { CompositionNewContext } from "./CompositionNewContext";
 import { keepSame, useStableFor } from "./stable";
 import { usePaneCallbacks } from "./usePaneCallbacks";
 import { watchTreeWake } from "./treewake";
+import { useWikiFocus } from "./useWikiFocus";
 import { usePinnedSessions } from "./usePinnedSessions";
 import { useWindowNotices } from "./useWindowNotices";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
@@ -15,6 +16,9 @@ import { Chrome } from "./Chrome";
 import { RailToggle } from "./RailToggle";
 import { useFirstRunRead, useLaunchHealth } from "./launchhealth";
 import { Nav } from "./Nav";
+import { GalaxyView } from "./galaxy/GalaxyView";
+import { swapping } from "./swap";
+import { SseConsolePort } from "../port/console";
 import { useTreeWindow, type TreePaging } from "./treewindow";
 import { useNavRail } from "./navrail";
 import { feedbackEntryTab } from "./feedbackentry";
@@ -149,6 +153,12 @@ export function App({ hub }: { hub: HubPort }) {
   const [renaming, setRenaming] = useState<{ path: string; title: string } | null>(null);
   // false = closed, true = open at its last section, a string = open there.
   const [settings, setSettings] = useState<string | boolean>(false);
+  // The project galaxy is a full-screen surface over the window, like settings
+  // but separate: it owns its own port and does not borrow a pane's runtime.
+  const [galaxyOpen, setGalaxyOpen] = useState(false);
+  const [galaxyRunning, setGalaxyRunning] = useState(0);
+  const [galaxyFocusRequest, setGalaxyFocusRequest] = useState<{ id: string; nonce: number } | null>(null);
+  const consolePort = useMemo(() => new SseConsolePort(), []);
   const find = useFindAsk(settings, setSettings);
   const [feedback, setFeedback] = useState<FeedbackTab | null>(null);
   const [feedbackUnread, setFeedbackUnread] = useState(0);
@@ -345,6 +355,30 @@ export function App({ hub }: { hub: HubPort }) {
     void activePort?.markWelcomed().catch(() => {});
   }, [activePort]);
   const machinePort = useMemo(() => hub.machinePort(), [hub]);
+  // The rail badge counts in-orbit projects even while the galaxy is closed.
+  // A failed read keeps the last count rather than flashing zero. Count both
+  // console projects and path-launched workspaces, which live in different APIs.
+  const treeRef = useRef(tree);
+  treeRef.current = tree;
+  const refreshGalaxyRunning = useCallback(() => Promise.all([
+    consolePort.listProjects().catch(() => null),
+    consolePort.inspectPaths(treeRef.current.map((w) => w.root)).catch(() => null),
+  ]).then(([projects, inspected]) => {
+    const live = (p: { status?: { state?: string } }) => p.status?.state === "running" || p.status?.state === "starting";
+    const consoleN = (projects?.projects ?? []).filter(live).length;
+    const workspaceN = (inspected?.projects ?? []).filter(live).length;
+    setGalaxyRunning(consoleN + workspaceN);
+  }), [consolePort]);
+  // While the galaxy is open its own surface drives the badge from the same
+  // state the person is looking at. Keep this slower poll out of the way so a
+  // mid-launch read of a stale process.json cannot undo the immediate count.
+  useEffect(() => {
+    if (galaxyOpen) return;
+    const refresh = () => { void refreshGalaxyRunning(); };
+    void refresh();
+    const timer = window.setInterval(refresh, 2000);
+    return () => window.clearInterval(timer);
+  }, [refreshGalaxyRunning, galaxyOpen]);
   const machineRt = runtimes.find((rt) => !rt.host);
   const localRt = runtimes.find((rt) => rt.id === active && !rt.host) ?? machineRt;
   const localWorkspacePort = useMemo(() => hub.machinePort(localRt?.id), [hub, localRt?.id]);
@@ -407,6 +441,10 @@ export function App({ hub }: { hub: HubPort }) {
     },
     [sw.cancel, viewed.view],
   );
+  // A wiki is generated in a session opened from the workbench. That session
+  // must become the visible pane, or the reader has no idea where it is being
+  // written; the request carries a nonce so a repeat generation re-focuses.
+  useWikiFocus(refreshPanes, focusPane);
   // Settings is the next layer over the whole screen and had entry but no exit: it
   // simply vanished on unmount. A view transition can animate out an element that
   // is absent from the new state, so the tree need not stay mounted.
@@ -418,6 +456,22 @@ export function App({ hub }: { hub: HubPort }) {
     setSettings(false);
     void reloadRemotes();
   }, [reloadRemotes]);
+
+  // The galaxy is a full-screen trade: the conversation fades out, the star
+  // chart fades in; going back reverses it. swapping() drives both directions
+  // through the same view transition, keyed by "galaxy".
+  const openGalaxy = useCallback(() => {
+    hidePrefs();
+    swapping(() => setGalaxyOpen(true), "galaxy");
+  }, [hidePrefs]);
+  const closeGalaxy = useCallback(() => swapping(() => setGalaxyOpen(false), "galaxy"), []);
+  const onGalaxyFocus = useCallback((id: string) => {
+    hidePrefs();
+    swapping(() => {
+      setGalaxyOpen(true);
+      setGalaxyFocusRequest((prev) => ({ id, nonce: (prev?.nonce ?? 0) + 1 }));
+    }, "galaxy");
+  }, [hidePrefs]);
 
   const openFiles = useCallback(() => {
     if (!panePorts.has(active)) {
@@ -644,6 +698,9 @@ export function App({ hub }: { hub: HubPort }) {
               hidePrefs();
               void startConversation().catch(fail);
             }}
+            onGalaxy={openGalaxy}
+            galaxyRunning={galaxyRunning}
+            galaxyOpen={galaxyOpen}
             feedbackUnread={feedbackUnread}
             shown={navRail.shown}
           />
@@ -675,6 +732,8 @@ export function App({ hub }: { hub: HubPort }) {
           opening={sw.path}
           onOpen={openFromSidebar}
           onNew={startConversation}
+          onGalaxy={openGalaxy}
+          galaxyRunning={galaxyRunning}
           onOpenRemote={openRemotePane}
           onFocusPane={focusPane}
           onClosePanes={closePanes}
@@ -754,6 +813,7 @@ export function App({ hub }: { hub: HubPort }) {
                   onOpenProject={openProject}
                   onKeepHere={keepHere}
                   onSettings={openSettings}
+                  onGalaxyFocus={onGalaxyFocus}
                   onFeedback={FEEDBACK_RETIRED ? undefined : openFeedback}
                   onOpenSession={openSessionFor(rt.id)}
                   theme={scheme}
@@ -826,6 +886,16 @@ export function App({ hub }: { hub: HubPort }) {
           />
         </Suspense>
         </Boundary>
+      )}
+      {galaxyOpen && (
+        <GalaxyView
+          port={consolePort}
+          workspaces={tree.map((w) => ({ root: w.root, name: w.name }))}
+          onClose={closeGalaxy}
+          onCountChange={setGalaxyRunning}
+          focusRequest={galaxyFocusRequest}
+          onError={fail}
+        />
       )}
       <RailToggle rail={rail} onRail={() => setRail((v) => !v)} />
       <StopHint armed={stopArmed} />

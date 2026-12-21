@@ -107,6 +107,8 @@ export const SESSION: Messages = {
   "session.wiki_not_generated": { zh: "这个项目还没有生成 Wiki。", en: "This project has no wiki yet." },
   "session.wiki_not_generated_hint": { zh: "生成后会在这里显示一份给人看的说明，并按当前界面语言撰写。", en: "Once generated, a reader-friendly description appears here, written in the current interface language." },
   "session.wiki_loading": { zh: "正在读取项目 Wiki…", en: "Loading the project wiki…" },
+  "session.wiki_generating": { zh: "正在生成项目 Wiki…", en: "Generating the project wiki…" },
+  "session.wiki_generating_hint": { zh: "已在新会话里生成，生成完成后这里会自动显示。", en: "Generating in a new session. This page updates when it finishes." },
   "session.wiki_failed_to_load": { zh: "读取项目 Wiki 失败。", en: "Could not read the project wiki." },
   "session.wiki_no_project": { zh: "还没有打开项目，无法读取项目 Wiki。请先打开一个项目。", en: "No project is open, so there is no wiki to read. Open a project first." },
   "session.wiki_read_again": { zh: "重新读取", en: "Read again" },

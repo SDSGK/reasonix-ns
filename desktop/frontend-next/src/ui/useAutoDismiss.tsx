@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./autodismiss.css";
 
 /** The time a notice that only tells the reader something stays before it
@@ -32,4 +32,21 @@ export function useAutoDismiss(active: boolean, dismiss: () => void, ms: number 
  *  can never leave a notice stuck on screen. */
 export function DismissProgress({ ms = NOTICE_LIFETIME_MS }: { ms?: number }) {
   return <span className="dismiss-progress" aria-hidden="true" style={{ animationDuration: `${ms}ms` }} />;
+}
+
+/** Whole seconds left before the notice clears, ticking once a second. The
+ *  deadline is set when the notice mounts, so a re-render never restarts it;
+ *  the countdown is a reading of that deadline, not a counter of its own. */
+export function useDismissSeconds(active: boolean, ms: number = NOTICE_LIFETIME_MS): number {
+  const [now, setNow] = useState(() => Date.now());
+  const until = useRef(0);
+  useEffect(() => {
+    if (!active) return;
+    until.current = Date.now() + ms;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [active, ms]);
+  if (!active || until.current === 0) return Math.ceil(ms / 1000);
+  return Math.max(0, Math.ceil((until.current - now) / 1000));
 }

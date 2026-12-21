@@ -60,20 +60,16 @@ describe("the note under a sub-agent's transcript", () => {
     expect(note()?.textContent?.trim()).toBe("回到对话里那一组");
   });
 
-  it("says a run that has ended can still be corrected", async () => {
-    render(<AgentRunView port={portWith("completed")} run={{ ref: "sa_1", name: NAME }} shown />);
-    expect(await screen.findByText(/仍可继续纠正/)).toBeTruthy();
-    expect(screen.queryByText(/不能再发消息/)).toBeNull();
-  });
-
-  // A finished run opens one more round (or takes a late correction), so the
-  // box must be there for both states — not only while the run is live.
-  it("offers a reply box for a finished run as well as a running one", async () => {
+  // The panel is a reader. A child is steered from the conversation, not from
+  // a box here: the reply input was never reliable and is gone for both states.
+  it("offers no reply box for a running or a finished run", async () => {
     const { unmount } = render(<AgentRunView port={portWith("completed")} run={{ ref: "sa_1", name: NAME }} shown />);
-    expect(await screen.findByRole("textbox")).toBeTruthy();
+    await waitFor(() => expect(document.querySelector(".who")).not.toBeNull());
+    expect(screen.queryByRole("textbox")).toBeNull();
     unmount();
     render(<AgentRunView port={portWith("running")} run={{ ref: "sa_1", name: NAME }} shown />);
-    expect(await screen.findByRole("textbox")).toBeTruthy();
+    await waitFor(() => expect(document.querySelector(".who")).not.toBeNull());
+    expect(screen.queryByRole("textbox")).toBeNull();
   });
 
   it("carries no wording the interface no longer asks for", () => {

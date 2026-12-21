@@ -11,15 +11,18 @@ export type Surface =
   | { kind: "job"; id: string; name: string }
   | { kind: "terminal"; id: string; name: string; busy: boolean }
   | { kind: "changes" }
-  | { kind: "wiki"; root: string };
+  | { kind: "wiki"; root: string }
+  | { kind: "quickCommands"; root: string };
 export function keyOf(s: Surface) {
   if (s.kind === "changes") return `${s.kind}:`;
   if (s.kind === "wiki") return `wiki:${s.root}`;
+  if (s.kind === "quickCommands") return `quickCommands:${s.root}`;
   return `${s.kind}:${s.kind === "manual" || s.kind === "job" || s.kind === "terminal" ? s.id : s.kind === "browser" ? s.tab.target : s.kind === "agent" ? s.ref : s.path}`;
 }
 export function labelOf(s: Surface, hosts: Record<string, string>) {
   if (s.kind === "changes") return t("common.changes");
   if (s.kind === "wiki") return t("workbench.project_wiki");
+  if (s.kind === "quickCommands") return t("workbench.quick_commands");
   if (s.kind === "agent") return agentLabel(s);
   return s.kind === "manual"
     ? hosts[s.id] || t("workbench.browser")

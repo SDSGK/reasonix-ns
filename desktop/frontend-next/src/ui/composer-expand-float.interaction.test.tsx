@@ -83,11 +83,14 @@ describe("composer expand float placement", () => {
 
     const rule = cssRule(".composer-expand-panel");
     expect(rule).toContain("position: fixed");
-    expect(rule).toContain("var(--composer-expand-icon-gutter)");
-    // The dialog uses three fifths of the screen, anchored at the top,
-    // instead of being squeezed into the gap above the input.
+    // The dialog arrives centred in the viewport, not pinned to the input;
+    // the head drag writes the two dx/dy variables into its transform.
+    expect(rule).toContain("left: 50%");
+    expect(rule).toContain("top: 50%");
+    expect(rule).toContain("translate(-50%, -50%)");
+    expect(rule).toContain("var(--composer-expand-dx");
+    expect(rule).toContain("var(--composer-expand-dy");
     expect(rule).toContain("height: 60vh");
-    expect(rule).toContain("top: 12vh");
     expect(rule).not.toContain("!important");
     expect(cssRule(".composer-expand-float-toggle")).toContain("z-index: 1002");
   });
@@ -114,6 +117,45 @@ describe("composer expand float placement", () => {
     setViewportWidth(700);
     fireEvent.resize(window);
     await waitFor(() => expect(panel.getAttribute("data-fallback")).toBe("corner"));
+  });
+});
+
+describe("the expand dialog can be dragged by its head", () => {
+  it("moves the panel from the head and resets to centre on reopen", async () => {
+    setViewportWidth(1280);
+    stubAnchor();
+    const { panel, toggle } = await openDialog();
+    const head = panel.querySelector<HTMLElement>('[data-drag-handle]')!;
+    expect(head).toBeTruthy();
+    // jsdom has no pointer capture; the handler only needs it not to throw.
+    head.setPointerCapture = vi.fn();
+    head.releasePointerCapture = vi.fn();
+    const zero = { left: 0, top: 0, right: 0, bottom: 0 };
+    expect(panel.style.getPropertyValue("--composer-expand-dx")).toBe("0px");
+
+    fireEvent.pointerDown(head, { pointerId: 1, button: 0, clientX: 400, clientY: 300, ...zero });
+    fireEvent.pointerMove(head, { pointerId: 1, clientX: 450, clientY: 330 });
+    expect(panel.style.getPropertyValue("--composer-expand-dx")).toBe("50px");
+    expect(panel.style.getPropertyValue("--composer-expand-dy")).toBe("30px");
+    fireEvent.pointerUp(head, { pointerId: 1 });
+
+    // Text in the body is not a drag handle: no handle, no drag.
+    expect(panel.querySelector("textarea")!.hasAttribute("data-drag-handle")).toBe(false);
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await userEvent.setup().click(toggle);
+    const again = await screen.findByRole("dialog", { name: t("composer.expand_editor") });
+    expect(again.style.getPropertyValue("--composer-expand-dx")).toBe("0px");
+  });
+
+  it("does not start a drag when the close button in the head is pressed", async () => {
+    setViewportWidth(1280);
+    stubAnchor();
+    const { panel } = await openDialog();
+    const close = panel.querySelector<HTMLElement>(".composer-expand-close")!;
+    fireEvent.pointerDown(close, { pointerId: 2, button: 0, clientX: 10, clientY: 10 });
+    expect(panel.style.getPropertyValue("--composer-expand-dx")).toBe("0px");
   });
 });
 

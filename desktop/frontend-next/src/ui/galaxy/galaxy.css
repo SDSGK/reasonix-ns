@@ -1,0 +1,383 @@
+/* Galaxy home. All colours come from the Studio CSS variables so a theme
+ * switch repaints the chrome; the canvas reads the same variables itself. */
+.studio-galaxy {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 420px;
+  overflow: hidden;
+  border-radius: var(--r-md, 10px);
+  background: var(--page);
+  color: var(--text);
+  font-family: var(--ui);
+  container-type: inline-size;
+}
+
+.studio-galaxy-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: grab;
+}
+.studio-galaxy-canvas:active { cursor: grabbing; }
+
+.studio-galaxy-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 45%, transparent 62%, var(--page) 155%);
+  opacity: .34;
+}
+
+.studio-galaxy-hud {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-6, 12px);
+  padding: var(--sp-6, 12px) var(--sp-8, 24px);
+  pointer-events: none;
+}
+.studio-galaxy-hud > * { pointer-events: auto; }
+.studio-galaxy-hud-top { top: 0; align-items: flex-start; }
+.studio-galaxy-hud-bottom { bottom: 0; justify-content: center; }
+
+.studio-galaxy-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-6, 12px);
+  min-width: 0;
+}
+.studio-galaxy-mark {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--r-sm, 7px);
+  background: var(--accent-wash);
+  color: var(--accent-ink);
+  font-size: 19px;
+  box-shadow: var(--lit);
+}
+.studio-galaxy-name {
+  font-size: var(--fs-title, 17px);
+  font-weight: var(--w-semi, 700);
+  letter-spacing: var(--track-tight, -.02em);
+  white-space: nowrap;
+}
+.studio-galaxy-name span { color: var(--net-ink); }
+.studio-galaxy-sub {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 2px;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--fs-meta, 12px);
+  white-space: nowrap;
+}
+.studio-galaxy-sub b { color: var(--text); font-weight: var(--w-med, 600); }
+.studio-galaxy-live {
+  width: 6px;
+  height: 6px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 20%, transparent);
+}
+
+.studio-galaxy-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 320px;
+  max-width: 420px;
+  margin: 0 auto;
+}
+.studio-galaxy-search input {
+  width: 100%;
+  padding: var(--sp-5, 10px) var(--sp-7, 16px);
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: var(--float);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-ui, 13px);
+  box-shadow: var(--shadow-float);
+  outline: none;
+}
+.studio-galaxy-search input:focus-visible { border-color: var(--focus); }
+.studio-galaxy-search input::placeholder { color: var(--faint); }
+.studio-galaxy-search-count {
+  position: absolute;
+  right: var(--sp-7, 16px);
+  color: var(--faint);
+  font-family: var(--mono);
+  font-size: var(--fs-micro, 11px);
+  pointer-events: none;
+}
+
+.studio-galaxy-actions {
+  display: flex;
+  gap: var(--sp-2, 4px);
+  padding: var(--sp-2, 4px);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm, 7px);
+  background: var(--float);
+  box-shadow: var(--shadow-float);
+}
+.studio-galaxy-actions button,
+.studio-galaxy-detail-buttons button {
+  border: 0;
+  border-radius: var(--r-xs, 5px);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-meta, 12px);
+  cursor: pointer;
+  padding: var(--sp-3, 6px) var(--sp-5, 10px);
+}
+.studio-galaxy-actions button:hover,
+.studio-galaxy-detail-buttons button:hover { background: var(--accent-wash); }
+.studio-galaxy-actions button:focus-visible,
+.studio-galaxy-detail-buttons button:focus-visible,
+.studio-galaxy-flight:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+.studio-galaxy-detail {
+  position: absolute;
+  left: 50%;
+  bottom: 56px;
+  z-index: 3;
+  transform: translateX(-50%);
+  min-width: 320px;
+  max-width: min(92%, 560px);
+  padding: var(--sp-6, 12px) var(--sp-7, 16px);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md, 10px);
+  background: var(--float);
+  box-shadow: var(--shadow-float);
+}
+.studio-galaxy-detail-name {
+  font-size: var(--fs-lead, 14px);
+  font-weight: var(--w-semi, 700);
+}
+.studio-galaxy-detail-meta {
+  margin-top: 2px;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--fs-micro, 11px);
+}
+.studio-galaxy-detail-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3, 6px);
+  margin-top: var(--sp-5, 10px);
+}
+.studio-galaxy-detail-buttons button {
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.studio-galaxy-detail-buttons button:first-child {
+  background: var(--accent-wash);
+  color: var(--accent-ink);
+}
+
+.studio-galaxy-empty {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 3;
+  transform: translate(-50%, -50%);
+  padding: var(--sp-6, 12px) var(--sp-8, 24px);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm, 7px);
+  background: var(--float);
+  color: var(--muted);
+  font-size: var(--fs-ui, 13px);
+  box-shadow: var(--shadow-float);
+}
+
+.studio-galaxy-hint,
+.studio-galaxy-flight {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--fs-micro, 11px);
+}
+.studio-galaxy-flight {
+  padding: var(--sp-3, 6px) var(--sp-6, 12px);
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: var(--float);
+  cursor: pointer;
+}
+
+/* ---- quick rail (ports the original's dock) ---- */
+.studio-galaxy-dock {
+  position: absolute;
+  left: var(--sp-4, 8px);
+  top: 76px;
+  bottom: var(--sp-4, 8px);
+  z-index: 4;
+  width: 252px;
+  display: flex;
+  pointer-events: none;
+}
+.studio-galaxy-dock-toggle {
+  pointer-events: auto;
+  align-self: flex-start;
+  position: relative;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm, 7px);
+  background: var(--float);
+  color: var(--text);
+  font-size: 16px;
+  cursor: pointer;
+  box-shadow: var(--shadow-float);
+}
+.studio-galaxy-dock-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  color: var(--accent-fg, var(--text));
+  font: var(--w-med, 600) var(--fs-micro, 11px)/1 var(--mono);
+}
+.studio-galaxy-dock-body {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md, 10px);
+  background: color-mix(in srgb, var(--float) 92%, transparent);
+  box-shadow: var(--shadow-float);
+  overflow: hidden;
+  backdrop-filter: blur(8px);
+}
+.studio-galaxy-dock-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--sp-4, 8px) var(--sp-6, 12px);
+  border-bottom: 1px solid var(--border);
+  font-weight: var(--w-semi, 700);
+  font-size: var(--fs-ui, 13px);
+  gap: 6px;
+}
+.studio-galaxy-back {
+  border: 1px solid var(--border);
+  background: var(--overlay);
+  color: var(--text);
+  border-radius: var(--r-sm, 7px);
+  padding: 3px 8px;
+  font: var(--fs-micro, 11px)/1.3 var(--ui);
+  cursor: pointer;
+}
+.studio-galaxy-back:hover { background: var(--raised); }
+.studio-galaxy-dock-head button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.studio-galaxy-dock-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--sp-3, 6px) 0;
+}
+.studio-galaxy-dock-section { padding: 0 var(--sp-4, 8px) var(--sp-4, 8px); }
+.studio-galaxy-dock-section.grow { flex: 1; min-height: 96px; display: flex; flex-direction: column; }
+.studio-galaxy-dock-label {
+  display: flex;
+  justify-content: space-between;
+  color: var(--faint);
+  font-size: var(--fs-micro, 11px);
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  padding: var(--sp-3, 6px) var(--sp-3, 6px);
+}
+.studio-galaxy-dock-list { display: flex; flex-direction: column; gap: 1px; max-height: 132px; overflow: auto; }
+.studio-galaxy-dock-list.fill { flex: 1; max-height: none; }
+.studio-galaxy-dock-empty { padding: var(--sp-5, 10px) var(--sp-3, 6px); color: var(--faint); font-size: var(--fs-micro, 11px); text-align: center; }
+.studio-galaxy-dock-item {
+  display: flex;
+  align-items: center;
+  border-radius: var(--r-xs, 5px);
+}
+.studio-galaxy-dock-item.on { background: var(--accent-wash); }
+.studio-galaxy-dock-row {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3, 6px);
+  padding: var(--sp-3, 6px);
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-meta, 12px);
+  cursor: pointer;
+  text-align: left;
+}
+.studio-galaxy-dock-idx { color: var(--faint); font-family: var(--mono); font-size: var(--fs-micro, 11px); width: 12px; }
+.studio-galaxy-dock-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.studio-galaxy-dock-meta { color: var(--muted); font-family: var(--mono); font-size: var(--fs-micro, 11px); max-width: 74px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.studio-galaxy-dock-quick button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 2px 6px;
+  font-size: 11px;
+}
+.studio-galaxy-dock-quick button:hover { color: var(--accent); }
+.studio-galaxy-dock-foot { border-top: 1px solid var(--border); padding: var(--sp-4, 8px); }
+.studio-galaxy-card { padding-bottom: var(--sp-4, 8px); }
+.studio-galaxy-card-title { font-size: var(--fs-lead, 14px); font-weight: var(--w-semi, 700); }
+.studio-galaxy-card-bar { height: 5px; margin: var(--sp-3, 6px) 0; border-radius: var(--r-pill); background: var(--overlay); overflow: hidden; }
+.studio-galaxy-card-bar i { display: block; height: 100%; border-radius: var(--r-pill); background: linear-gradient(90deg, var(--cat-1, var(--accent)), var(--cat-5, var(--accent))); }
+.studio-galaxy-card-stat { color: var(--muted); font-family: var(--mono); font-size: var(--fs-micro, 11px); }
+.studio-galaxy-legend { display: flex; flex-direction: column; gap: 3px; padding-top: var(--sp-3, 6px); border-top: 1px solid var(--border); }
+.studio-galaxy-legend-row { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: var(--fs-micro, 11px); }
+.studio-galaxy-legend-row span { margin-right: 4px; }
+.studio-galaxy-legend-count { margin-top: 2px; font-family: var(--mono); }
+
+/* type-coloured star dots — same --cat-* the canvas reads */
+.studio-galaxy-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--cat-5, #a896ec); box-shadow: 0 0 6px color-mix(in srgb, var(--cat-5, #a896ec) 60%, transparent); }
+.studio-galaxy-dot.boot { background: var(--cat-1, #5aa0e8); box-shadow: 0 0 6px color-mix(in srgb, var(--cat-1, #5aa0e8) 60%, transparent); }
+.studio-galaxy-dot.tomcat { background: var(--cat-2, #e59a4a); box-shadow: 0 0 6px color-mix(in srgb, var(--cat-2, #e59a4a) 60%, transparent); }
+.studio-galaxy-dot.web { background: var(--cat-3, #4d9fec); box-shadow: 0 0 6px color-mix(in srgb, var(--cat-3, #4d9fec) 60%, transparent); }
+.studio-galaxy-dot.webroot { background: var(--cat-4, #d9a24a); box-shadow: 0 0 6px color-mix(in srgb, var(--cat-4, #d9a24a) 60%, transparent); }
+.studio-galaxy-dot.live { box-shadow: 0 0 0 2px color-mix(in srgb, var(--ok) 40%, transparent), 0 0 8px var(--ok); }
+
+/* leave room for the rail in the top HUD's brand */
+.studio-galaxy.dock-open .studio-galaxy-hud-top { padding-left: 280px; }
+
+@container (max-width: 720px) {
+  .studio-galaxy-hud-top { flex-wrap: wrap; padding-left: var(--sp-8, 24px) !important; }
+  .studio-galaxy-dock { width: min(252px, 78%); top: 96px; }
+  .studio-galaxy-search { order: 3; flex-basis: 100%; margin: 0; }
+  .studio-galaxy-detail { min-width: 0; width: 92%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-galaxy * { transition: none !important; animation: none !important; }
+}

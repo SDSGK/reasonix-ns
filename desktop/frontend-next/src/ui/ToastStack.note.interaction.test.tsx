@@ -9,7 +9,7 @@ import { ToastStack } from "./ToastStack";
 
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
 
-afterEach(() => { cleanup(); clearToasts(); });
+afterEach(() => { cleanup(); clearToasts(); vi.useRealTimers(); });
 
 describe("a note in the window's corner", () => {
   it("is not drawn as a failure: no alert role, no report button, and it can be dismissed", () => {
@@ -54,5 +54,31 @@ describe("a note in the window's corner", () => {
     render(<ToastStack onFeedback={() => {}} />);
     act(() => pushNote("fyi"));
     expect(document.querySelector('[data-action="toast.act"]')).toBeNull();
+  });
+
+  // A plain note only informs: it clears itself on a timer and shows the time
+  // it has left. Neither the countdown nor the bar blocks the person's work.
+  it("counts down and closes a plain note on its own", () => {
+    vi.useFakeTimers();
+    render(<ToastStack onFeedback={() => {}} />);
+    act(() => pushNote("这一条没能插进当前回合"));
+    const note = screen.getByText("这一条没能插进当前回合").closest(".toast")!;
+    expect(note.querySelector(".toast-countdown")).not.toBeNull();
+    expect(note.querySelector(".dismiss-progress")).not.toBeNull();
+    expect(note.querySelector(".toast-countdown")!.textContent).toMatch(/^\d+s$/);
+    act(() => { vi.advanceTimersByTime(10_000); });
+    expect(screen.queryByText("这一条没能插进当前回合")).toBeNull();
+  });
+
+  // A note with an action asks the person to decide; it must stay until they
+  // answer, and carries no countdown that would take the choice away.
+  it("keeps an offer until answered, with no countdown", () => {
+    vi.useFakeTimers();
+    render(<ToastStack onFeedback={() => {}} />);
+    act(() => pushOffer("太大了", { label: "取最近的内容", run: vi.fn() }));
+    const note = screen.getByText("太大了").closest(".toast")!;
+    expect(note.querySelector(".toast-countdown")).toBeNull();
+    act(() => { vi.advanceTimersByTime(10_000); });
+    expect(screen.getByText("太大了")).toBeTruthy();
   });
 });

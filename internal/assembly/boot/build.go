@@ -89,6 +89,7 @@ type toolStage struct {
 	peerLink    *tool.PeerLink
 	subagents   *delegation.SubagentStore
 	settingLink *tool.SettingsLink
+	galaxyLink  *tool.GalaxyLink
 	peerTools   func(enabled, dispatch bool)
 	maxSteps    int
 	policy      permission.Policy
@@ -371,6 +372,7 @@ func (b *builder) wireTools() error {
 	bindFileViews(t.reg, cfg.Tools.ChangedFilesProtected())
 	t.peerLink, t.peerTools = peerTools(t.reg, cfg)
 	t.settingLink = addSettingTool(t.reg, cfg)
+	t.galaxyLink = addGalaxyTool(t.reg, cfg)
 	addSystemOne(t.reg, cfg.Tools.Enabled, cfg, b.keyedClient)
 	addAdvisor(t.reg, cfg, b.proxy, b.sink)
 	addWebSearch(t.reg, cfg, b.proxy, b.sink)
@@ -581,6 +583,8 @@ func (b *builder) controllerOptions(runner agent.Runner, executor *agent.Agent, 
 		Subagents:                      subagentReader(t.subagents),
 		SubagentRunner:                 subagentRunner(t.runner),
 		Settings:                       t.settingLink,
+		Galaxy:                         t.galaxyLink,
+		GalaxyBackend:                  b.opts.GalaxyBackend,
 		Host:                           t.host,
 		Commands:                       t.cmds,
 		Skills:                         b.prompt.skills,

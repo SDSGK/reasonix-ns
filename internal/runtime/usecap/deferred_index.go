@@ -14,7 +14,7 @@ import (
 var deferredIndexTools = []string{
 	"web_fetch", "web_search", "browser_open", "browser_read", "browser_act",
 	"computer_read", "computer_act",
-	"grep", "glob", "ls", "present_files", "setting", "compress", "context_budget",
+	"grep", "glob", "ls", "present_files", "setting", "galaxy", "compress", "context_budget",
 	"read_video", "import_web_image", "render_chart", "view_image",
 	"multi_edit", "move_file", "delete_range", "delete_symbol", "notebook_edit",
 	"code_index",

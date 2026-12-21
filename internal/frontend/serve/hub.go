@@ -25,6 +25,7 @@ import (
 	"reasonix/internal/contract/event"
 	"reasonix/internal/contract/provider"
 	"reasonix/internal/contract/surface"
+	"reasonix/internal/contract/tool"
 	"reasonix/internal/platform/notify"
 	"reasonix/internal/platform/update"
 	"reasonix/internal/session/control"
@@ -85,6 +86,11 @@ type Hub struct {
 	muxes   *eventMuxes
 	// dispatch remembers the panes a task was handed to; see dispatch.go.
 	dispatch dispatchBook
+	// console holds the project-launching subsystem, assembled once per hub.
+	console *ConsoleRoutes
+	// galaxyBackend is the same console runtime the routes use: the galaxy
+	// tool reaches the project store and launch path through it.
+	galaxyBackend tool.GalaxyBackend
 }
 
 // approvalStance is the Ask/Auto/YOLO posture the frontend is in, held by the
@@ -212,15 +218,19 @@ func NewHub(opts HubOptions) *Hub {
 	if opts.NotesTransport != nil {
 		notes = update.NotesReaderOver(&http.Client{Transport: opts.NotesTransport}, opts.NotesDir)
 	}
+	consoleRuntime := newKernelConsoleRuntime()
+	backend, _ := consoleRuntime.(tool.GalaxyBackend)
 	return &Hub{
-		notes:    notes,
-		runtimes: map[string]*Runtime{},
-		opts:     opts,
-		auth:     newAuthGate(opts.Serve),
-		wallets:  &billing.Store{},
-		stance:   &approvalStance{},
-		changes:  NewBroadcaster(),
-		muxes:    newEventMuxes(),
+		notes:         notes,
+		runtimes:      map[string]*Runtime{},
+		opts:          opts,
+		auth:          newAuthGate(opts.Serve),
+		wallets:       &billing.Store{},
+		stance:        &approvalStance{},
+		changes:       NewBroadcaster(),
+		muxes:         newEventMuxes(),
+		console:       NewConsoleRoutes(consoleRuntime, ""),
+		galaxyBackend: backend,
 	}
 }
 
@@ -237,6 +247,7 @@ func (h *Hub) share(srv *Server) {
 	srv.auth = h.auth
 	srv.surface = h.surface()
 	srv.skillNotices = &h.skillNotices
+	srv.galaxyBackend = h.galaxyBackend
 }
 
 // Adopt takes over a runtime the host assembled before the hub existed — the
@@ -370,6 +381,7 @@ func (h *Hub) openBound(ctx context.Context, req OpenRequest, inherited *agentco
 			OpenOnFallbackModel:      fallback,
 			ProviderResolver:         h.opts.ProviderResolver,
 			CleanupPendingReconciler: BackgroundCleanupReconciler,
+			GalaxyBackend:            h.galaxyBackend,
 			NewConversation:          strings.TrimSpace(req.SessionPath) == "",
 		}
 		if inherited != nil {
@@ -433,9 +445,7 @@ func (h *Hub) openBound(ctx context.Context, req OpenRequest, inherited *agentco
 	// before the fields its teardown depends on are set.
 	h.adoptHostDecisions(rt)
 	if err := h.publish(rt); err != nil {
-		if rt.stop != nil {
-			rt.stop()
-		}
+		if rt.stop != nil { rt.stop() }
 		built.Controller.Close()
 		leases.Release()
 		return nil, err
@@ -551,6 +561,9 @@ func (h *Hub) Handler() http.Handler {
 	mux.HandleFunc(runtimePrefix+"{id}/", h.routeRuntime)
 	mux.HandleFunc("/host/settings/runtime/{runtime}/", h.localWorkspaceSettings)
 	mux.Handle("/host/settings/", http.StripPrefix("/host/settings", http.HandlerFunc(h.machineSettings)))
+	// Project launching: reachable by the window and by paired devices, with
+	// write confirmation and auditing enforced inside ConsoleRoutes.
+	h.console.Register(mux)
 	mux.HandleFunc("/", h.routeDefault)
 	// What acts on the machine behind the window, or dials onward from it,
 	// stays the window's: a paired device reaches the rest.

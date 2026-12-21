@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import "./testkit";
 import { AgentRunView } from "./AgentRunView";
-import { HttpError } from "../port/port";
 import type { AgentPort, HistoryMessage } from "../port/port";
 import type { SubagentRun, SubagentTranscript } from "../port/subagent";
 import css from "../styles/agentrun.css?raw";
@@ -66,33 +65,26 @@ describe("the task the main session handed over", () => {
   });
 });
 
-describe("talking to a sub-agent that has ended", () => {
-  it("still offers the box for a run that has ended, and says it takes a correction", async () => {
-    const { port } = reader([page([said("first", 1)], 0, { live: false, run: run({ state: "completed" }) })]);
+// The sub-agent panel is a reader: steering a child from a box here was never
+// reliable, so the input is gone in every state (ended, running, or a failed
+// send). The transcript still renders; the box does not.
+describe("the sub-agent panel has no reply box", () => {
+  it.each(["completed", "running"] as const)("offers no input for a %s run", async (state) => {
+    const { port } = reader([page([said("first", 1)], 0, { live: false, run: run({ state }) })]);
     render(<AgentRunView port={port} run={{ ref: "sa_1", name: "audit" }} shown />);
     await screen.findByText(/first/);
-    expect(screen.getByRole("textbox")).toBeTruthy();
-    expect(screen.getByText(/仍可继续纠正它/)).toBeTruthy();
+    expect(screen.queryByRole("textbox")).toBeNull();
   });
 
-  it("keeps the box for a run that is still working", async () => {
-    const { port } = reader([page([said("working", 1)], 0, { live: false, run: run({ state: "running" }) })]);
-    render(<AgentRunView port={port} run={{ ref: "sa_1", name: "audit" }} shown />);
-    expect(await screen.findByRole("textbox")).toBeTruthy();
-  });
-
-  it("says why a message did not go when the run ended under it", async () => {
+  it("never calls subagentContinue", async () => {
     const port = {
       workspaceImageURL: () => "",
       subagentTranscript: vi.fn(async () => page([said("working", 1)], 0, { live: false, run: run({ state: "running" }) })),
-      subagentContinue: vi.fn(async () => {
-        throw new HttpError(409, "that sub-agent run has finished and cannot be talked to", { code: "subagent.not_running" });
-      }),
+      subagentContinue: vi.fn(async () => undefined),
     } as unknown as AgentPort;
     render(<AgentRunView port={port} run={{ ref: "sa_1", name: "audit" }} shown />);
-    const box = await screen.findByRole("textbox");
-    fireEvent.change(box, { target: { value: "hello" } });
-    fireEvent.click(screen.getByRole("button", { name: "发送" }));
-    expect((await screen.findByRole("alert")).textContent).toContain("已经不在运行");
+    await screen.findByText(/working/);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(port.subagentContinue).not.toHaveBeenCalled();
   });
 });

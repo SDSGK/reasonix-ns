@@ -13,6 +13,13 @@ const writerTool = (path: string, diff: string, added = 3, removed = 1): Item =>
     tool: { name: "edit_file", readOnly: false, deliveries: [{ path }], diff, added, removed },
   }) as unknown as Item;
 const say = (text: string): Item => ({ t: "say", text }) as unknown as Item;
+// An ordinary edit/write call: the kernel puts the path in args and the counts
+// on the tool, but no `deliveries` — that field is only for present_files.
+const editTool = (path: string, diff: string, added: number, removed: number): Item =>
+  ({
+    t: "tool",
+    tool: { name: "edit_file", readOnly: false, args: JSON.stringify({ path }), diff, added, removed },
+  }) as unknown as Item;
 
 describe("deliveriesOf", () => {
   it("aggregates only the current turn's writer deliveries", () => {
@@ -31,6 +38,27 @@ describe("deliveriesOf", () => {
     expect(deliveriesOf([user(), say("done")])).toEqual([]);
     expect(deliveriesOf([])).toEqual([]);
   });
+
+  it("counts ordinary edit/write calls that carry a diff but no delivery", () => {
+    const items = [user(), editTool("src/api/dashboard-api.js", "@@ -0,0 +1,2 @@\n+a\n+b", 34, 0)];
+    const out = deliveriesOf(items);
+    expect(out.map((d) => d.path)).toEqual(["src/api/dashboard-api.js"]);
+    expect(out[0].added).toBe(34);
+    expect(out[0].removed).toBe(0);
+  });
+
+  it("collapses an edit and a present_files delivery of one file into one row", () => {
+    const items = [user(), editTool("a.go", "@@\n+a", 1, 0), writerTool("a.go", "diff-2", 2, 1)];
+    const out = deliveriesOf(items);
+    expect(out).toHaveLength(1);
+    expect(out[0].diff).toBe("diff-2");
+  });
+
+  it("never counts reads or plain shell output as changes", () => {
+    const read = { t: "tool", tool: { name: "read_file", readOnly: true, args: '{"path":"a.go"}', output: "a.go" } } as unknown as Item;
+    const shell = { t: "tool", tool: { name: "bash", readOnly: false, args: '{"command":"cat a.go"}', output: "+1\n-2" } } as unknown as Item;
+    expect(deliveriesOf([user(), read, shell])).toEqual([]);
+  });
 });
 
 describe("where the change count hovers", () => {
@@ -43,10 +71,10 @@ describe("where the change count hovers", () => {
   });
 });
 
-describe("the turn deliveries row above the input box", () => {
+describe("the floating turn deliveries card above the input box", () => {
   it("shows one collapsed line, opens the file list, and the diff on click", () => {
     const items = [user(), writerTool("a.go", "diff-a", 5, 2)];
-    const { container } = render(<TurnDeliveries items={items} />);
+    const { container } = render(<TurnDeliveries items={items} running />);
     expect(container.querySelector(".turndeliver-head")!.textContent).toContain("1 个文件");
     expect(container.querySelector(".turndeliver-diff")).toBeNull();
 
@@ -63,7 +91,17 @@ describe("the turn deliveries row above the input box", () => {
   });
 
   it("renders nothing when the turn changed no files", () => {
-    const { container } = render(<TurnDeliveries items={[user(), say("done")]} />);
+    const { container } = render(<TurnDeliveries items={[user(), say("done")]} running />);
+    expect(container.querySelector(".turndeliver")).toBeNull();
+  });
+
+  it("lifts away when the turn ends, leaving the frozen card in the transcript", () => {
+    const items = [user(), writerTool("a.go", "diff-a", 5, 2)];
+    const { container, rerender } = render(<TurnDeliveries items={items} running />);
+    expect(container.querySelector(".turndeliver")).not.toBeNull();
+    // Turn done: the floating card goes away. The same files are now carried
+    // by deliveriesByReply in the transcript (covered in document/deliveries).
+    rerender(<TurnDeliveries items={items} running={false} />);
     expect(container.querySelector(".turndeliver")).toBeNull();
   });
 });

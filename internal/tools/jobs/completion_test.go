@@ -316,10 +316,10 @@ func TestStartedJobEmitsCodedNoticeWithTypedIdentity(t *testing.T) {
 	}
 }
 
-// A job's start and its end are what the machine did, not something a person
-// said: every background task puts two cards in the conversation, and the
-// cards say nothing about the work. A failure is the one ending a person has
-// to act on, so that one stays.
+// A job's start is routine machine chatter; its end is a fact the person must
+// see, because a finished job wakes the model into a new turn and without a
+// card nobody knows why the assistant started again. Both endings — failure
+// and success — stay in the conversation.
 func TestJobLifecycleNoticesAreAboutTheMachine(t *testing.T) {
 	sink := &recordingSink{}
 	m := NewManager(sink)
@@ -341,20 +341,22 @@ func TestJobLifecycleNoticesAreAboutTheMachine(t *testing.T) {
 			codes[ev.Code] = ev
 		}
 	}
-	for _, code := range []string{event.NoticeCodeJobStarted, event.NoticeCodeJobFinished} {
+	started, ok := codes[event.NoticeCodeJobStarted]
+	if !ok {
+		t.Fatalf("no %s notice in %+v", event.NoticeCodeJobStarted, sink.events)
+	}
+	if started.Audience != event.NoticeAudienceOperator {
+		t.Fatalf("started audience = %q, want %q — starting a job is routine machine chatter", started.Audience, event.NoticeAudienceOperator)
+	}
+	// A terminal job is a fact the person must see: a finished job wakes the
+	// model into a new turn, and without a card nobody knows why it resumed.
+	for _, code := range []string{event.NoticeCodeJobFinished, event.NoticeCodeJobFailed} {
 		ev, ok := codes[code]
 		if !ok {
 			t.Fatalf("no %s notice in %+v", code, sink.events)
 		}
-		if ev.Audience != event.NoticeAudienceOperator {
-			t.Fatalf("%s audience = %q, want %q — it is about the machine, not the conversation", code, ev.Audience, event.NoticeAudienceOperator)
+		if ev.Audience == event.NoticeAudienceOperator {
+			t.Fatalf("%s audience = %q: an ending must stay in the conversation so the person sees it", code, ev.Audience)
 		}
-	}
-	failed, ok := codes[event.NoticeCodeJobFailed]
-	if !ok {
-		t.Fatalf("no %s notice in %+v", event.NoticeCodeJobFailed, sink.events)
-	}
-	if failed.Audience == event.NoticeAudienceOperator {
-		t.Fatalf("a failed job's audience = %q: a failure is what a person has to act on, so it stays in the conversation", failed.Audience)
 	}
 }

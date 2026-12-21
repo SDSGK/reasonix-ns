@@ -331,6 +331,20 @@ describe("a notice about the runtime rather than the conversation", () => {
     expect(s.runtime).toEqual([]);
   });
 
+  // A finished background job wakes the model into a new turn. The kernel
+  // sends its ending as a conversation notice; the reader must see the card or
+  // the resumed turn has no visible cause. Only the start stays operator-only.
+  it("shows a finished background job as a conversation card", () => {
+    const done: SessionEvent = {
+      kind: "notice", level: "info", code: "job_finished",
+      text: "background bash finished: bash-126",
+      detail: JSON.stringify({ kind: "bash", id: "bash-126", label: "make build" }),
+    } as SessionEvent;
+    const s = run([done]);
+    expect(notices(s)).toEqual(["background bash finished: bash-126"]);
+    expect(s.runtime).toEqual([]);
+  });
+
   it("carries a skipped-extension notice with its code and payload, once per extension", () => {
     const skipped = (extension: string) => ({
       kind: "notice", audience: "operator", level: "warn", code: "extension_skipped", text: "skipped",

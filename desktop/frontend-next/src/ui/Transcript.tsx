@@ -68,6 +68,7 @@ interface Props {
   onAnswer: (itemId: string, id: string, answers: { questionId: string; selected: string[]; value?: Record<string, unknown> }[]) => Promise<void>;
   onForget: (itemId: string, name: string) => void;
   onSettings?: (at?: string) => void;
+  onGalaxyFocus?: (projectId: string) => void;
   onExtInvoke: (name: string) => void;
   // Views published against a tool call, keyed by anchor. A card looks itself
   // up here rather than being handed one, so an arriving takeover repaints the
@@ -110,7 +111,7 @@ interface Props {
   onOpenSide?: () => void | Promise<void>;
 }
 
-export function Transcript({ items: every, port, historyPaging, entering, onEntered, exiting, brought, revision, waiting, scroll, hidden, focus, find, query, onApprove, onFullAccess, onPlan, onAnswer, onForget, onSettings, onExtInvoke, onExtSubmit, reply, onResend, onWithdraw, takeovers = {}, checkpoints, onPrepareRewind, onCommitRewind, onPrepareFileRevert, onCommitFileRevert, needsProject, onOpenProject, onKeepHere, onSuggest, foldWork = false, turnRunning = false, scope = "", onOpenSide }: Props) {
+export function Transcript({ items: every, port, historyPaging, entering, onEntered, exiting, brought, revision, waiting, scroll, hidden, focus, find, query, onApprove, onFullAccess, onPlan, onAnswer, onForget, onSettings, onGalaxyFocus, onExtInvoke, onExtSubmit, reply, onResend, onWithdraw, takeovers = {}, checkpoints, onPrepareRewind, onCommitRewind, onPrepareFileRevert, onCommitFileRevert, needsProject, onOpenProject, onKeepHere, onSuggest, foldWork = false, turnRunning = false, scope = "", onOpenSide }: Props) {
   // A block the selection touches must not leave the DOM. Unmounting the node a
   // selection is anchored to makes the browser remap that selection onto
   // whatever is still mounted — which reads as "I selected up there and the
@@ -443,7 +444,7 @@ export function Transcript({ items: every, port, historyPaging, entering, onEnte
 
   const bring = brought?.bring;
   const onBring = useMemo(() => (bring ? (id: string) => { bring(id); resume(); } : undefined), [bring, resume]);
-  const rowProps = { onBring, owed, echoes, exiting, port, onApprove, onFullAccess, onPlan, onAnswer, onForget, onSettings, onExtInvoke, takeovers, onExtSubmit, onPrepareRewind, onCommitRewind, onPrepareFileRevert, onCommitFileRevert, reply, onResend, onWithdraw, onOpenSide };
+  const rowProps = { onBring, owed, echoes, exiting, port, onApprove, onFullAccess, onPlan, onAnswer, onForget, onSettings, onGalaxyFocus, onExtInvoke, takeovers, onExtSubmit, onPrepareRewind, onCommitRewind, onPrepareFileRevert, onCommitFileRevert, reply, onResend, onWithdraw, onOpenSide };
 
   // The rail's marks come from the blocks, so they change only when a block
   // does. Without this the whole list was rebuilt on every frame of a
@@ -540,7 +541,10 @@ const Block = memo(function Block({
   // messages; transcriptRows folds it and keeps each sentence above its own.
   const rows = transcriptRows(items, foldWork ? { running: tail } : undefined);
   const newAnswerAt = useNewAnswerAnchor();
-  const deliveries = useMemo(() => deliveriesByReply(items), [items]);
+  // While a turn is running its changes live in the floating card above the
+  // input; only finished turns leave a frozen delivery card here. `tail` marks
+  // the block holding the turn still being worked on.
+  const deliveries = useMemo(() => deliveriesByReply(items, tail), [items, tail]);
   const delivery = (id: string) => deliveries.has(id) ? <DeliveryCard files={deliveries.get(id)!} reply={rowProps.reply} /> : null;
   // Which runs of work are open, held here so re-hosting one under its sentence
   // does not close it.
@@ -598,6 +602,7 @@ interface RowHandlers {
   onAnswer: Props["onAnswer"];
   onForget: Props["onForget"];
   onSettings: Props["onSettings"];
+  onGalaxyFocus: Props["onGalaxyFocus"];
   onExtInvoke: Props["onExtInvoke"];
   takeovers: Record<string, ExtensionSurface>;
   onExtSubmit: Props["onExtSubmit"];
@@ -681,6 +686,7 @@ const Row = memo(function Row({
   onPlan,
   onForget,
   onSettings,
+  onGalaxyFocus,
   onAnswer,
   onExtInvoke,
   reply,
@@ -781,7 +787,7 @@ const Row = memo(function Row({
     case "extension":
       return <ExtensionCard ext={it.ext} onInvoke={onExtInvoke} onSubmit={onExtSubmit} />;
     case "notice":
-      return <NoticeCard item={it} onSettings={onSettings} />;
+      return <NoticeCard item={it} onSettings={onSettings} onGalaxyFocus={onGalaxyFocus} />;
   }
       })()}
     </div>

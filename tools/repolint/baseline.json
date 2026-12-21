@@ -7,13 +7,13 @@
     "commented-code": 0,
     "complexity": 516,
     "css-important": 132,
-    "css-size": 9021,
+    "css-size": 9025,
     "doc-language": 0,
     "doc-owner": 0,
     "doc-prose": 1427,
     "error-text": 9,
     "essay": 2507,
-    "file-size": 17963,
+    "file-size": 18059,
     "flat-view": 0,
     "frontend-parity": 13,
     "function-size": 1729,
@@ -21,7 +21,7 @@
     "layering": 0,
     "marker": 0,
     "narrative": 0,
-    "orphan": 62,
+    "orphan": 61,
     "process-input": 99,
     "refusal-path": 0,
     "release-note": 661,
@@ -86,19 +86,19 @@
     },
     "desktop/frontend-next/src/styles/studio.css": {
       "css-important": 103,
-      "css-size": 3731
+      "css-size": 3735
     },
     "desktop/frontend-next/src/ui/App.tsx": {
-      "file-size": 43
+      "file-size": 113
     },
     "desktop/frontend-next/src/ui/Composer.tsx": {
       "file-size": 117
     },
     "desktop/frontend-next/src/ui/Pane.tsx": {
-      "file-size": 97
+      "file-size": 105
     },
     "desktop/frontend-next/src/ui/WorkbenchPanel.tsx": {
-      "file-size": 116
+      "file-size": 126
     },
     "desktop/frontend-next/src/ui/Workspaces.tsx": {
       "file-size": 3
@@ -593,7 +593,7 @@
     "internal/ext/plugin/plugin.go": {
       "essay": 28,
       "file-size": 858,
-      "orphan": 3
+      "orphan": 2
     },
     "internal/ext/plugin/plugin_test.go": {
       "essay": 10
@@ -786,7 +786,7 @@
     },
     "internal/frontend/serve/serve.go": {
       "essay": 17,
-      "file-size": 157
+      "file-size": 160
     },
     "internal/frontend/serve/serve_lease_test.go": {
       "essay": 3
@@ -1236,7 +1236,7 @@
     },
     "internal/session/control/controller.go": {
       "essay": 29,
-      "file-size": 412
+      "file-size": 417
     },
     "internal/session/control/controller_test.go": {
       "essay": 9

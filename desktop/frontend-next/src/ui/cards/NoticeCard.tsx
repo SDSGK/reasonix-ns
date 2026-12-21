@@ -15,19 +15,38 @@ const PERMISSION = new Set(["permission_saved", "permission_covered", "setting_c
 // model's own replies do.
 const AUTHORED = new Set(["await_user"]);
 
+// A galaxy_launch notice carries a jump card as its Detail. Clicking it opens
+// the galaxy focused on the launched star. A malformed payload degrades to an
+// ordinary notice rather than breaking the transcript.
+type GalaxyLaunch = { projectId: string; name: string; url?: string };
+const galaxyLaunch = (raw?: string): GalaxyLaunch | null => {
+  if (!raw) return null;
+  try {
+    const value: unknown = JSON.parse(raw);
+    if (!value || typeof value !== "object") return null;
+    const { projectId, name, url } = value as Record<string, unknown>;
+    return typeof projectId === "string" && projectId && typeof name === "string"
+      ? { projectId, name, ...(typeof url === "string" ? { url } : {}) }
+      : null;
+  } catch {
+    return null;
+  }
+};
+
 // A notice whose sentence carries a stack is one line by design. When the
 // stack a provider reported is long enough to wrap, the line is clipped and
 // the full text waits for the pointer; a short one is left exactly as it is.
 const LONG_STACK = 40;
 const longNoticeLine = (vars: Record<string, string | number> | undefined): boolean =>
   typeof vars?.stack === "string" && vars.stack.length > LONG_STACK;
-export function NoticeCard({ item, onSettings }: { item: Extract<Item, { t: "notice" }>; onSettings?: (at?: string) => void }) {
+export function NoticeCard({ item, onSettings, onGalaxyFocus }: { item: Extract<Item, { t: "notice" }>; onSettings?: (at?: string) => void; onGalaxyFocus?: (projectId: string) => void }) {
   const lvl = item.level === "error" ? "err" : item.level === "warn" ? "warn" : undefined;
   // The kernel writes in English for its own logs. Where this build has the
   // same notice in the reader's language, that is the one to show.
   const wording = noticeWording(item.code, item.detail);
   const vars = wording?.vars;
   const claim = item.workspaceLease;
+  const launch = item.code === "galaxy_launch" ? galaxyLaunch(item.detail) : null;
   const detail = claim
     ? workspaceLeaseDetail(claim, item.code !== "workspace_lease_resumed") || item.detail
     : leftoverDetail(item.code, item.detail, vars);
@@ -50,7 +69,10 @@ export function NoticeCard({ item, onSettings }: { item: Extract<Item, { t: "not
         {item.code === "setting_open" && onSettings && (
           <button className="nbtn" data-action="settings.section" data-value={item.detail ?? ""} onClick={() => onSettings(settingScreen(item.detail ?? ""))}>{t("chat.open_settings")}</button>
         )}
-        {detail && (PERMISSION.has(item.code ?? "")
+        {launch && onGalaxyFocus && (
+          <button className="nbtn" data-action="galaxy.focus" data-value={launch.projectId} onClick={() => onGalaxyFocus(launch.projectId)}>{t("chat.view_in_galaxy", { name: launch.name })}</button>
+        )}
+        {detail && !launch && (PERMISSION.has(item.code ?? "")
           ? <code className="nrule" title={item.text}>{item.detail}</code>
           : AUTHORED.has(item.code ?? "")
             ? <div className="nmd"><LazyMarkdown text={detail} /></div>

@@ -65,6 +65,10 @@ interface Props {
   opening?: string;
   onOpen: (req: { root?: string; sessionPath?: string }) => Promise<void>;
   onNew?: () => Promise<void>;
+  /** Opens the project galaxy; shown beside "new session" in the sidebar. */
+  onGalaxy?: () => void;
+  /** Number of running console projects, drawn as a badge on the galaxy button. */
+  galaxyRunning?: number;
   onOpenRemote: (host: string, workspace?: string, sessionPath?: string) => Promise<void>;
   onFocusPane: (id: string) => void;
   onClosePanes: (ids: string[]) => Promise<void>;
@@ -120,6 +124,8 @@ function SidebarView({
   opening,
   onOpen,
   onNew,
+  onGalaxy,
+  galaxyRunning,
   onOpenRemote,
   onFocusPane,
   onClosePanes,
@@ -395,19 +401,32 @@ function SidebarView({
           </button>
         </div>
         <div className="studio-actions">
+          <div className="studio-action-row">
+            <button
+              className="studio-new-task"
+              data-action="session.new"
+              title={`${t("common.start_a_new_session")}  (Alt N)`}
+              aria-label={t("common.start_a_new_session")}
+              onClick={() => void startConversation().catch(onError)}
+            >
+              <span aria-hidden="true"><StudioIcon name="plus" /></span><b className="studio-label">{t("common.start_a_new_session")}</b>
+            </button>
+            <button className="studio-search studio-search-icon" data-action="workspace.search"
+              title={`${t("session.search_sessions_and_actions")}  (Ctrl K)`}
+              aria-label={t("session.search_sessions_and_actions")} onClick={() => setPalette(true)}>
+              <span aria-hidden="true"><StudioIcon name="search" /></span>
+            </button>
+          </div>
           <button
-            className="studio-new-task"
-            data-action="session.new"
-            title={`${t("common.start_a_new_session")}  (Alt N)`}
-            aria-label={t("common.start_a_new_session")}
-            onClick={() => void startConversation().catch(onError)}
+            className="studio-new-task studio-galaxy-entry"
+            data-action="console.galaxy.open"
+            title={t("app.project_launch")}
+            aria-label={t("app.project_launch")}
+            onClick={() => onGalaxy?.()}
           >
-            <span aria-hidden="true"><StudioIcon name="plus" /></span><b className="studio-label">{t("common.start_a_new_session")}</b>
-          </button>
-          <button className="studio-search studio-search-icon" data-action="workspace.search"
-            title={`${t("session.search_sessions_and_actions")}  (Ctrl K)`}
-            aria-label={t("session.search_sessions_and_actions")} onClick={() => setPalette(true)}>
-            <span aria-hidden="true"><StudioIcon name="search" /></span>
+            <span aria-hidden="true"><StudioIcon name="galaxy" /></span>
+            {(galaxyRunning ?? 0) > 0 && <i className="gal-badge" aria-hidden="true" title={t("common.n_running", { n: galaxyRunning ?? 0 })}>{(galaxyRunning ?? 0) > 9 ? "9+" : galaxyRunning}</i>}
+            <b className="studio-label">{t("app.project_launch")}</b>
           </button>
         </div>
       </div>

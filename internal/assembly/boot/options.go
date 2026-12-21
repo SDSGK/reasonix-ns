@@ -15,6 +15,7 @@ import (
 	"reasonix/internal/contract/event"
 	"reasonix/internal/contract/provider"
 	"reasonix/internal/contract/surface"
+	"reasonix/internal/contract/tool"
 	"reasonix/internal/ext/plugin"
 	"reasonix/internal/model/billing"
 	"reasonix/internal/platform/computer"
@@ -176,6 +177,9 @@ type Options struct {
 	WorkspaceRepo gitcmd.Repo
 	// SessionTemp is the session-private temp manager; Rebuild reuses old's.
 	SessionTemp *sessiontemp.Manager
+	// GalaxyBackend is the console-backed storage and launch path the galaxy
+	// tool reaches through the controller. Nil leaves the tool unavailable.
+	GalaxyBackend tool.GalaxyBackend
 	// BrowserSession is the agent's browser and the tabs it has open; Rebuild
 	// reuses old's so a model switch does not close them.
 	BrowserSession *browser.Session

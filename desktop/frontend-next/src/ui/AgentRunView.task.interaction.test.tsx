@@ -42,6 +42,39 @@ function portWith(task: string | undefined, said: string): AgentPort {
 
 const taskBox = () => document.querySelector(".agentrun-task p");
 
+/** A port whose run keeps its task in the record and whose transcript starts
+ *  with a host-authored task message, which fromHistory strips — leaving the
+ *  first assistant turn at the head of the rebuilt items. */
+function portWithStrippedTask(reasoning: string): AgentPort {
+  const base = new MockPort() as unknown as AgentPort;
+  return {
+    ...base,
+    subagentTranscript: async (): Promise<SubagentTranscript> => ({
+      run: run({ task: "the task from the record" }),
+      messages: [
+        { role: "user", content: "the task from the record", hostAuthored: true, msgIndex: 0 },
+        { role: "assistant", content: "an answer", reasoning, msgIndex: 1 },
+      ],
+      after: 0,
+      next: 2,
+      total: 2,
+      live: false,
+    }),
+  } as unknown as AgentPort;
+}
+
+// The sub-agent's thinking is the work worth watching. It was sliced away when
+// the task message was host-authored: fromHistory strips it, so the first
+// surviving item was the assistant turn, and slicing by task removed it.
+it("renders the first assistant turn's thinking when the task message is stripped", async () => {
+  const { container } = render(
+    <AgentRunView port={portWithStrippedTask("the thinking that must show")} run={{ ref: "sa_test", name: "a run" }} shown />,
+  );
+  await waitFor(() => expect(taskBox()).not.toBeNull());
+  expect(container.querySelector("details.think")).not.toBeNull();
+  expect(container.textContent).toContain("the thinking that must show");
+});
+
 // The panel shows the task the main session handed over. The words the person
 // used to ask for it are not the task, and reading them as the task is what
 // made the panel read as one line of nothing.

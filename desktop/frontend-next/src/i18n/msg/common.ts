@@ -112,6 +112,7 @@ export const COMMON: Messages = {
   "common.n_min": { zh: "{n} 分钟", en: "{n} min" },
   "common.n_online": { zh: "{n} 台在线", en: "{n} online" },
   "common.n_rules": { zh: "{n} 条规则", en: "{n} rules" },
+  "common.n_running": { zh: "{n} 个在运行", en: "{n} running" },
   "common.n_s": { zh: "{n} 秒", en: "{n}s" },
   "common.n_to_review": { zh: "{n} 项待查看", en: "{n} to review" },
   "common.name": { zh: "名称", en: "Name" },

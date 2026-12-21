@@ -1,4 +1,5 @@
-// Project-level quick commands, shown as their own workbench explorer view.
+// Project-level quick commands, shown as their own workbench surface opened
+// from the launcher (beside the project wiki), not as an explorer sub-view.
 // A command is a name plus ordered instructions; "start" replays them in a
 // terminal, step by step, and reports progress in the list. No special action
 // types — "open a browser" is just an instruction the person typed.
@@ -39,7 +40,7 @@ export function WorkbenchQuickCommands({ root, port, terminals, openTerminal, fo
   const remove = (id: string) => quickCommands.save(root, commands.filter((c) => c.id !== id));
 
   return (
-    <div className="quick-commands">
+    <div className="quick-commands" data-surface="quick-commands-view">
       <div className="quick-commands-head">
         <span>{t("workbench.quick_commands")}</span>
         <button type="button" data-action="workbench.quick-command.add" aria-label={t("workbench.quick_command_add")}

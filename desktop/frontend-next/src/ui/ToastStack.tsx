@@ -2,12 +2,13 @@ import { FEEDBACK_RETIRED } from "../feedbackchannel";
 import { useLayoutEffect, useState } from "react";
 import { t } from "../i18n";
 import type { AgentPort, Appearance } from "../port/port";
-import { dismissToast, useToasts } from "../state/toasts";
+import { dismissToast, type Toast, useToasts } from "../state/toasts";
 import { useUpdateReady } from "../state/updatewatch";
 import { reportProblem } from "./reportproblem";
 import { useSizeAsk } from "./SizeAsk";
 import { ToastRow } from "./ToastRow";
 import { UpdateReady } from "./UpdateReady";
+import { DismissProgress, useAutoDismiss, useDismissSeconds } from "./useAutoDismiss";
 
 const MOST_SHOWN = 3;
 
@@ -45,14 +46,15 @@ export function ToastStack({
       {port && <UpdateReady port={port} idle={idle} />}
       {toasts.slice(-MOST_SHOWN).map((toast) =>
         toast.tone === "note" ? (
-          <ToastRow
-            kind="note"
-            role="status"
-            className="note"
-            key={toast.id}
-            actions={
-              <>
-                {toast.action && (
+          toast.action ? (
+            // An offer asks the person to decide; it stays until answered.
+            <ToastRow
+              kind="note"
+              role="status"
+              className="note"
+              key={toast.id}
+              actions={
+                <>
                   <button
                     className="act"
                     data-action="toast.act"
@@ -64,20 +66,22 @@ export function ToastStack({
                   >
                     {toast.action.label}
                   </button>
-                )}
-                <button
-                  className="act ghost"
-                  data-action="toast.dismiss"
-                  data-target={String(toast.id)}
-                  onClick={() => dismissToast(toast.id)}
-                >
-                  {t("common.got_it")}
-                </button>
-              </>
-            }
-          >
-            {toast.text}
-          </ToastRow>
+                  <button
+                    className="act ghost"
+                    data-action="toast.dismiss"
+                    data-target={String(toast.id)}
+                    onClick={() => dismissToast(toast.id)}
+                  >
+                    {t("common.got_it")}
+                  </button>
+                </>
+              }
+            >
+              {toast.text}
+            </ToastRow>
+          ) : (
+            <NoteToast key={toast.id} toast={toast} />
+          )
         ) : (
           <ToastRow
             kind="error"
@@ -114,6 +118,40 @@ export function ToastStack({
         ),
       )}
     </div>
+  );
+}
+
+// A plain note only tells the reader something — there is no decision in it.
+// Like the other "got it" notices, it clears itself on a timer, and the number
+// in its corner and the bar under it show the time it has left. Pressing 知道了
+// runs the same dismiss a moment early. Offers keep their buttons and stay.
+function NoteToast({ toast }: { toast: Toast }) {
+  const dismiss = () => dismissToast(toast.id);
+  useAutoDismiss(true, dismiss);
+  const left = useDismissSeconds(true);
+  return (
+    <ToastRow
+      kind="note"
+      role="status"
+      className="note"
+      actions={
+        <>
+          <span className="toast-countdown" data-action="toast.countdown" data-target={String(toast.id)}>
+            {left}s
+          </span>
+          <button
+            className="act ghost"
+            data-action="toast.dismiss"
+            data-target={String(toast.id)}
+            onClick={dismiss}
+          >
+            {t("common.got_it")}
+          </button>
+        </>
+      }
+    >
+      <>{toast.text}<DismissProgress /></>
+    </ToastRow>
   );
 }
 

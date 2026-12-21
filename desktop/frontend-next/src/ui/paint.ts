@@ -9,6 +9,25 @@ import { trailing } from "./trailing";
 import { onThemeScheduleChange, themeSchedule } from "../state/themeSchedule";
 import { nextScheduledBoundary, scheduledScheme } from "./scheduledTheme";
 import { host } from "../port/host";
+import { currentOrigin, notePointer, revealGeometry, revealScheme } from "./themeReveal";
+import "../styles/theme-transition.css";
+
+// How long the root carries the switching marker. Matches --t-panel (.26s),
+// the duration the CSS crossfade uses, so colours finish before the marker —
+// and its transitions — are taken away.
+const THEME_SWITCH_MS = 260;
+let switchTimer: number | undefined;
+
+/** Marks the root for one crossfade when the scheme changes. A repeated
+ *  switch restarts the same timer, so a burst never leaves the marker stuck
+ *  on; reduced effects skip it entirely, leaving the colour to flip at once. */
+function markThemeSwitch(reduced: boolean): void {
+  const root = document.documentElement;
+  clearTimeout(switchTimer);
+  if (reduced) { delete root.dataset.themeSwitching; return; }
+  root.dataset.themeSwitching = "";
+  switchTimer = window.setTimeout(() => { delete root.dataset.themeSwitching; }, THEME_SWITCH_MS);
+}
 
 export interface Paint {
   theme: string;
@@ -101,18 +120,45 @@ export function usePaint(hub: HubPort, runtimes: RuntimeView[], running: boolean
       const clock = new Date();
       const now = theme === "scheduled" ? scheduledScheme(schedule, clock) :
         theme === "auto" ? (mq.matches ? "dark" : "light") : theme;
-      document.documentElement.dataset.theme = now;
+      // A repaint for pack/look/contrast keeps the same scheme: no reveal.
+      // Only light -> dark (or back) earns the circle; a repaint that leaves
+      // the scheme alone must not cut a reveal already in progress.
+      const changed = !!document.documentElement.dataset.theme && document.documentElement.dataset.theme !== now;
+      // Everything that changes the painted colours, in one synchronous
+      // function: the View Transition callback has to finish mutating the DOM
+      // before it returns, or the browser snapshots the old frame. State,
+      // storage and the kernel sync stay outside — they are not paint.
+      const applyScheme = () => {
+        document.documentElement.dataset.theme = now;
+        // The active pack is the same state shown by the appearance picker.
+        // Applying `null` here made activation persist in the kernel while the
+        // shell deliberately kept drawing the default palette, so a successful
+        // click looked broken until forever. Keep the authored Studio layout,
+        // but let the selected pack supply its documented colour/background
+        // tokens immediately.
+        applyThemePack(pack, now as "light" | "dark", running, contrast);
+        // After the pack, never before: size and type are the reader's, and a
+        // palette someone else authored does not get to overrule them.
+        applyLook(look, running);
+      };
+      const reduced = document.documentElement.dataset.effects === "reduced";
+      if (changed) {
+        // Prefer the circular reveal. When the engine has no View Transitions,
+        // fall back to the plain colour crossfade via the switching marker.
+        const revealed = revealScheme(
+          applyScheme,
+          { startViewTransition: document.startViewTransition?.bind(document), reduced },
+          () => {
+            const o = currentOrigin(innerWidth, innerHeight);
+            return revealGeometry(o.x, o.y, innerWidth, innerHeight);
+          },
+          (frames, options) => document.documentElement.animate?.(frames, options),
+        );
+        if (!revealed) markThemeSwitch(reduced);
+      } else {
+        applyScheme();
+      }
       setScheme(now as "light" | "dark");
-      // The active pack is the same state shown by the appearance picker.
-      // Applying `null` here made activation persist in the kernel while the
-      // shell deliberately kept drawing the default palette, so a successful
-      // click looked broken until forever. Keep the authored Studio layout,
-      // but let the selected pack supply its documented colour/background
-      // tokens immediately.
-      applyThemePack(pack, now as "light" | "dark", running, contrast);
-      // After the pack, never before: size and type are the reader's, and a
-      // palette someone else authored does not get to overrule them.
-      applyLook(look, running);
       try {
         localStorage.setItem("rx-theme", theme);
         localStorage.setItem("rx-theme-resolved", now);
@@ -125,6 +171,10 @@ export function usePaint(hub: HubPort, runtimes: RuntimeView[], running: boolean
     };
     paint();
     mq.addEventListener("change", paint);
+    // Where the person last clicked is the natural centre of the reveal. A
+    // passive listener so it never holds up the click it is observing.
+    const onPointer = (e: PointerEvent) => notePointer(e.clientX, e.clientY);
+    window.addEventListener("pointerdown", onPointer, { passive: true });
     if (theme === "scheduled") {
       window.addEventListener("focus", paint);
       window.addEventListener("pageshow", paint);
@@ -133,6 +183,7 @@ export function usePaint(hub: HubPort, runtimes: RuntimeView[], running: boolean
     return () => {
       clearTimeout(timer);
       mq.removeEventListener("change", paint);
+      window.removeEventListener("pointerdown", onPointer);
       window.removeEventListener("focus", paint);
       window.removeEventListener("pageshow", paint);
       document.removeEventListener("visibilitychange", paint);

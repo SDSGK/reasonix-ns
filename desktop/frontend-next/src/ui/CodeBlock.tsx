@@ -3,6 +3,8 @@ import { t } from "../i18n";
 import { CopyButton } from "./CopyButton";
 import { StudioIcon } from "./StudioIcon";
 import { splitLines } from "./codelines";
+import { commandLines, isShellLang, requestRun, shellOf } from "./runCommands";
+import "../styles/code-run.css";
 
 // Past this many lines a settled block opens folded to FOLDED_LINES, so one long
 // file in a reply does not push the answer around it off the screen.
@@ -41,15 +43,30 @@ export function CodeBlock({ lang, source, live, children }: { lang: string; sour
   const lines = source.replace(/\n+$/, "").split("\n").length;
   const foldable = !live && lines > FOLD_OVER;
   const [open, setOpen] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  // Only command-line fences get a run button; python/js/json and the like are
+  // not shells this window can execute, so the action is never offered for them.
+  const shell = shellOf(lang);
+  const commands = commandLines(source);
+  const canRun = !live && isShellLang(lang) && commands.length > 0;
   const folded = foldable && !open;
   const rows = splitLines(children);
   while (rows.length > lines && rows[rows.length - 1].length === 0) rows.pop();
+  const run = () => {
+    requestRun(source, shell, `${lang} · ${commands.length}`);
+    setConfirming(false);
+  };
   return (
     <div className="code-wrap" data-lang={lang || undefined} data-folded={folded ? "" : undefined}>
       <div className="code-hd">
         <span className="code-lang">{lang || t("chat.code")}</span>
         <span className="code-lines">{t("chat.n_lines", { n: lines })}</span>
         <span className="code-acts">
+          {canRun && (
+            <button type="button" className="code-act code-run" data-action="code.run-ask" title={t("chat.run_in_terminal")} aria-label={t("chat.run_in_terminal")} onClick={() => setConfirming(true)}>
+              <StudioIcon name="play" />
+            </button>
+          )}
           {!live && (
             <button type="button" className="code-act" data-action="code.download" title={t("chat.download_as_file")} aria-label={t("chat.download_as_file")} onClick={() => download(source, lang)}>
               <StudioIcon name="download" />
@@ -58,6 +75,22 @@ export function CodeBlock({ lang, source, live, children }: { lang: string; sour
           {!live && <CopyButton text={source} iconOnly className="code-act" label={t("chat.copy_this_code")} />}
         </span>
       </div>
+      {confirming && (
+        <div className="code-run-ask" role="alertdialog" aria-label={t("chat.run_command_title")}
+          data-action-keydown="layer.dismiss" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setConfirming(false); } }}>
+          <div className="code-run-ask-t">
+            <b>{t("chat.run_command_title")}</b>
+            <span>{t("chat.run_command_hint", { n: commands.length })}</span>
+            <ul>{commands.slice(0, 6).map((c, i) => <li key={i}><code>{c}</code></li>)}
+              {commands.length > 6 && <li className="code-run-ask-more">{t("chat.n_more", { n: commands.length - 6 })}</li>}
+            </ul>
+          </div>
+          <div className="code-run-ask-a">
+            <button type="button" data-action="code.run-cancel" onClick={() => setConfirming(false)}>{t("common.cancel")}</button>
+            <button type="button" autoFocus data-action="code.run-go" onClick={run}>{t("chat.run_command_go")}</button>
+          </div>
+        </div>
+      )}
       <div className="code-body" style={{ "--ln-w": `${String(lines).length + 1}ch` } as CSSProperties}>
         <pre className="term">
           {rows.map((row, i) => (

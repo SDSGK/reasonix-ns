@@ -263,4 +263,5 @@ export const WORKBENCH: Messages = {
   "workbench.quick_command_done": { zh: "执行完成", en: "Finished" },
   "workbench.quick_command_progress": { zh: "第 {n} / {total} 步", en: "Step {n} of {total}" },
   "workbench.quick_command_failed": { zh: "快捷指令执行失败：{why}", en: "Quick command failed: {why}" },
+  "workbench.quick_commands_hint": { zh: "管理并按序执行项目指令", en: "Manage and run this project's commands in order" },
 };

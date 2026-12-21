@@ -1,23 +1,42 @@
 import type { Item } from "../../state/session";
 import type { DeliveredFile } from "../../port/workspace";
+import { filesOfTool } from "../deliveryFiles";
 import { opensTurn } from "../blocks";
 
-export function deliveriesByReply(items: Item[]): Map<string, DeliveredFile[]> {
+/** Group the files each finished turn delivered, keyed by the reply they sit
+ *  under. Ordinary edit/write calls count alongside present_files, so a turn
+ *  that changed files but never called present_files still leaves a snapshot.
+ *
+ *  When `skipRunningTurn` is set, the last turn is dropped if it is still in
+ *  flight: while a turn is running its changes are shown by the floating card
+ *  above the input, and only become this frozen snapshot once the turn ends. */
+export function deliveriesByReply(items: Item[], skipRunningTurn = false): Map<string, DeliveredFile[]> {
   const out = new Map<string, DeliveredFile[]>();
+  // Where the last turn starts; if it is still running its files are omitted.
+  let lastTurn = -1;
+  for (let i = 0; i < items.length; i++) if (opensTurn(items[i])) lastTurn = i;
+  const runningLast = skipRunningTurn && lastTurn >= 0 && items.slice(lastTurn).some((it) => it.t === "tool" && it.running);
+
   let files = new Map<string, DeliveredFile>();
   let anchor = "", call = "";
-  const flush = () => {
+  const flush = (turnStart: number) => {
+    if (runningLast && turnStart === lastTurn) { files = new Map(); anchor = ""; call = ""; return; }
     if (files.size && (anchor || call)) out.set(anchor || call, [...files.values()]);
     files = new Map(); anchor = ""; call = "";
   };
-  for (const item of items) {
-    if (opensTurn(item)) flush();
+  let turnStart = -1;
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    if (opensTurn(item)) { flush(turnStart); turnStart = i; }
     if (item.t === "say" && item.text) anchor = item.id;
-    if (item.t === "tool" && !item.running && !item.tool.err && item.tool.deliveries?.length) {
-      call = item.id;
-      for (const file of item.tool.deliveries) files.set(JSON.stringify([file.root ?? "", file.path]), file);
+    if (item.t === "tool" && !item.running && !item.tool.err) {
+      const delivered = filesOfTool(item.tool);
+      if (delivered.length) {
+        call = item.id;
+        for (const file of delivered) files.set(JSON.stringify([file.root ?? "", file.path]), file);
+      }
     }
   }
-  flush();
+  flush(turnStart);
   return out;
 }

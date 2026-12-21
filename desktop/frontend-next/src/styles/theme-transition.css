@@ -1,0 +1,35 @@
+/* The light/dark switch is a circular reveal (Element Plus style): the new
+   theme grows out of the click as a clip-path circle. paint.ts marks the root
+   with data-theme-reveal for the length of one View Transition; the new root
+   snapshot is animated from circle(0) to a circle covering the whole viewport.
+   Everything here is scoped to that mark, so ordinary repaints and the other
+   view transitions (pane / prefs / cpv) are untouched. */
+
+/* The app normally takes the root out of view transitions (app.css sets
+   :root { view-transition-name: none }) so named panes can animate alone. For
+   the reveal we need the whole page as one snapshot, and every named surface
+   has to step aside or it would lift out of the root frame and tween itself. */
+:root[data-theme-reveal] { view-transition-name: root; }
+:root[data-theme-reveal] :is(.pane, .prefs, .prefs-sheet, .cpv, .cpv-sheet) { view-transition-name: none; }
+
+/* No default cross-fade on the two root snapshots: the old one stays put as
+   the ground, the new one is revealed by the clip-path circle WAAPI drives.
+   Scoped to the reveal mark so the other view transitions (pane / prefs / cpv)
+   keep their own root snapshots and animations. */
+:root[data-theme-reveal]::view-transition-old(root),
+:root[data-theme-reveal]::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+
+:root[data-theme-reveal]::view-transition-old(root) { z-index: 1; }
+:root[data-theme-reveal]::view-transition-new(root) { z-index: 2; }
+
+/* Fallback for engines without View Transitions (and reduced effects): a plain
+   colour crossfade. paint.ts still sets data-theme-switching in that path.
+   No !important here: the sheet wins by specificity. .rail keeps its own
+   width/opacity transition and so does not crossfade in this fallback — an
+   acceptable degradation, since the circular reveal is the primary path. */
+:root[data-theme-switching] :is(body, .app, .rail, .nav, .main, .panes, .chrome, .pane, .sidepanel, .workbench, .compose, .composer, .card, .panel, .rows, .row, .toolbar, .sidebar) {
+  transition: background-color var(--t-panel) var(--ease), color var(--t-panel) var(--ease), border-color var(--t-panel) var(--ease);
+}
+:root[data-theme-switching][data-effects="reduced"] :is(body, .app, .rail, .nav, .main, .panes, .chrome, .pane, .sidepanel, .workbench, .compose, .composer, .card, .panel, .rows, .row, .toolbar, .sidebar) {
+  transition: none;
+}

@@ -84,6 +84,24 @@ export interface CommandCompletion {
   candidates: string[];
 }
 
+/** What a hint shows for one candidate: only the part still to type, after
+ *  the prefix already on the line. `npm` against `npm run dev` shows ` run
+ *  dev`, not the whole command — the reader is looking for what comes next. */
+export function hintTail(prefix: string, candidate: string): string {
+  return candidate.slice(prefix.length);
+}
+
+/** Whether a pointer is really over a link's row band. xterm's own hit test
+ *  rounds with Math.ceil, so the hand cursor can appear up to a whole row above
+ *  the link. The link range is 1-based (row 1 is the first row), and the band
+ *  is [start-1, end] rows measured from the screen's top. Checking it here
+ *  keeps the pointer feedback on the glyph, not above it. */
+export function linkHoverAt(clientY: number, screenTop: number, startRow: number, endRow: number, cellHeight: number): boolean {
+  if (cellHeight <= 0) return false;
+  const y = clientY - screenTop;
+  return y >= (startRow - 1) * cellHeight && y < endRow * cellHeight;
+}
+
 /** Longest common prefix of a non-empty list of strings. */
 function commonPrefix(values: readonly string[]): string {
   if (values.length === 0) return "";

@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import "./testkit";
 import { CodeBlock, extensionFor } from "./CodeBlock";
 import css from "../styles/app.css?raw";
+import { runRequest, watchRun } from "./runCommands";
 
 afterEach(cleanup);
 
@@ -39,6 +40,50 @@ describe("a code block", () => {
     expect(extensionFor("Go")).toBe("go");
     expect(extensionFor("typescript")).toBe("ts");
     expect(extensionFor("brainfuck")).toBe("txt");
+  });
+});
+
+// Only command-line fences offer to run. The button asks for confirmation
+// before the request leaves the card, and the request carries the code verbatim.
+describe("running a command block", () => {
+  const run = (lang: string, source: string) =>
+    render(<CodeBlock lang={lang} source={source}><code>{source}</code></CodeBlock>).container;
+
+  it("offers run only for bash/powershell, never for python/js/json", () => {
+    expect(run("bash", "echo hi").querySelector('[data-action="code.run-ask"]')).not.toBeNull();
+    cleanup();
+    expect(run("powershell", "Get-Date").querySelector('[data-action="code.run-ask"]')).not.toBeNull();
+    cleanup();
+    for (const lang of ["python", "javascript", "json", "go"]) {
+      expect(run(lang, "echo hi").querySelector('[data-action="code.run-ask"]')).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("asks before running and sends the request only on confirm", async () => {
+    const seen: string[] = [];
+    const stop = watchRun(() => { const r = runRequest(); if (r) seen.push(r.code); });
+    const box = run("bash", "curl http://x\n# note\nopen http://x\n");
+    const before = seen.length;
+    await userEvent.click(box.querySelector('[data-action="code.run-ask"]')!);
+    expect(box.querySelector('[role="alertdialog"]')).not.toBeNull();
+    expect(seen.length).toBe(before); // no request yet — confirmation first
+    await userEvent.click(box.querySelector('[data-action="code.run-go"]')!);
+    expect(seen.length).toBe(before + 1);
+    expect(seen[seen.length - 1]).toBe("curl http://x\n# note\nopen http://x\n");
+    stop();
+  });
+
+  it("cancels without sending", async () => {
+    const seen: number[] = [];
+    const stop = watchRun(() => { const r = runRequest(); if (r) seen.push(r.nonce); });
+    const box = run("bash", "echo hi");
+    const before = seen.length;
+    await userEvent.click(box.querySelector('[data-action="code.run-ask"]')!);
+    await userEvent.click(box.querySelector('[data-action="code.run-cancel"]')!);
+    expect(box.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(seen.length).toBe(before);
+    stop();
   });
 });
 

@@ -8,7 +8,7 @@ import { reason } from "../i18n/kernel";
 import type { AgentPort } from "../port/port";
 import type { ShellChoice, TerminalInfo, TerminalStream } from "../port/terminal";
 import { monoFamily, terminalTheme } from "./terminal_theme";
-import { commandHistory, completeCommand, noteSeen, rememberCommand, seeNote, setTerminalSize, terminalLineHeight, terminalSize, TERMINAL_SIZES } from "./terminal_prefs";
+import { commandHistory, completeCommand, hintTail, linkHoverAt, noteSeen, rememberCommand, seeNote, setTerminalSize, terminalLineHeight, terminalSize, TERMINAL_SIZES } from "./terminal_prefs";
 import "../styles/terminal-input.css";
 import { StudioIcon } from "./StudioIcon";
 import { TerminalHead } from "./TerminalHead";
@@ -50,7 +50,7 @@ export function TerminalView({ port, info, shown, scheme, shells, onLoadShells, 
   const [exit, setExit] = useState<number | null>(null);
   const [note, setNote] = useState(() => !noteSeen());
   const [float, setFloat] = useState<Float | null>(null);
-  const [hints, setHints] = useState<string[]>([]);
+  const [hints, setHints] = useState<{ prefix: string; candidates: string[] }>({ prefix: "", candidates: [] });
   const [failure, setFailure] = useState("");
   const [size, setSize] = useState(terminalSize);
   const [round, setRound] = useState(0);
@@ -72,9 +72,21 @@ export function TerminalView({ port, info, shown, scheme, shells, onLoadShells, 
     });
     const fitter = new FitAddon();
     xterm.loadAddon(fitter);
+    const linkCellHeight = () => terminalSize() * terminalLineHeight(terminalSize());
     xterm.loadAddon(new WebLinksAddon((event, url) => {
       const at = body.current?.getBoundingClientRect();
       setFloat({ x: event.clientX - (at?.left ?? 0), y: event.clientY - (at?.top ?? 0), text: url, url });
+    }, {
+      // xterm's own hit test rounds a link active a row early; the pointer
+      // feedback is gated to the link's real row band so the hand and menu
+      // appear on the glyph, not a cell above it.
+      hover: (event, _url, range) => {
+        const screenBox = host.getBoundingClientRect();
+        if (!(screenBox.width || screenBox.height)) return;
+        const onLink = linkHoverAt(event.clientY, screenBox.top, range.start.y, range.end.y, linkCellHeight());
+        host.dataset.linkHover = onLink ? "true" : "false";
+      },
+      leave: () => { delete host.dataset.linkHover; },
     }));
     xterm.open(host);
     term.current = xterm;
@@ -91,7 +103,7 @@ export function TerminalView({ port, info, shown, scheme, shells, onLoadShells, 
         if (ch === "\r") {
           const line = typed.current.trim();
           typed.current = "";
-          setHints([]);
+          setHints({ prefix: "", candidates: [] });
           if (line) {
             latest.current.onCommand(line);
             rememberCommand(line);
@@ -100,7 +112,7 @@ export function TerminalView({ port, info, shown, scheme, shells, onLoadShells, 
         } else if (ch === "\x7f") typed.current = typed.current.slice(0, -1);
         else if (ch >= " ") typed.current += ch;
       }
-      if (typed.current) setHints(completeCommand(typed.current, history.current)?.candidates ?? []);
+      if (typed.current) setHints({ prefix: typed.current, candidates: completeCommand(typed.current, history.current)?.candidates ?? [] });
     });
     xterm.onResize(({ cols, rows }) => void port.resizeTerminal(info.id, cols, rows).catch(() => {}));
     xterm.onSelectionChange(() => { if (!xterm.hasSelection()) setFloat((f) => (f?.url ? f : null)); });
@@ -117,11 +129,11 @@ export function TerminalView({ port, info, shown, scheme, shells, onLoadShells, 
         const hit = typed.current ? completeCommand(typed.current, history.current) : null;
         if (hit?.suffix) {
           typed.current += hit.suffix;
-          setHints(hit.candidates);
+          setHints({ prefix: typed.current, candidates: hit.candidates });
           void port.terminalInput(info.id, hit.suffix).catch(() => {});
           return false;
         }
-        setHints(hit?.candidates ?? []);
+        setHints({ prefix: typed.current, candidates: hit?.candidates ?? [] });
         return true;
       }
       return true;
@@ -257,9 +269,11 @@ export function TerminalView({ port, info, shown, scheme, shells, onLoadShells, 
         onMouseDown={(e) => { if (float && !(e.target as HTMLElement).closest(".term-float")) setFloat(null); }}
         onKeyDown={dropFloat}>
         <div className="term-screen" ref={screen} role="log" aria-label={t("terminal.the_terminal")} />
-        {hints.length > 0 && (
+        {hints.candidates.length > 0 && (
           <div className="term-hints" role="list">
-            {hints.slice(0, 6).map((cmd) => <span className="term-hint" role="listitem" key={cmd}>{cmd}</span>)}
+            {hints.candidates.slice(0, 6).map((cmd) => (
+              <span className="term-hint" role="listitem" key={cmd}>{hintTail(hints.prefix, cmd)}</span>
+            ))}
           </div>
         )}
         {float && (

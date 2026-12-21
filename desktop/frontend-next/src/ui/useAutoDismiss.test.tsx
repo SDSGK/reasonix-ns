@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DismissProgress, NOTICE_LIFETIME_MS, useAutoDismiss } from "./useAutoDismiss";
+import { DismissProgress, NOTICE_LIFETIME_MS, useAutoDismiss, useDismissSeconds } from "./useAutoDismiss";
 
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
@@ -37,6 +37,20 @@ describe("a notice's countdown", () => {
     view.rerender(<Probe active={false} dismiss={dismiss} />);
     act(() => { vi.advanceTimersByTime(NOTICE_LIFETIME_MS); });
     expect(dismiss).not.toHaveBeenCalled();
+  });
+
+  it("ticks the visible seconds down over the same lifetime", () => {
+    vi.useFakeTimers();
+    function Seconds() {
+      const left = useDismissSeconds(true);
+      return <span>{left}</span>;
+    }
+    const view = render(<Seconds />);
+    expect(view.container.textContent).toBe(String(Math.ceil(NOTICE_LIFETIME_MS / 1000)));
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(view.container.textContent).toBe(String(Math.ceil(NOTICE_LIFETIME_MS / 1000) - 1));
+    act(() => { vi.advanceTimersByTime(NOTICE_LIFETIME_MS); });
+    expect(view.container.textContent).toBe("0");
   });
 
   it("shows a progress bar using the same lifetime", () => {

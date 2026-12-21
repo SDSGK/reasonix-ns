@@ -1,8 +1,9 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { t } from "../i18n";
 import { HttpError } from "../port/http_error";
 import type { HubPort, TreeWorkspace, WikiDiagram, WorkspaceWiki } from "../port/hub";
 import { generateWikiInSession } from "./wikiSession";
+import { beginWikiGeneration, endWikiGeneration, requestWikiFocus, watchWikiFocus, wikiGeneration, watchWikiResult } from "./wikiGenerate";
 import { StudioIcon } from "./StudioIcon";
 import { WorkbenchState } from "./WorkbenchState";
 
@@ -10,9 +11,12 @@ import { WorkbenchState } from "./WorkbenchState";
 // the model reads is shown here as prose in the interface's own language, so
 // the workbench has to read it through the hub rather than keep a copy of it.
 //
-// A saved narrative closes its own window. The store's "done" phase is the
-// only signal this page gets, and it is used to re-read the wiki once — after
-// the window is gone, the run is cleared and nothing else will notify us.
+// Generation happens in a separate conversation, and each pane keeps its own
+// workbench — and therefore its own copy of this page. The busy state and the
+// "file was written" signal live in a module store (wikiGenerate) instead of
+// component state, so every page for a project shows the busy state and
+// re-reads when generation ends, whichever pane started it and whichever pane
+// is in front.
 
 export type WorkbenchWikiHub = Partial<Pick<HubPort,
   "workspaceWiki" | "generateWorkspaceWiki" | "saveWorkspaceWikiSummary" | "runtimes" | "portFor" | "open">>;
@@ -26,7 +30,7 @@ const DIAGRAM: CSSProperties = { margin: "8px 0", padding: "8px 10px", border: "
 const SOURCE: CSSProperties = { whiteSpace: "pre-wrap", fontSize: 12, margin: "8px 0 0", overflowX: "auto" };
 
 /** The prose a person reads: the narrative, or the scan's own short summary. */
-function wikiText(wiki: WorkspaceWiki): string {
+function wikiText(wiki: Pick<WorkspaceWiki, "doc" | "summary">): string {
   return (wiki.summary ?? wiki.doc ?? "").trim();
 }
 
@@ -62,43 +66,74 @@ function reasonOf(e: unknown): string {
 }
 
 export function WorkbenchWiki({ hub, root, onError = () => {} }: { hub?: WorkbenchWikiHub; root: string; onError?: (e: unknown) => void }) {
-  const read = hub?.workspaceWiki;
+  // The port's workspaceWiki reaches for its own transport (this.get). Calling
+  // it detached loses `this` and throws before a promise is ever returned, so
+  // it is always invoked on the hub itself.
+  const canRead = !!hub?.workspaceWiki;
   const [wiki, setWiki] = useState<WorkspaceWiki | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [errorText, setErrorText] = useState("");
-  const [revision, setRevision] = useState(0);
-  // Generation now happens in a separate conversation. This page re-reads the
-  // wiki whenever it mounts (switching back to the tab) and on retry, so a
-  // freshly generated wiki is seen without depending on that pane's run state.
+  const [localRevision, setLocalRevision] = useState(0);
+  // The busy state and the refresh signal are shared by every wiki page for
+  // this project, so a generation seen from one pane is reflected in another.
+  const generation = useSyncExternalStore(watchWikiFocus, () => wikiGeneration(root));
+  const busy = generation.active;
 
   useEffect(() => {
-    if (!read || !root) { setLoading(false); return; }
+    if (!canRead || !hub || !root) { setLoading(false); return; }
     let alive = true;
     setLoading(true);
     setFailed(false);
     setErrorText("");
     void Promise.resolve()
-      .then(() => read(root))
-      .then((w) => { if (alive) setWiki(w); })
-      // Keep the reason: "no project" and "kernel refused" are different
-      // failures, and a reader must be able to tell which next step applies.
+      .then(() => hub.workspaceWiki!(root))
+      .then((w) => {
+        if (!alive) return;
+        setWiki(w);
+        // Self-heal: if a generation is marked busy but the file already has
+        // content, the work is done. The watch that started it may have lost
+        // its hub when that pane was closed — any page reading the finished
+        // file must be able to end the busy state, or it sticks forever.
+        if (wikiGeneration(root).active && (w.exists || !!w.diagrams?.length) && wikiText(w)) {
+          endWikiGeneration(root);
+        }
+      })
+      // A missing wiki is a normal empty state, not a read failure: the kernel
+      // returns exists:false for a project with no wiki. Only a real error —
+      // a refused root, a broken transport — earns the failure card.
       .catch((e) => { if (alive) { setFailed(true); setErrorText(reasonOf(e)); } })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
-  }, [read, root, revision]);
+  }, [canRead, hub, root, generation.revision, localRevision]);
 
-  const retry = () => setRevision((n) => n + 1);
+  const retry = () => setLocalRevision((n) => n + 1);
 
   const canWrite = !!hub && !!hub.open && !!hub.portFor && !!root;
   const generate = () => {
     if (!hub || !canWrite || !root) return;
     const name = root.split(/[\\/]/).filter(Boolean).at(-1) || root;
-    void generateWikiInSession(hub as Parameters<typeof generateWikiInSession>[0], { root, name } as TreeWorkspace).catch(onError);
+    const baseline = wiki ? wikiText(wiki) : "";
+    // Mark busy on every page for this project, show the new session, and let
+    // the module-level watch detect the file so every page re-reads on done.
+    beginWikiGeneration(root);
+    void generateWikiInSession(
+      hub as Parameters<typeof generateWikiInSession>[0],
+      { root, name } as TreeWorkspace,
+      (pane) => requestWikiFocus(pane.id),
+    ).then(() => {
+      watchWikiResult(
+        root,
+        baseline,
+        () => hub.workspaceWiki!(root),
+        wikiText,
+      );
+    }).catch((e) => { endWikiGeneration(root); onError(e); });
   };
 
   const body = () => {
     if (!root) return <WorkbenchState icon="book" title={t("session.wiki_no_project")} />;
+    if (busy) return <WorkbenchState icon="loading" title={t("session.wiki_generating")} detail={t("session.wiki_generating_hint")} />;
     if (loading) return <WorkbenchState icon="loading" title={t("session.wiki_loading")} />;
     if (failed) return (
       <WorkbenchState icon="warning" title={t("session.wiki_failed_to_load")} detail={errorText || undefined} alert>
@@ -136,9 +171,9 @@ export function WorkbenchWiki({ hub, root, onError = () => {} }: { hub?: Workben
       <div style={HEAD}>
         <b style={{ flex: 1 }}>{t("workbench.project_wiki")}</b>
         {canWrite && !loading && (
-          <button type="button" className="workbench-wiki-action" data-action="workspace.wiki.open" data-target={root} onClick={generate}>
-            <StudioIcon name={wiki?.exists ? "refresh" : "book"} />
-            <span>{t(wiki?.exists ? "session.update_project_wiki" : "session.generate_project_wiki")}</span>
+          <button type="button" className="workbench-wiki-action" data-action="workspace.wiki.open" data-target={root} disabled={busy} onClick={generate}>
+            <StudioIcon name={busy ? "loading" : wiki?.exists ? "refresh" : "book"} />
+            <span>{t(busy ? "session.wiki_generating" : wiki?.exists ? "session.update_project_wiki" : "session.generate_project_wiki")}</span>
           </button>
         )}
       </div>

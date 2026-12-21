@@ -29,6 +29,10 @@
 .term-screen { height: 100%; }
 .term-screen .xterm { height: 100%; }
 .term-screen .xterm-viewport { background-color: transparent !important; }
+/* When the pointer is above a link's real row band the hover guard marks the
+   screen: drop xterm's early hand cursor so the pointer shape agrees with the
+   glyph the reader is actually over. */
+.term-screen[data-link-hover="false"] .xterm.xterm-cursor-pointer { cursor: text; }
 
 .term-float { position: absolute; z-index: 20; display: flex; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--float); box-shadow: var(--shadow-float); transform: translateY(8px); }
 .term-float > button { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 10px; border: 0; border-radius: var(--r-pill); background: none; color: var(--muted); font: var(--w-med) var(--fs-meta)/1 var(--ui); white-space: nowrap; cursor: pointer; }

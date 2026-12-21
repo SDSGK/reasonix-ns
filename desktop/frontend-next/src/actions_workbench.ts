@@ -82,7 +82,7 @@ export const WORKBENCH_ACTIONS: UIAction[] = [
   { id: "workbench.discard-cancel", kind: "view", target: "none", proof: "interaction" },
   { id: "workbench.repo", kind: "view", target: "entity", proof: "interaction" },
   { id: "workbench.repos-reload", kind: "view", target: "none", proof: "interaction" },
-  { id: "workbench.quick-commands", kind: "view", target: "none", proof: "interaction" },
+  { id: "workbench.launch-quick-commands", kind: "view", target: "none", proof: "interaction" },
   { id: "workbench.quick-command.add", kind: "view", target: "none", proof: "interaction" },
   { id: "workbench.quick-command.start", kind: "kernel-mutation", target: "entity", proof: "authority-effect" },
   { id: "workbench.quick-command.stop", kind: "view", target: "none", proof: "interaction" },

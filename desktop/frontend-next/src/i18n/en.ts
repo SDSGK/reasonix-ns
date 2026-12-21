@@ -25,6 +25,7 @@ import { EN_BACKUP } from "./en_backup";
 import { EN_FEEDBACK } from "./en_feedback";
 import { EN_COMMUNITY } from "./en_community";
 import { EN_MEMORY } from "./en_memory";
+import { EN_GALAXY } from "./en_galaxy";
 
 export const EN: Record<string, string> = {
   "检测中": "Checking",
@@ -102,6 +103,7 @@ export const EN: Record<string, string> = {
   ...EN_WINDOW,
   ...EN_GRAPH,
   ...EN_TRAJECTORY,
+  ...EN_GALAXY,
   "收起侧栏": "Collapse sidebar",
   "选择本地文件夹": "Choose local folder",
   "选择模型": "Choose model",

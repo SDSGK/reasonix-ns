@@ -9,8 +9,9 @@ import type { AgentPort } from "../port/port";
 import type { SideProgress } from "../port/side";
 import { WorkbenchPanel } from "./WorkbenchPanel";
 import { keyOf, labelOf, type Surface } from "./workbench_tabs";
+import { resetWikiStore } from "./wikiGenerate";
 
-beforeEach(() => { localStorage.setItem(STORAGE, "zh"); boot(); });
+beforeEach(() => { localStorage.setItem(STORAGE, "zh"); boot(); resetWikiStore(); });
 afterEach(() => { cleanup(); localStorage.clear(); });
 
 const ROOT = "/projects/demo";
@@ -108,6 +109,22 @@ describe("the workbench wiki tab", () => {
     await waitFor(() => expect(container.querySelector('[role="alert"]')?.textContent).toContain("读取项目 Wiki 失败"));
     // The read failed, but generating is still offered in the header.
     expect(opens(container)).toHaveLength(1);
+  });
+
+  it("reads through the hub so a transport method keeps its this", async () => {
+    // A real port reaches for this.get. A detached method throws
+    // "Cannot read properties of undefined (reading 'get')" before it returns
+    // a promise — the exact failure a reader saw. This shape catches it.
+    const hub = {
+      workspaceWiki(root: string) {
+        if (!this) throw new Error("lost this");
+        return Promise.resolve({ root, exists: true, path: ".reasonix/wiki.md", summary: "带着 this 读到的说明。" });
+      },
+      openWith: vi.fn(), openWithTargets: vi.fn().mockResolvedValue([]),
+    } as unknown as HubPort;
+    const container = draw(hub);
+    await waitFor(() => expect(text(container)?.textContent).toContain("带着 this 读到的说明。"));
+    expect(container.querySelector('[role="alert"]')).toBeNull();
   });
 
   it("shows the three diagrams with their titles and Mermaid source", async () => {

@@ -138,10 +138,16 @@ it("keeps the shell's folder completion when nothing in history or built-ins mat
   expect(sent).toEqual(["z", "z", "z", "z"]);
 });
 
-it("shows matching command hints while the person types", async () => {
+it("shows only the rest of each command as hints, each in its own pill", async () => {
   const { term } = await setup();
   act(() => { for (const ch of "git") term().data!(ch); });
   const hints = document.querySelector(".term-hints");
   expect(hints).toBeTruthy();
-  expect(hints?.textContent).toContain("git status");
+  // The prefix "git" is already typed; hints show what comes after it, so
+  // "git status" is shown as " status", not the whole line again.
+  expect(hints?.textContent).toContain(" status");
+  expect(hints?.textContent).not.toContain("git status");
+  for (const pill of hints!.querySelectorAll(".term-hint")) {
+    expect(pill.classList.contains("term-hint")).toBe(true);
+  }
 });

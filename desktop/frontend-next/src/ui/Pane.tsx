@@ -68,6 +68,7 @@ import { MemorySuggestRow } from "./MemorySuggestRow";
 import { SidePanel } from "./SidePanel";
 import { usePaneSide } from "./usePaneSide";
 import { cancelJob } from "./jobcancel";
+import { runRequest, watchRun } from "./runCommands";
 import { JobsLiveContext } from "./JobRunView";
 import { ThoughtFolds, useThoughtFolds } from "./thoughtfold";
 import { jobName } from "./panels/JobName";
@@ -132,7 +133,7 @@ function exitSuffixIds(items: Item[], paired: Map<string, Checkpoint>, turn?: nu
   return start < 0 ? [] : items.slice(start).map((it) => it.id);
 }
 
-function PaneView({ port, hub, rt, title, active, visible, sideHost, side, onFocus, onReport, onSessionChanged, onTurnDone, pulse, findPulse, findTogglePulse = 0, filesPulse = 0, terminalPulse = 0, viewRequest, sessionRef, onSettings, onFeedback, onOpenSession, needsProject, onOpenProject, onKeepHere, connect, theme, dockW, dockMax, onDockW, manualBrowser = false, onManualBrowser, alert, failure }: PaneProps) {
+function PaneView({ port, hub, rt, title, active, visible, sideHost, side, onFocus, onReport, onSessionChanged, onTurnDone, pulse, findPulse, findTogglePulse = 0, filesPulse = 0, terminalPulse = 0, viewRequest, sessionRef, onSettings, onGalaxyFocus, onFeedback, onOpenSession, needsProject, onOpenProject, onKeepHere, connect, theme, dockW, dockMax, onDockW, manualBrowser = false, onManualBrowser, alert, failure }: PaneProps) {
   const [s, dispatch] = useReducer(reduce, initialState);
   const [traj, trajDispatch] = useReducer(reduceTraj, initialTraj);
   const [sessionRead, setSessionRead] = useState<SessionRead>({ kind: "pending" });
@@ -493,6 +494,12 @@ function PaneView({ port, hub, rt, title, active, visible, sideHost, side, onFoc
   }, [visible, workbench, showView]);
   useOnBump(filesPulse, pressFiles);
   useOnBump(terminalPulse, () => showView("browser"));
+  // A command block asks to be run: bring the workbench forward so the terminal
+  // it opens is visible. Only the pane in front answers the global request.
+  const askedRun = useSyncExternalStore(watchRun, runRequest);
+  useEffect(() => {
+    if (askedRun && active && visible) showView("browser");
+  }, [askedRun?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
   useOnBump(sessionRef?.n ?? 0, () => sessionRef && setInserted((was) => ({ n: was.n + 1, text: "", session: { id: sessionRef.id, title: sessionRef.title } })));
   useOnBump(viewRequest?.n ?? 0, () => {
     if (viewRequest && (viewRequest.to !== "analysis" || traj.rows.length > 0)) showView(viewRequest.to);
@@ -683,6 +690,7 @@ function PaneView({ port, hub, rt, title, active, visible, sideHost, side, onFoc
       <Transcript port={port} historyPaging={historyPaging}
         scope={rt.sessionPath}
         onSettings={onSettings}
+        onGalaxyFocus={onGalaxyFocus}
         brought={brought}
         foldWork={foldWork}
         turnRunning={running}
@@ -785,7 +793,7 @@ function PaneView({ port, hub, rt, title, active, visible, sideHost, side, onFoc
         </span>
         {/* Everything stacked above the input box shares one ceiling, so no
             child of this region may grow without bound. */}
-        {changeRowAbovePlan(tab, s.plan.length > 0 || !!status?.goal) && <TurnDeliveries items={s.items} />}
+        {changeRowAbovePlan(tab, s.plan.length > 0 || !!status?.goal) && <TurnDeliveries items={s.items} running={running} />}
         <PlanFold plan={s.plan} goal={status?.goal} goalStatus={status?.goalStatus} goalRuntime={status?.goalRuntime} shown={tab === "flow"} running={running} paused={blocked}
           cardInView={!!planStarted && planSeen} onJump={planStarted ? () => setLandAt((was) => ({ item: planStarted, n: (was?.n ?? 0) + 1 })) : undefined}
           onGoal={(command) => void port.submit(`/goal ${command}`).then(refreshStatus, notify)} port={port} />
@@ -817,7 +825,7 @@ function PaneView({ port, hub, rt, title, active, visible, sideHost, side, onFoc
         {alert && <div className="cmpalert">{alert}</div>}
         <RootMissingBanner items={s.items} onPick={onOpenProject} />
         {pill && <ChangedFilesPill changes={tree?.changes ?? []} session={sessionChanges} onOpen={openChanges} />}
-        {!changeRowAbovePlan(tab, s.plan.length > 0 || !!status?.goal) && <TurnDeliveries items={s.items} />}
+        {!changeRowAbovePlan(tab, s.plan.length > 0 || !!status?.goal) && <TurnDeliveries items={s.items} running={running} />}
         <Composer queueStrip={<Queue queue={queue} running={running} shown={steerShown} onSendNow={onQueueSendNow} onToSteer={onQueueToSteer} onCancel={onQueueCancel} onRetry={onQueueRetry} onPause={onQueuePause} />} queued={waiting(queue).length > 0} scope={scope} newAt={newAt} worktreeTarget={worktreeTarget} onWorktreePhase={setWorktreePhase} port={port} workspace={workspace} fresh={ready && !historyPaging.hasMore && !historyPaging.busy && !historyPaging.failed && !rt.host && s.items.length === 0} status={status} running={running} quote={quote} restore={restored} inject={inserted} focus={askFocus} onSubmit={submit} onChanged={refreshStatus} onError={notify} onSettings={onSettings} changeCount={changeCount} countElsewhere={pill} git={git} onTreeChanged={refreshTree} pulse={pulse} draftKey={draftKey(rt.host ?? "", rt.root, rt.sessionPath || status?.sessionPath || "")} />
         <MeterRail
           tps={tps} trail={trail} running={running} speed={speed} metrics={s.metrics} ctx={ctx} mcp={mcp} compact={compact} cost={cost} turnCost={s.metrics.coverage === "none" ? NO_COST : s.metrics.turn}

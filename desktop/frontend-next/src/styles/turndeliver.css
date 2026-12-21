@@ -1,5 +1,8 @@
-/* The turn's own deliveries above the input box: one collapsed line while the
-   transcript is being read, one click to the files and their diffs. */
+/* The turn's own deliveries above the input box. While the turn is running it
+   is a floating card — lifted off the surface with a shadow, so it reads as a
+   companion to the input rather than a line inside it. The counts roll as
+   files change. When the turn ends this card lifts away and the same files
+   appear as a frozen delivery card in the transcript. */
 
 .turndeliver {
   margin: 0 0 6px;
@@ -7,6 +10,21 @@
   border-radius: var(--r-md);
   overflow: hidden;
 }
+
+.turndeliver[data-live] {
+  border-color: var(--border);
+  background: var(--float);
+  box-shadow: var(--shadow-float);
+  margin: 0 6px 8px;
+  animation: turndeliver-lift var(--m-card) var(--ease-out) both;
+}
+
+@keyframes turndeliver-lift {
+  from { opacity: 0; transform: translateY(6px) }
+  to { opacity: 1; transform: translateY(0) }
+}
+
+.turndeliver-head .rollnum { display: inline-flex; vertical-align: baseline; }
 
 .turndeliver-head {
   display: flex;

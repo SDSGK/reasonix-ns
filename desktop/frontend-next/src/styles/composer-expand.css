@@ -55,7 +55,7 @@
   box-shadow: 0 16px 48px color-mix(in srgb, var(--page, #000) 40%, transparent);
 }
 .composer-held-panel,
-.composer-edit-panel { width: min(720px, calc(100vw - 48px)); }
+.composer-edit-panel { width: min(720px, calc(100vw - 48px)); transform: translate(var(--composer-expand-dx, 0px), var(--composer-expand-dy, 0px)); }
 /* The paste/quote edit dialog uses the same generous height as the expand
    editor, so a long held paste is not squeezed into a short box. */
 .composer-edit-panel {
@@ -64,18 +64,18 @@
 }
 .composer-edit-panel .composer-edit-textarea { flex: 1 1 auto; min-height: 0; max-height: none; }
 
-/* 悬浮面板在输入区外、紧贴其上沿；左侧留出图标通道，图标不被面板盖住。
-   fixed 让面板脱离 backdrop 的 grid 居中，held/edit 两层仍照旧居中。 */
+/* The expand editor arrives centred in the viewport, not pinned to the input.
+   The two dx/dy variables are written by the head drag; adding them here keeps
+   the drag off layout. Held/edit panels stay centred by the backdrop's grid
+   and take the same offset so all three dialogs drag alike. */
 .composer-expand-panel {
   position: fixed;
   z-index: 1001;
-  left: calc(var(--composer-expand-anchor-left, var(--composer-expand-edge)) + var(--composer-expand-icon-gutter));
-  /* A dialog may use the screen: three fifths of its height, anchored at the
-     top instead of squeezed into the gap above the input. The text area eats
-     everything the header leaves. The float toggle stays at the input. */
-  top: 12vh;
+  left: 50%;
+  top: 50%;
   bottom: auto;
-  width: min(860px, calc(100vw - var(--composer-expand-anchor-left, var(--composer-expand-edge)) - var(--composer-expand-icon-gutter) - var(--composer-expand-edge)));
+  transform: translate(-50%, -50%) translate(var(--composer-expand-dx, 0px), var(--composer-expand-dy, 0px));
+  width: min(860px, calc(100vw - 48px));
   height: 60vh;
   max-height: calc(100vh - 48px);
 }
@@ -85,6 +85,9 @@
   top: var(--composer-expand-anchor-top, var(--composer-expand-edge));
   bottom: auto;
   left: var(--composer-expand-anchor-left, var(--composer-expand-edge));
+  /* Corner is anchored by its top-left, so it only takes the drag offset —
+     not the -50% the centred dialog uses. */
+  transform: translate(var(--composer-expand-dx, 0px), var(--composer-expand-dy, 0px));
   width: min(860px, calc(100vw - var(--composer-expand-anchor-left, var(--composer-expand-edge)) - var(--composer-expand-edge)));
   height: 60vh;
   max-height: calc(100vh - 48px);
@@ -118,6 +121,10 @@
   gap: 12px;
   font: var(--w-semibold, var(--w-reg)) var(--fs-ui) var(--ui);
 }
+/* The head is the drag handle. The close button inside it opts out in JS, so
+   only the title/empty space moves the dialog; the text keeps its selection. */
+.composer-expand-head[data-drag-handle] { cursor: grab; touch-action: none; }
+.composer-expand-head[data-drag-handle]:active { cursor: grabbing; }
 .composer-expand-close {
   display: inline-flex;
   align-items: center;

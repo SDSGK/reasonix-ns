@@ -321,7 +321,11 @@ type Options struct {
 	// Peers opens this session to messages from other sessions; zero is off.
 	Peers PeersOptions
 	// Settings, when set, is bound to this controller so the setting tool can reach it.
-	Settings      *tool.SettingsLink
+	Settings *tool.SettingsLink
+	// Galaxy and GalaxyBackend give the galaxy tool its controller-side host.
+	// Either nil leaves the tool registered but refusing calls.
+	Galaxy        *tool.GalaxyLink
+	GalaxyBackend tool.GalaxyBackend
 	Host          *plugin.Host
 	Commands      []command.Command
 	Skills        []skill.Skill
@@ -502,6 +506,7 @@ func New(opts Options) *Controller {
 	c.rebindInbox()
 	c.startPeers()
 	c.startSettings(opts.Settings)
+	c.startGalaxy(opts.Galaxy, opts.GalaxyBackend)
 	// Observe Steer / unapplied-steer for durable inbox state transitions.
 	// Must wrap both the controller sink and the executor sink: agent.Steer
 	// emits on the executor path, TurnDone on the controller path.
