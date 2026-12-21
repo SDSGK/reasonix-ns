@@ -1,6 +1,7 @@
 import { t } from "../../i18n";
 import { reason } from "../../i18n/kernel";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useProjectAliases } from "../projectAlias";
 import type { ConsolePort } from "../../port/console";
 import type { GalaxyProject } from "./types";
 import { mergeProjects } from "./data";
@@ -60,9 +61,13 @@ export function GalaxyView({ port, workspaces, onClose, onError, onCountChange, 
   }, [port]);
 
   const WORKSPACE_ROOTS = useMemo(() => workspaces.map((w) => w.root), [workspaces]);
+  // The name the person gave the project in the sidebar wins over the folder
+  // name the kernel derives. An alias is display-only and keyed by the same
+  // root, so the galaxy shows the same title the rail does.
+  const aliases = useProjectAliases();
   const NAME_BY_ROOT = useMemo(
-    () => new Map(workspaces.map((w) => [w.root, w.name])),
-    [workspaces],
+    () => new Map(workspaces.map((w) => [w.root, aliases[w.root] || w.name])),
+    [workspaces, aliases],
   );
 
   // Workspace stars come from the kernel's inspect route: real detected type,

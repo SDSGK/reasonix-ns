@@ -589,35 +589,3 @@ func StopAll(projects []Project, settings Settings, runtimeDir string) map[strin
 	}
 	return errs
 }
-
-// jobsCancel marks a build job cancelled and kills its compile tree. Start,
-// stop and restart jobs are deliberately not cancellable (see README).
-func jobsCancel(runtimeDir, jobID string, p Project) error {
-	jobsMu.Lock()
-	defer jobsMu.Unlock()
-	ledger, err := jobsReadLocked(runtimeDir)
-	if err != nil {
-		return err
-	}
-	idx := -1
-	for i := range ledger.Jobs {
-		if ledger.Jobs[i].ID == jobID {
-			idx = i
-			break
-		}
-	}
-	if idx < 0 {
-		return &JobError{Code: JobCodeValidationFailed, Message: fmt.Sprintf("console jobs: task %q not found", jobID)}
-	}
-	rec := ledger.Jobs[idx]
-	if jobsTerminal(rec.Status) || !jobsCancelable(rec.Action) || !rec.Cancelable {
-		return &JobError{Code: JobCodeNotCancellable, Message: "console jobs: only running build jobs can be cancelled"}
-	}
-	if err := CancelBuild(p, runtimeDir); err != nil {
-		return jobsWrap(err)
-	}
-	ledger.Jobs[idx].Status = JobCancelled
-	ledger.Jobs[idx].FinishedAt = nowRFC3339()
-	ledger.Jobs[idx].Cancelable = false
-	return jobsWriteLocked(runtimeDir, ledger)
-}

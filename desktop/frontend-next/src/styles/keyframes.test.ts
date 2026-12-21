@@ -21,7 +21,7 @@ const REGISTERED: Record<string, string> = {
   "sessrow-border-spin": "Sess-States", "sessrow-grid-slide": "Sess-States", "sessrow-current-nudge": "Sess-States",
   "sel-tools-in": "Chat-Reply", "sel-tools-under": "Chat-Reply",
   "delivery-delta-in": "Chat-Reply", "delivery-added-in": "Chat-Reply", "delivery-removed-in": "Chat-Reply",
-  "dismiss-countdown": "WB-Frame",
+  "dismiss-countdown": "WB-Frame", "turndeliver-lift": "WB-Frame",
   "compose-sweep": "Chat-Composer", sendsheen: "Chat-Composer", chromesweep: "Chat-Composer",
   "studio-io-up": "Chat-Composer", "studio-io-down": "Chat-Composer", "studio-io-tick": "Chat-Composer",
   "studio-r-run": "Run-Phases", trace: "Run-Phases", symdone: "Run-Phases",

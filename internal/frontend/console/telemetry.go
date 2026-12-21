@@ -102,7 +102,7 @@ func teleClock(value string) (int64, bool) {
 // not printed by that command; it is supplied by the caller. A header line
 // (first column not numeric) is ignored; RSS is KB, converted to MB.
 func teleParsePS(out string) (*telePSParseResult, error) {
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		fields := strings.Fields(line)
 		if len(fields) < 4 {
 			continue
@@ -242,26 +242,26 @@ func SampleMetrics(pid int, ptype ProjectType) (*Metrics, error) {
 		if err != nil {
 			return nil, err
 		}
-		m.CPUPercent = teleFloatPtr(sample.CPUSec)
-		m.RSSMb = teleFloatPtr(teleRound1(sample.RSSBytes / 1024 / 1024))
+		m.CPUPercent = new(sample.CPUSec)
+		m.RSSMb = new(teleRound1(sample.RSSBytes / 1024 / 1024))
 		if sample.Threads > 0 {
-			m.Threads = teleIntPtr(sample.Threads)
+			m.Threads = new(sample.Threads)
 		}
 		if sample.UptimeSec > 0 {
-			m.UptimeSec = teleInt64Ptr(int64(sample.UptimeSec))
+			m.UptimeSec = new(int64(sample.UptimeSec))
 		}
 	} else {
 		row, err := teleSamplePS(pid)
 		if err != nil {
 			return nil, err
 		}
-		m.CPUPercent = teleFloatPtr(row.CPUPercent)
-		m.RSSMb = teleFloatPtr(row.RSSMb)
+		m.CPUPercent = new(row.CPUPercent)
+		m.RSSMb = new(row.RSSMb)
 		if row.Threads > 0 {
-			m.Threads = teleIntPtr(row.Threads)
+			m.Threads = new(row.Threads)
 		}
 		if row.UptimeSec > 0 {
-			m.UptimeSec = teleInt64Ptr(row.UptimeSec)
+			m.UptimeSec = new(row.UptimeSec)
 		}
 	}
 	if teleIsJavaType(ptype) {
@@ -271,10 +271,6 @@ func SampleMetrics(pid int, ptype ProjectType) (*Metrics, error) {
 	}
 	return m, nil
 }
-
-func teleFloatPtr(v float64) *float64 { return &v }
-func teleIntPtr(v int) *int           { return &v }
-func teleInt64Ptr(v int64) *int64     { return &v }
 
 func teleSamplePS(pid int) (*telePSParseResult, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), teleSampleTimeout)
@@ -468,7 +464,7 @@ func teleInferLogDirs(p Project) []string {
 			if err != nil {
 				continue
 			}
-			for _, line := range strings.Split(string(body), "\n") {
+			for line := range strings.SplitSeq(string(body), "\n") {
 				line = strings.TrimSpace(strings.TrimSuffix(line, "\r"))
 				if strings.HasPrefix(line, "#") {
 					continue
@@ -504,7 +500,7 @@ func teleShouldSkip(rel string, exclude []string) bool {
 	if rel == "" {
 		return true
 	}
-	for _, seg := range strings.Split(rel, "/") {
+	for seg := range strings.SplitSeq(rel, "/") {
 		if seg == "" || seg == "." || seg == ".." {
 			return true
 		}

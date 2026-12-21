@@ -282,7 +282,7 @@ func ValidateProjectID(id string) error {
 	if !idPattern.MatchString(id) {
 		return fmt.Errorf("console: invalid project id %q", id)
 	}
-	for _, part := range strings.Split(id, "/") {
+	for part := range strings.SplitSeq(id, "/") {
 		if part == "." || part == ".." {
 			return fmt.Errorf("console: invalid project id %q", id)
 		}

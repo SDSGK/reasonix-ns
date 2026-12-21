@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -183,12 +184,12 @@ func scanWalk(folder Folder, anchor string, projects *[]Project, usedIDs, seenDi
 		}
 		// os.ReadDir returns entries sorted by name; reverse-pushing keeps the
 		// traversal in stable lexicographic order.
-		for i := len(entries) - 1; i >= 0; i-- {
-			name := entries[i].Name()
+		for _, v := range slices.Backward(entries) {
+			name := v.Name()
 			if strings.HasPrefix(name, ".") || scanSkipDirs[name] {
 				continue
 			}
-			if !entries[i].IsDir() {
+			if !v.IsDir() {
 				continue
 			}
 			stack = append(stack, scanFrame{dir: filepath.Join(current.dir, name), depth: current.depth + 1})
@@ -320,7 +321,7 @@ func scanSlugSegment(value string) string {
 
 func scanShortHash(text string) string {
 	var h uint32 = 2166136261
-	for i := 0; i < len(text); i++ {
+	for i := range len(text) {
 		h ^= uint32(text[i])
 		h *= 16777619
 	}
@@ -332,7 +333,7 @@ func scanShortHash(text string) string {
 }
 
 func scanIsASCII(s string) bool {
-	for i := 0; i < len(s); i++ {
+	for i := range len(s) {
 		if s[i] > 127 {
 			return false
 		}
@@ -600,7 +601,7 @@ func scanParseAppConfig(dir string) AppInfo {
 		}
 		inServer := false
 		serverIndent := -1
-		for _, line := range strings.Split(scanReadText(file), "\n") {
+		for line := range strings.SplitSeq(scanReadText(file), "\n") {
 			line = strings.TrimSuffix(line, "\r")
 			trimmed := strings.TrimSpace(line)
 			if trimmed == "" || strings.HasPrefix(trimmed, "#") {

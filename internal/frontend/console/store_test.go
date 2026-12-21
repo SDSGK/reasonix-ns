@@ -160,7 +160,7 @@ func TestAuditLogAppends(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if count := len(string(body)) - len(string(body)) + bytes.Count(body, []byte("\n")); count != 2 {
+	if count := bytes.Count(body, []byte("\n")); count != 2 {
 		t.Fatalf("change log lines = %d, want 2", count)
 	}
 }

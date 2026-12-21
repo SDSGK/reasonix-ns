@@ -293,16 +293,16 @@ func procBuildEnv(p Project, settings Settings) []string {
 	env := []string{}
 	for _, e := range os.Environ() {
 		key := e
-		if i := strings.IndexByte(e, '='); i >= 0 {
-			key = e[:i]
+		if before, _, ok := strings.Cut(e, "="); ok {
+			key = before
 		}
 		if _, dup := overrides[key]; dup {
 			continue
 		}
 		if strings.EqualFold(key, "PATH") && prepend != "" {
 			value := ""
-			if i := strings.IndexByte(e, '='); i >= 0 {
-				value = e[i+1:]
+			if _, after, ok := strings.Cut(e, "="); ok {
+				value = after
 			}
 			env = append(env, key+"="+prepend+string(os.PathListSeparator)+value)
 			continue
@@ -380,7 +380,7 @@ func procParseNetstatListening(out string, port int) []int {
 	if port < 1 || port > 65535 {
 		return nil
 	}
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		f := strings.Fields(line)
 		if len(f) < 5 || !strings.EqualFold(f[0], "TCP") || !strings.EqualFold(f[3], "LISTENING") {
 			continue
@@ -402,7 +402,7 @@ func procParseNetstatListening(out string, port int) []int {
 
 func procParseLSOF(out string) []int {
 	set := map[int]bool{}
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		if pid, err := strconv.Atoi(strings.TrimSpace(line)); err == nil && pid > 0 {
 			set[pid] = true
 		}

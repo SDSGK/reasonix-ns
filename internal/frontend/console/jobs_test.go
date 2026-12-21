@@ -172,7 +172,7 @@ func TestJobsPruneTTL(t *testing.T) {
 func TestJobsPruneCap200(t *testing.T) {
 	stamp := nowRFC3339()
 	entries := make([]jobsRecord, 0, jobsMax+5)
-	for i := 0; i < jobsMax+5; i++ {
+	for i := range jobsMax + 5 {
 		entries = append(entries, jobsRecord{Job: Job{
 			ID:         jobsTestID(i),
 			Status:     JobSucceeded,
@@ -192,12 +192,13 @@ func jobsTestID(i int) string {
 	if i == 0 {
 		return "job-0"
 	}
-	out := "job-"
+	var out strings.Builder
+	out.WriteString("job-")
 	for i > 0 {
-		out += string(digits[i%16])
+		out.WriteString(string(digits[i%16]))
 		i /= 16
 	}
-	return out
+	return out.String()
 }
 
 func TestJobErrorCodes(t *testing.T) {

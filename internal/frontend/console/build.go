@@ -424,7 +424,7 @@ func buildRun(cmd string, args []string, dir string, env []string, runtimeDir st
 		return fmt.Errorf("console build: open build log: %w", err)
 	}
 	defer logFile.Close()
-	if _, err := logFile.WriteString(fmt.Sprintf("=== [%s] %s %v\n", nowRFC3339(), cmd, args)); err != nil {
+	if _, err := fmt.Fprintf(logFile, "=== [%s] %s %v\n", nowRFC3339(), cmd, args); err != nil {
 		return fmt.Errorf("console build: write build log: %w", err)
 	}
 	proc := exec.Command(cmd, args...)
@@ -549,35 +549,4 @@ func SourcesStale(p Project, runtimeDir string) bool {
 		return true
 	}
 	return newest.After(builtAt)
-}
-
-// CancelBuild kills the tree recorded in <runtimeDir>/build.pid. On Windows
-// it uses taskkill /PID /T /F; on Unix it kills the process group first and
-// falls back to the single PID.
-func CancelBuild(p Project, runtimeDir string) error {
-	if runtimeDir == "" {
-		return errors.New("console build: empty runtime directory")
-	}
-	body, err := os.ReadFile(filepath.Join(runtimeDir, buildPIDFile))
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil
-		}
-		return fmt.Errorf("console build: read build.pid: %w", err)
-	}
-	pid, err := strconv.Atoi(strings.TrimSpace(string(body)))
-	if err != nil || pid <= 0 {
-		return fmt.Errorf("console build: invalid build.pid %q", strings.TrimSpace(string(body)))
-	}
-	if runtime.GOOS == "windows" {
-		cmd := exec.Command("taskkill", "/PID", strconv.Itoa(pid), "/T", "/F")
-		if out, err := cmd.CombinedOutput(); err != nil {
-			return fmt.Errorf("console build: taskkill pid %d: %w: %s", pid, err, strings.TrimSpace(string(out)))
-		}
-		return nil
-	}
-	if err := procKillTree(pid, true); err != nil {
-		return fmt.Errorf("console build: kill pid %d: %w", pid, err)
-	}
-	return nil
 }

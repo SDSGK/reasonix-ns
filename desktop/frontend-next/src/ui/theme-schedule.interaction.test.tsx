@@ -102,6 +102,10 @@ it("reconciles sleep, visibility and clock changes on focus without replaying mi
   vi.setSystemTime(at(8));
   act(() => document.dispatchEvent(new Event("visibilitychange")));
   expect(result.current.scheme).toBe("light");
+  // A scheme flip also starts a short colour-crossfade timer in engines
+  // without View Transitions (jsdom here). Let it finish before counting —
+  // only the recurring schedule boundary should remain.
+  act(() => vi.advanceTimersByTime(300));
   expect(vi.getTimerCount()).toBe(1);
 });
 
@@ -117,8 +121,11 @@ it("keeps explicit and system modes authoritative and cancels the schedule when 
   expect(result.current.scheme).toBe(matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
   act(() => result.current.setTheme("scheduled"));
   expect(result.current.scheme).toBe("dark");
+  // Let scheme-flip crossfade timers finish; only the schedule timer remains.
+  act(() => vi.advanceTimersByTime(300));
   expect(vi.getTimerCount()).toBe(1);
   act(() => result.current.setTheme("light"));
+  act(() => vi.advanceTimersByTime(300));
   expect(vi.getTimerCount()).toBe(0);
   act(() => vi.advanceTimersByTime(24 * 60 * 60 * 1000));
   expect(result.current.scheme).toBe("light");
