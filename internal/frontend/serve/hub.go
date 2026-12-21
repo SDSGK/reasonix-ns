@@ -445,7 +445,9 @@ func (h *Hub) openBound(ctx context.Context, req OpenRequest, inherited *agentco
 	// before the fields its teardown depends on are set.
 	h.adoptHostDecisions(rt)
 	if err := h.publish(rt); err != nil {
-		if rt.stop != nil { rt.stop() }
+		if rt.stop != nil {
+			rt.stop()
+		}
 		built.Controller.Close()
 		leases.Release()
 		return nil, err

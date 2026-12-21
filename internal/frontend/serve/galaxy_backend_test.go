@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"reasonix/internal/frontend/console"
 	"reasonix/internal/base/testenv"
+	"reasonix/internal/frontend/console"
 )
 
 func galaxyTestRuntime(t *testing.T) (*kernelConsoleRuntime, string) {
