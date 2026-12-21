@@ -117,7 +117,9 @@ func TestPlatformAppendUnique(t *testing.T) {
 	got := platformAppendUnique(nil,
 		"", "  ", "~/jdk", filepath.Join(home, "jdk"), "/opt/jdk", "/opt/jdk",
 	)
-	want := []string{filepath.Join(home, "jdk"), "/opt/jdk"}
+	// A POSIX-looking path is normalised by filepath.Clean, which turns it
+	// into a drive-qualified path on Windows. Compare after the same cleaning.
+	want := []string{filepath.Join(home, "jdk"), filepath.Clean("/opt/jdk")}
 	if len(got) != len(want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}

@@ -47,9 +47,12 @@ func TestStoreRoundTrip(t *testing.T) {
 	}
 
 	port := 9997
+	// Absolute paths must be built for the host OS: a POSIX literal like
+	// "/tmp/shyjj" is not absolute on Windows and the store rejects it.
+	jdk8 := filepath.Join(os.TempDir(), "jdk8")
 	set := DefaultSettings()
-	set.Folders = []Folder{{ID: "shyjj", Name: "shyjj", Path: "/tmp/shyjj", Enabled: true}}
-	set.JDKs["jdk8"] = "/tmp/jdk8"
+	set.Folders = []Folder{{ID: "shyjj", Name: "shyjj", Path: filepath.Join(os.TempDir(), "shyjj"), Enabled: true}}
+	set.JDKs["jdk8"] = jdk8
 	if err := s.SaveSettings(set); err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +65,7 @@ func TestStoreRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Folders) != 1 || got.Folders[0].ID != "shyjj" || got.JDKs["jdk8"] != "/tmp/jdk8" {
+	if len(got.Folders) != 1 || got.Folders[0].ID != "shyjj" || got.JDKs["jdk8"] != jdk8 {
 		t.Fatalf("settings round trip failed: %+v", got)
 	}
 	gotCfgs, err := s.LoadProjects()
@@ -101,7 +104,7 @@ func TestStoreRejectsInvalidConfig(t *testing.T) {
 	s, _ := NewStore(dir)
 
 	bad := DefaultSettings()
-	bad.Folders = []Folder{{ID: "bad id", Path: "/tmp/x"}}
+	bad.Folders = []Folder{{ID: "bad id", Path: filepath.Join(os.TempDir(), "x")}}
 	if err := s.SaveSettings(bad); err == nil {
 		t.Fatal("expected folder id validation failure")
 	}

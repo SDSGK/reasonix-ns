@@ -201,7 +201,8 @@ func procWrapPreLaunch(l procLaunch, script string) procLaunch {
 	}
 	run := strings.Join(parts, " ")
 	if runtime.GOOS == "windows" {
-		l.Cmd = procCmdName("cmd")
+		// cmd is the shell itself, not a .cmd shim on PATH: use cmd.exe.
+		l.Cmd = "cmd.exe"
 		l.Args = []string{"/c", script + " && " + run}
 		return l
 	}
