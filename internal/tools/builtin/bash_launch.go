@@ -95,17 +95,20 @@ func (b bash) runJobForeground(ctx context.Context, jm *jobs.Manager, l bashLaun
 		runOut = b.foregroundNotes(runOut, l.wrapped, l.prepared.EgressToken, l.params.Command, l.nul)
 		fmt.Fprint(out, runOut)
 		return "", runErr
-	}, jobs.WithPresentation(l.params.Description, l.params.Command))
+	}, jobs.WithPresentation(l.params.Description, l.params.Command), jobs.WithQuietCompletion())
 	select {
 	case <-job.Done():
 		// Settled inside the window: return exactly like a direct
-		// foreground run — the model cannot tell the difference.
+		// foreground run — the model cannot tell the difference. The job was
+		// registered quietly, so no "background job finished" card is shown.
 		mergeRunInto(ex, runEx)
 		ex.DurationMs = time.Since(start).Milliseconds()
 		return tool.DetailedResult{Output: runOut, Execution: ex}, true, runErr
 	case <-time.After(syncWindow):
 		// Still running past the window: hand back the job id, keep the
-		// command alive, and let its completion arrive on its own.
+		// command alive, and let its completion arrive on its own. From now
+		// on it is a real background job, so restore its closing notice.
+		jm.MarkPromoted(jobs.SessionFromContext(ctx), job.ID)
 		ex.DurationMs = time.Since(start).Milliseconds()
 		ex.State, ex.JobID = tool.ShellStateBackgroundStarted, job.ID
 		msg := fmt.Sprintf("Started background job %q (auto-promoted to the background after %s). It keeps running; read new output with bash_output(job_id=%q), wait for it with wait, or stop it with kill_shell(job_id=%q). Its completion is reported on its own.", job.ID, syncWindow, job.ID, job.ID)

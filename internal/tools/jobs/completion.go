@@ -164,6 +164,12 @@ func (m *Manager) recordCompletion(parentSession, id, kind, label, resultRef str
 	})
 	active := m.active
 	shouldEmit = active == "" || parentSession == "" || active == parentSession
+	// A foreground call that settled inside the sync window was never shown
+	// as a background task; a closing notice would be noise. A job that was
+	// actually promoted still reports its completion.
+	if j := m.findJobLocked(parentSession, id); j != nil && j.quiet && !j.promoted {
+		shouldEmit = false
+	}
 	m.mu.Unlock()
 
 	if !nilutil.IsNil(m.taskRecorder) {

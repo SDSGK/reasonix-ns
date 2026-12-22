@@ -122,6 +122,12 @@ type Job struct {
 	watches      []*outputWatch
 	artifact     jobArtifact
 	finalization *jobFinalizers
+	// quiet suppresses the closing "background job finished" notice for a
+	// foreground call that may settle inside the sync window. If it outlives
+	// that window and is promoted to a real background job, promoted flips and
+	// the notice is emitted as usual.
+	quiet    bool
+	promoted bool
 
 	evidence          evidence.ChildEvidenceSummary
 	evidenceCommitted bool

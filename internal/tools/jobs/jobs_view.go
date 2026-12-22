@@ -126,6 +126,23 @@ func WithPresentation(description, detail string) StartOption {
 	}
 }
 
+// WithQuietCompletion suppresses the closing notice for a job that is really a
+// foreground call waiting inside the sync window. A person never saw it as a
+// background task, so a "background job finished" card would be confusing.
+func WithQuietCompletion() StartOption {
+	return func(j *Job) { j.quiet = true }
+}
+
+// MarkPromoted turns the closing notice back on once a quiet job outlives the
+// sync window and is handed back to the model as a background job.
+func (m *Manager) MarkPromoted(parentSession, id string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if j := m.findJobLocked(parentSession, id); j != nil {
+		j.promoted = true
+	}
+}
+
 func applyOptions(j *Job, opts []StartOption) {
 	for _, opt := range opts {
 		opt(j)
