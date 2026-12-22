@@ -146,7 +146,6 @@ func (m *Manager) recordCompletion(parentSession, id, kind, label, resultRef str
 		tag = fmt.Sprintf("%s (%s)", id, label)
 	}
 	parentSession = strings.TrimSpace(parentSession)
-	shouldEmit := false
 	ev := CompletionEvent{
 		ID: CompletionEventID(id), SessionID: parentSession, JobID: id,
 		Kind: kind, Label: label, Status: st, ResultRef: resultRef,
@@ -157,19 +156,23 @@ func (m *Manager) recordCompletion(parentSession, id, kind, label, resultRef str
 		m.mu.Unlock()
 		return CompletionEvent{}
 	}
+	// A quick foreground call never showed as a background task: no notice,
+	// note, or completion event (which would become a "后台任务已结束" turn).
+	// Its result already went back; promoted jobs keep the full flow.
+	if j := m.findJobLocked(parentSession, id); j != nil && j.quiet && !j.promoted {
+		m.mu.Unlock()
+		if !nilutil.IsNil(m.taskRecorder) {
+			m.taskRecorder.RecordDone(id, st, err)
+		}
+		return CompletionEvent{}
+	}
 	m.completed = append(m.completed, completion{
 		sessionID: parentSession,
 		text:      ev.Note,
 		eventID:   ev.ID,
 	})
 	active := m.active
-	shouldEmit = active == "" || parentSession == "" || active == parentSession
-	// A foreground call that settled inside the sync window was never shown
-	// as a background task; a closing notice would be noise. A job that was
-	// actually promoted still reports its completion.
-	if j := m.findJobLocked(parentSession, id); j != nil && j.quiet && !j.promoted {
-		shouldEmit = false
-	}
+	shouldEmit := active == "" || parentSession == "" || active == parentSession
 	m.mu.Unlock()
 
 	if !nilutil.IsNil(m.taskRecorder) {

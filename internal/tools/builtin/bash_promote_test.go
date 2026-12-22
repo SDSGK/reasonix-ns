@@ -85,6 +85,51 @@ func TestQuickForegroundEmitsNoJobFinishedNotice(t *testing.T) {
 	}
 }
 
+// countingCompletionObserver records the events that would become a host
+// continuation turn — the transcript card the person sees as "后台任务已结束".
+type countingCompletionObserver struct {
+	mu     sync.Mutex
+	events []jobs.CompletionEvent
+}
+
+func (o *countingCompletionObserver) OnJobCompletion(_ context.Context, ev jobs.CompletionEvent) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.events = append(o.events, ev)
+	return nil
+}
+
+func (o *countingCompletionObserver) count() int {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return len(o.events)
+}
+
+// A quick foreground command must not publish a completion event at all. The
+// observer turns every completion into a host continuation turn that the
+// transcript renders as a "后台任务已结束" card; a command that settled inside
+// the sync window was never a background task, so there is nothing to report.
+func TestQuickForegroundPublishesNoCompletion(t *testing.T) {
+	m := jobs.NewManager(event.Discard)
+	defer m.Close()
+	obs := &countingCompletionObserver{}
+	m.SetCompletionObserver(obs)
+	ctx := jobs.WithManager(context.Background(), m)
+	res, err := (bash{}).Execute(ctx, []byte(`{"command":"echo quick"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(res, "quick") {
+		t.Fatalf("output lost: %q", res)
+	}
+	if got := obs.count(); got != 0 {
+		t.Fatalf("quick foreground published %d completion events, want 0", got)
+	}
+	if queued := m.DrainCompletedNote(); queued != "" {
+		t.Fatalf("quick foreground left a completion note: %q", queued)
+	}
+}
+
 // A call that outlives the sync window is a real background job again; its
 // completion must still be reported once it finishes.
 func TestPromotedForegroundStillEmitsJobFinishedNotice(t *testing.T) {
@@ -116,4 +161,26 @@ func TestPromotedForegroundStillEmitsJobFinishedNotice(t *testing.T) {
 		time.Sleep(100 * time.Millisecond)
 	}
 	t.Fatal("promoted job finished without a job_finished notice")
+}
+
+// A promoted job is a real background task: its completion still reaches the
+// observer so the session wakes up with the result.
+func TestPromotedForegroundStillPublishesCompletion(t *testing.T) {
+	m := jobs.NewManager(event.Discard)
+	defer m.Close()
+	obs := &countingCompletionObserver{}
+	m.SetCompletionObserver(obs)
+	ctx := jobs.WithManager(context.Background(), m)
+	res, err := (bash{}).Execute(ctx, []byte(`{"command":"sleep 6"}`))
+	if err != nil || !strings.Contains(res, "auto-promoted") {
+		t.Fatalf("sleep did not promote: %q, %v", res, err)
+	}
+	deadline := time.Now().Add(8 * time.Second)
+	for time.Now().Before(deadline) {
+		if obs.count() > 0 {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	t.Fatal("promoted job finished without publishing a completion event")
 }

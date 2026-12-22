@@ -12,8 +12,8 @@
     "doc-owner": 0,
     "doc-prose": 1436,
     "error-text": 9,
-    "essay": 2522,
-    "file-size": 18264,
+    "essay": 2523,
+    "file-size": 18270,
     "flat-view": 0,
     "frontend-parity": 13,
     "function-size": 1730,
@@ -26,7 +26,7 @@
     "refusal-path": 0,
     "release-note": 661,
     "stray-file": 0,
-    "struct-state": 30,
+    "struct-state": 31,
     "temp-dir": 0,
     "window-state": 0,
     "wire-parity": 0
@@ -1563,8 +1563,9 @@
       "essay": 3
     },
     "internal/tools/jobs/jobs.go": {
-      "essay": 35,
-      "file-size": 1017
+      "essay": 36,
+      "file-size": 1023,
+      "struct-state": 1
     },
     "internal/tools/jobs/jobs_extra_test.go": {
       "essay": 1
