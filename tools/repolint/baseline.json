@@ -10,10 +10,10 @@
     "css-size": 9025,
     "doc-language": 0,
     "doc-owner": 0,
-    "doc-prose": 1427,
+    "doc-prose": 1436,
     "error-text": 9,
-    "essay": 2507,
-    "file-size": 18059,
+    "essay": 2522,
+    "file-size": 18264,
     "flat-view": 0,
     "frontend-parity": 13,
     "function-size": 1730,
@@ -22,7 +22,7 @@
     "marker": 0,
     "narrative": 0,
     "orphan": 61,
-    "process-input": 99,
+    "process-input": 98,
     "refusal-path": 0,
     "release-note": 661,
     "stray-file": 0,
@@ -89,7 +89,7 @@
       "css-size": 3735
     },
     "desktop/frontend-next/src/ui/App.tsx": {
-      "file-size": 113
+      "file-size": 127
     },
     "desktop/frontend-next/src/ui/Composer.tsx": {
       "file-size": 117
@@ -98,10 +98,13 @@
       "file-size": 105
     },
     "desktop/frontend-next/src/ui/WorkbenchPanel.tsx": {
-      "file-size": 126
+      "file-size": 128
     },
     "desktop/frontend-next/src/ui/Workspaces.tsx": {
       "file-size": 3
+    },
+    "desktop/frontend-next/src/ui/galaxy/GalaxyCanvas.tsx": {
+      "file-size": 130
     },
     "desktop/internal/winuninstall/registry_windows.go": {
       "essay": 1
@@ -260,7 +263,8 @@
       "essay": 8
     },
     "internal/base/testenv/home.go": {
-      "process-input": 2
+      "essay": 4,
+      "process-input": 1
     },
     "internal/contract/config/activation_mcp_identity.go": {
       "process-input": 1
@@ -637,6 +641,9 @@
     "internal/ext/skill/builtincontent/embed.go": {
       "orphan": 1
     },
+    "internal/ext/skill/builtincontent/project-galaxy/SKILL.md": {
+      "doc-prose": 9
+    },
     "internal/ext/skill/builtins.go": {
       "essay": 2
     },
@@ -766,6 +773,18 @@
     "internal/frontend/cli/upgrade.go": {
       "essay": 2
     },
+    "internal/frontend/console/fromdir.go": {
+      "essay": 7
+    },
+    "internal/frontend/console/port_sync.go": {
+      "essay": 1
+    },
+    "internal/frontend/console/quick_commands.go": {
+      "essay": 2
+    },
+    "internal/frontend/console/scan.go": {
+      "file-size": 59
+    },
     "internal/frontend/doctor/report.go": {
       "essay": 3
     },
@@ -777,6 +796,9 @@
     },
     "internal/frontend/serve/auth.go": {
       "essay": 2
+    },
+    "internal/frontend/serve/device_console_runtime.go": {
+      "essay": 1
     },
     "internal/frontend/serve/hub.go": {
       "function-size": 1

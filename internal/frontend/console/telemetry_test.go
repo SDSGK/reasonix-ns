@@ -146,7 +146,7 @@ func TestDiscoverLogSourcesClassification(t *testing.T) {
 	t.Setenv("REASONIX_CONSOLE_LOG_DIRS", appLogDir)
 
 	p := Project{ID: "folder/proj", Name: "proj", Dir: root}
-	sources := DiscoverLogSources(p)
+	sources := DiscoverLogSourcesIn(p, "")
 	if len(sources) != 4 {
 		t.Fatalf("expected 2 managed + 2 discovered sources, got %d: %+v", len(sources), sources)
 	}
@@ -183,7 +183,7 @@ func TestDiscoverLogSourcesInferredFromConfig(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(resources, "logback.xml"), []byte(config), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	sources := DiscoverLogSources(Project{ID: "g/p", Dir: root})
+	sources := DiscoverLogSourcesIn(Project{ID: "g/p", Dir: root}, "")
 	found := false
 	for _, src := range sources {
 		if src.Path == filepath.Join(target, "service.log") && !src.Managed {

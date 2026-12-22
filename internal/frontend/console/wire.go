@@ -36,21 +36,6 @@ const (
 	TypeElectron ProjectType = "electron"
 )
 
-// CompositeRole reports the family a project type belongs to, for grouping
-// and colour in the galaxy. Known Java/Vite types are classified too.
-func CompositeRole(t ProjectType) string {
-	switch t {
-	case TypeBoot, TypeTomcat, TypeBackend:
-		return "backend"
-	case TypeWeb, TypeFrontend, TypeWebRoot, TypeUniApp:
-		return "frontend"
-	case TypeClient, TypeElectron:
-		return "client"
-	default:
-		return ""
-	}
-}
-
 // ProjectMode is a concrete launch mode; empty means not runnable.
 type ProjectMode string
 

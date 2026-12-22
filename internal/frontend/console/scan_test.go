@@ -267,7 +267,7 @@ func TestScanProjectsExtraProjectAndSlug(t *testing.T) {
 }
 
 func TestScanWebRunScripts(t *testing.T) {
-	dir := t.TempDir()
+	dir := testenv.TempDir(t)
 	pkg := `{"name":"app","scripts":{"dev":"vite","dev:test":"vite --mode test","dev:prod":"vite --mode production","build":"vite build","test":"vitest","preview":"vite preview"}}`
 	if err := os.WriteFile(filepath.Join(dir, "package.json"), []byte(pkg), 0o644); err != nil {
 		t.Fatal(err)

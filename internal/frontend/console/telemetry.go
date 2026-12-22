@@ -377,16 +377,11 @@ func teleConfiguredLogDirs() []string {
 	return out
 }
 
-// DiscoverLogSources lists the managed console/build logs first, then the
-// most recently modified log files from configured and inferred log dirs.
-func DiscoverLogSources(p Project) []LogSource {
-	return DiscoverLogSourcesIn(p, "")
-}
-
-// DiscoverLogSourcesIn is DiscoverLogSources with an explicit console store
-// root. The window owns the real store root (which may be an isolated
-// REASONIX_HOME); env probes cannot know it, so the caller passes it to make
-// workspace stars find their runtime logs.
+// DiscoverLogSourcesIn lists the managed console/build logs first, then the
+// most recently modified log files from configured and inferred log dirs. The
+// window owns the real store root (which may be an isolated REASONIX_HOME);
+// env probes cannot know it, so the caller passes it to let workspace stars
+// find their runtime logs.
 func DiscoverLogSourcesIn(p Project, storeRoot string) []LogSource {
 	logsDir := teleRuntimeLogsDir(p)
 	if storeRoot != "" && p.ID != "" {
