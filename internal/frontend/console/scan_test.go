@@ -286,4 +286,39 @@ func TestScanWebRunScripts(t *testing.T) {
 	if web.DevScript != "dev" {
 		t.Fatalf("DevScript = %q, want dev", web.DevScript)
 	}
+	if web.PackageManager != "npm" {
+		t.Fatalf("PackageManager = %q, want npm", web.PackageManager)
+	}
+}
+
+func TestScanDetectPackageManager(t *testing.T) {
+	cases := []struct {
+		name string
+		pkg  string
+		lock string
+		want string
+	}{
+		{"pnpm lock", `{"name":"app"}`, "pnpm-lock.yaml", "pnpm"},
+		{"bun lock", `{"name":"app"}`, "bun.lockb", "bun"},
+		{"yarn lock", `{"name":"app"}`, "yarn.lock", "yarn"},
+		{"npm lock", `{"name":"app"}`, "package-lock.json", "npm"},
+		{"packageManager field", `{"name":"app","packageManager":"pnpm@8.0.0"}`, "package-lock.json", "pnpm"},
+		{"no hint defaults npm", `{"name":"app"}`, "", "npm"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := testenv.TempDir(t)
+			if err := os.WriteFile(filepath.Join(dir, "package.json"), []byte(tc.pkg), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if tc.lock != "" {
+				if err := os.WriteFile(filepath.Join(dir, tc.lock), []byte(""), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := scanDetectPackageManager(dir); got != tc.want {
+				t.Fatalf("detect = %q, want %q", got, tc.want)
+			}
+		})
+	}
 }

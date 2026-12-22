@@ -136,13 +136,17 @@ type AppInfo struct {
 
 // WebInfo carries Vite project specifics.
 type WebInfo struct {
-	Port        *int     `json:"port,omitempty"`
-	DevScript   string   `json:"devScript"`
-	BuildScript string   `json:"buildScript"`
-	Name        string   `json:"name"`
+	Port        *int   `json:"port,omitempty"`
+	DevScript   string `json:"devScript"`
+	BuildScript string `json:"buildScript"`
+	Name        string `json:"name"`
 	// RunScripts lists every npm script that looks like a dev server, so a
 	// project with dev/test/prod environments can be started in the right one.
-	RunScripts  []string `json:"runScripts,omitempty"`
+	RunScripts []string `json:"runScripts,omitempty"`
+	// PackageManager is the detected runner (npm/pnpm/bun/yarn/cnpm). It comes
+	// from package.json's packageManager field or the lock file, and decides
+	// which command launches the dev script.
+	PackageManager string `json:"packageManager,omitempty"`
 }
 
 // LegacyInfo carries traditional WebRoot project specifics.
@@ -156,15 +160,15 @@ type LegacyInfo struct {
 
 // Project is the full view of one star in the galaxy.
 type Project struct {
-	ID               string          `json:"id"`
-	Source           ProjectSource   `json:"source"`
-	Group            string          `json:"group"`
-	FolderID         string          `json:"folderId,omitempty"`
-	FolderPath       string          `json:"folderPath,omitempty"`
-	Rel              string          `json:"rel,omitempty"`
-	Name             string          `json:"name"`
-	Dir              string          `json:"dir"`
-	Type             ProjectType     `json:"type"`
+	ID         string        `json:"id"`
+	Source     ProjectSource `json:"source"`
+	Group      string        `json:"group"`
+	FolderID   string        `json:"folderId,omitempty"`
+	FolderPath string        `json:"folderPath,omitempty"`
+	Rel        string        `json:"rel,omitempty"`
+	Name       string        `json:"name"`
+	Dir        string        `json:"dir"`
+	Type       ProjectType   `json:"type"`
 	// Flavor is the finer classification of a project (frontend/backend/client,
 	// uni-app, electron) shown in the galaxy. Type remains the launch category
 	// (boot/web/...); Flavor never changes how a project starts.

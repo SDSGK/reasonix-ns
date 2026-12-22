@@ -622,7 +622,7 @@ func scanParseNodeScript(dir string) *WebInfo {
 	if name == "" {
 		name = filepath.Base(dir)
 	}
-	return &WebInfo{Name: name, DevScript: dev, BuildScript: "build"}
+	return &WebInfo{Name: name, DevScript: dev, BuildScript: "build", PackageManager: scanDetectPackageManager(dir)}
 }
 
 func scanParsePom(body string) scanPomInfo {
@@ -759,8 +759,9 @@ func scanParseWebConfig(dir string) *WebInfo {
 		pkg.Scripts = nil
 	}
 	web := &WebInfo{
-		Name:        pkg.Name,
-		BuildScript: "build",
+		Name:           pkg.Name,
+		BuildScript:    "build",
+		PackageManager: scanDetectPackageManager(dir),
 	}
 	if web.Name == "" {
 		web.Name = filepath.Base(dir)

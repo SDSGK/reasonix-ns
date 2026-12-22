@@ -8,6 +8,11 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 0;
   border-top: 1px solid var(--hair);
+  /* A long working session can touch dozens of files. Keep the card from
+     pushing every other answer off screen: scroll inside it instead. */
+  max-height: min(42vh, 380px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .delivery-file {
   display: grid;

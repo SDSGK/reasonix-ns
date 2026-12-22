@@ -13,7 +13,7 @@
     "doc-prose": 1436,
     "error-text": 9,
     "essay": 2523,
-    "file-size": 18270,
+    "file-size": 18271,
     "flat-view": 0,
     "frontend-parity": 13,
     "function-size": 1730,
@@ -22,7 +22,7 @@
     "marker": 0,
     "narrative": 0,
     "orphan": 61,
-    "process-input": 98,
+    "process-input": 99,
     "refusal-path": 0,
     "release-note": 661,
     "stray-file": 0,
@@ -783,7 +783,7 @@
       "essay": 2
     },
     "internal/frontend/console/scan.go": {
-      "file-size": 59
+      "file-size": 60
     },
     "internal/frontend/doctor/report.go": {
       "essay": 3
@@ -880,7 +880,7 @@
     },
     "internal/platform/environment/probe.go": {
       "essay": 2,
-      "process-input": 3
+      "process-input": 4
     },
     "internal/platform/environment/snapshot.go": {
       "essay": 5

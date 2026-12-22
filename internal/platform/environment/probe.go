@@ -269,7 +269,8 @@ func finishProbe(key string, results []ProbeResult, now time.Time) {
 
 func probeFingerprint(commands []string, opts ProbeOptions) string {
 	var b strings.Builder
-	b.WriteString("v1")
+	// v2 adds the common-location fallback for GUI hosts with a clean PATH.
+	b.WriteString("v2")
 	for _, command := range commands {
 		b.WriteByte('\x00')
 		b.WriteString(strings.TrimSpace(command))
@@ -331,8 +332,14 @@ func runOne(ctx context.Context, command string, opts ProbeOptions) ProbeResult 
 	} else {
 		found, err := exec.LookPath(parts[0])
 		if err != nil {
-			res.Error = "not found"
-			return res
+			// A GUI-launched host inherits a clean PATH with no nvm/homebrew
+			// initialization, so LookPath misses tools that are installed in
+			// the usual places. Try those before giving up.
+			found = lookPathCommon(parts[0])
+			if found == "" {
+				res.Error = "not found"
+				return res
+			}
 		}
 		exe = found
 	}
@@ -347,7 +354,8 @@ func runOne(ctx context.Context, command string, opts ProbeOptions) ProbeResult 
 	// Always set the env explicitly: leaving cmd.Env nil would inherit the
 	// full process environment and bypass [secrets] filter_subprocess_env for
 	// probes that declare no extra variables of their own.
-	cmd.Env = append(secrets.ProcessEnv(), probe.Env...)
+	cmd.Env = probeEnvWithToolPaths(secrets.ProcessEnv(), exe)
+	cmd.Env = append(cmd.Env, probe.Env...)
 	prepareProbeCommand(cmd)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
@@ -567,6 +575,78 @@ func expandHome(path string) string {
 func fileExecutable(path string) bool {
 	fi, err := os.Stat(path)
 	return err == nil && !fi.IsDir()
+}
+
+// probeEnvWithToolPaths puts the probed binary's directory and node's directory
+// on PATH for the child. Many node launchers (npm, pnpm, yarn) are scripts with
+// a #!/usr/bin/env node header: resolving them to an absolute path is not
+// enough when the host's PATH has no node.
+func probeEnvWithToolPaths(env []string, exe string) []string {
+	dirs := []string{}
+	if dir := filepath.Dir(exe); dir != "" && dir != "." {
+		dirs = append(dirs, dir)
+	}
+	if node := lookPathCommon("node"); node != "" {
+		if dir := filepath.Dir(node); dir != "" && dir != "." {
+			dirs = append(dirs, dir)
+		}
+	}
+	if len(dirs) == 0 {
+		return env
+	}
+	prefix := strings.Join(dirs, string(os.PathListSeparator))
+	out := make([]string, 0, len(env)+1)
+	done := false
+	for _, item := range env {
+		key, _, ok := strings.Cut(item, "=")
+		if ok && strings.EqualFold(key, "PATH") {
+			if !done {
+				out = append(out, key+"="+prefix+string(os.PathListSeparator)+item[len(key)+1:])
+				done = true
+			}
+			continue
+		}
+		out = append(out, item)
+	}
+	if !done {
+		out = append(out, "PATH="+prefix)
+	}
+	return out
+}
+
+// lookPathCommon resolves a tool from the install locations a shell would have
+// on PATH but a GUI-launched host does not: homebrew, /usr/local, ~/.bun, and
+// the version managers' current bin. It is a fallback only — an explicit
+// override and a real PATH hit always win.
+func lookPathCommon(name string) string {
+	if name == "" || strings.ContainsAny(name, `/\\`) {
+		return ""
+	}
+	names := []string{name}
+	if runtime.GOOS == "windows" {
+		if filepath.Ext(name) == "" {
+			names = []string{name + ".exe", name + ".cmd", name + ".bat", name}
+		}
+	}
+	var dirs []string
+	if runtime.GOOS != "windows" {
+		home, _ := os.UserHomeDir()
+		dirs = []string{
+			"/opt/homebrew/bin", "/usr/local/bin", "/usr/bin",
+			filepath.Join(home, ".bun", "bin"),
+			filepath.Join(home, ".nvm", "versions", "node", "current", "bin"),
+			filepath.Join(home, ".volta", "bin"),
+		}
+	}
+	for _, dir := range dirs {
+		for _, candidateName := range names {
+			candidate := filepath.Join(dir, candidateName)
+			if fi, err := os.Stat(candidate); err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0 {
+				return candidate
+			}
+		}
+	}
+	return ""
 }
 
 func blockedExecutable(path string, denyRoots []string) bool {

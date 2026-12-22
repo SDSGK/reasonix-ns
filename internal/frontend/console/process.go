@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -243,13 +244,16 @@ func procBuildLaunchArgs(p Project, settings Settings) procLaunch {
 		}
 		l.Cmd, l.Args = cat, []string{"run"}
 	case ModeWeb:
-		npm := procCmdName("npm")
-		if settings.NodeHome != "" {
-			if runtime.GOOS == "windows" {
-				npm = filepath.Join(settings.NodeHome, procCmdName("npm"))
-			} else {
-				npm = filepath.Join(settings.NodeHome, "bin", "npm")
-			}
+		// A GUI host has a clean PATH with no nvm, so a bare runner name fails.
+		// Resolve the project's package manager (from its lock file) the way the
+		// build path does: NodeHome, PATH, then common install locations.
+		manager := "npm"
+		if p.Web != nil && p.Web.PackageManager != "" {
+			manager = p.Web.PackageManager
+		}
+		bin := procCmdName(manager)
+		if resolved, err := buildToolBin(manager, settings); err == nil {
+			bin = resolved
 		}
 		dev := "dev"
 		if p.Web != nil && p.Web.DevScript != "" {
@@ -257,9 +261,13 @@ func procBuildLaunchArgs(p Project, settings Settings) procLaunch {
 		}
 		args := []string{"run", dev}
 		if port > 0 {
-			args = append(args, "--", "--port", strconv.Itoa(port), "--strictPort")
+			// yarn passes script args directly; the others need a -- separator.
+			if manager != "yarn" {
+				args = append(args, "--")
+			}
+			args = append(args, "--port", strconv.Itoa(port), "--strictPort")
 		}
-		l.Cmd, l.Args = npm, args
+		l.Cmd, l.Args = bin, args
 	default:
 		return procLaunch{}
 	}
@@ -270,13 +278,22 @@ func procBuildLaunchArgs(p Project, settings Settings) procLaunch {
 // procBuildEnv starts from os.Environ and applies toolchain overrides.
 func procBuildEnv(p Project, settings Settings) []string {
 	overrides := map[string]string{}
-	prepend := ""
+	var prepend []string
+	addPrepend := func(dir string) {
+		if dir == "" {
+			return
+		}
+		if slices.Contains(prepend, dir) {
+			return
+		}
+		prepend = append(prepend, dir)
+	}
 	jdk := procJDKHome(p, settings)
 	switch p.Mode {
 	case ModeBoot:
 		if jdk != "" {
 			overrides["JAVA_HOME"] = jdk
-			prepend = filepath.Join(jdk, "bin")
+			addPrepend(filepath.Join(jdk, "bin"))
 		}
 	case ModeTomcat, ModeWebRoot:
 		if settings.TomcatHome != "" {
@@ -284,13 +301,28 @@ func procBuildEnv(p Project, settings Settings) []string {
 		}
 		if jdk != "" {
 			overrides["JAVA_HOME"] = jdk
-			prepend = filepath.Join(jdk, "bin")
+			addPrepend(filepath.Join(jdk, "bin"))
 		}
 	case ModeWeb:
 		if settings.NodeHome != "" {
-			prepend = filepath.Join(settings.NodeHome, "bin")
+			addPrepend(filepath.Join(settings.NodeHome, "bin"))
+		} else {
+			// Node launchers are scripts with a #!/usr/bin/env node header: an
+			// absolute runner is not enough when node lives in another dir
+			// (homebrew pnpm, /usr/local node). Prepend both directories.
+			manager := "npm"
+			if p.Web != nil && p.Web.PackageManager != "" {
+				manager = p.Web.PackageManager
+			}
+			if bin, err := buildToolBin(manager, settings); err == nil {
+				addPrepend(filepath.Dir(bin))
+			}
+			if node, err := buildNodeBin(settings); err == nil {
+				addPrepend(filepath.Dir(node))
+			}
 		}
 	}
+	prefix := strings.Join(prepend, string(os.PathListSeparator))
 	env := []string{}
 	for _, e := range os.Environ() {
 		key := e
@@ -300,18 +332,18 @@ func procBuildEnv(p Project, settings Settings) []string {
 		if _, dup := overrides[key]; dup {
 			continue
 		}
-		if strings.EqualFold(key, "PATH") && prepend != "" {
+		if strings.EqualFold(key, "PATH") && prefix != "" {
 			value := ""
 			if _, after, ok := strings.Cut(e, "="); ok {
 				value = after
 			}
-			env = append(env, key+"="+prepend+string(os.PathListSeparator)+value)
+			env = append(env, key+"="+prefix+string(os.PathListSeparator)+value)
 			continue
 		}
 		env = append(env, e)
 	}
-	if prepend != "" && !procEnvHasPath(env) {
-		env = append(env, "PATH="+prepend)
+	if prefix != "" && !procEnvHasPath(env) {
+		env = append(env, "PATH="+prefix)
 	}
 	keys := make([]string, 0, len(overrides))
 	for k := range overrides {

@@ -87,6 +87,83 @@ func TestProcBuildLaunchArgsWeb(t *testing.T) {
 	}
 }
 
+// A GUI-launched host has a clean PATH with no nvm initialization. When npm
+// lives on PATH but NodeHome is unset, the launch must still resolve npm to an
+// absolute path instead of handing a bare "npm" to exec (which fails with
+// "executable file not found in $PATH").
+func TestProcBuildLaunchArgsWebResolvesNpmFromPath(t *testing.T) {
+	dir := testenv.TempDir(t)
+	npm := filepath.Join(dir, procCmdName("npm"))
+	node := filepath.Join(dir, procExeName("node"))
+	for _, path := range []string{npm, node} {
+		if err := os.WriteFile(path, []byte("stub"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	p := Project{Dir: "/app", Mode: ModeWeb, Web: &WebInfo{DevScript: "dev"}}
+	l := procBuildLaunchArgs(p, DefaultSettings())
+	if l.Cmd != npm {
+		t.Fatalf("cmd = %q, want the npm resolved from PATH %q", l.Cmd, npm)
+	}
+	if !strings.Contains(strings.Join(l.Env, "\n"), "PATH="+dir+string(os.PathListSeparator)) {
+		t.Fatalf("env PATH does not carry the node bin dir: %#v", l.Env)
+	}
+}
+
+// npm and node can live in different directories (homebrew npm, /usr/local
+// node). Both directories must be prepended — resolving npm alone leaves its
+// #!/usr/bin/env node script unable to find node.
+func TestProcBuildLaunchArgsWebPackageManager(t *testing.T) {
+	port := 5173
+	cases := []struct {
+		manager  string
+		wantCmd  string
+		wantArgs []string
+	}{
+		{"npm", "npm", []string{"run", "dev", "--", "--port", "5173", "--strictPort"}},
+		{"pnpm", "pnpm", []string{"run", "dev", "--", "--port", "5173", "--strictPort"}},
+		{"yarn", "yarn", []string{"run", "dev", "--port", "5173", "--strictPort"}},
+		{"bun", "bun", []string{"run", "dev", "--", "--port", "5173", "--strictPort"}},
+		{"cnpm", "cnpm", []string{"run", "dev", "--", "--port", "5173", "--strictPort"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.manager, func(t *testing.T) {
+			p := Project{Dir: "/app", Mode: ModeWeb, Port: &port,
+				Web: &WebInfo{DevScript: "dev", PackageManager: tc.manager}}
+			// No runner on PATH: the bare name is kept. We assert command and args,
+			// not the resolved absolute path.
+			l := procBuildLaunchArgs(p, DefaultSettings())
+			if !strings.HasSuffix(l.Cmd, tc.wantCmd) {
+				t.Fatalf("cmd = %q, want suffix %q", l.Cmd, tc.wantCmd)
+			}
+			if !reflect.DeepEqual(l.Args, tc.wantArgs) {
+				t.Fatalf("args = %#v, want %#v", l.Args, tc.wantArgs)
+			}
+		})
+	}
+}
+
+func TestProcBuildEnvWebPrefersBothNpmAndNodeDirs(t *testing.T) {
+	npmDir := testenv.TempDir(t)
+	nodeDir := testenv.TempDir(t)
+	if err := os.WriteFile(filepath.Join(npmDir, procCmdName("npm")), []byte("stub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(nodeDir, procExeName("node")), []byte("stub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", npmDir+string(os.PathListSeparator)+nodeDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	env := procBuildEnv(Project{Mode: ModeWeb}, DefaultSettings())
+	joined := strings.Join(env, "\n")
+	for _, dir := range []string{npmDir, nodeDir} {
+		if !strings.Contains(joined, "PATH="+dir+string(os.PathListSeparator)) &&
+			!strings.Contains(joined, string(os.PathListSeparator)+dir+string(os.PathListSeparator)) {
+			t.Fatalf("env PATH missing %q: %#v", dir, env)
+		}
+	}
+}
+
 func TestProcBuildLaunchArgsImmutability(t *testing.T) {
 	p := Project{Dir: "/app", Mode: ModeTomcat}
 	set := DefaultSettings()

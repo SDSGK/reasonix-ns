@@ -154,10 +154,12 @@ func buildCmdName(name string) string {
 	return name + ".cmd"
 }
 
-// buildNpmBin resolves npm from settings.NodeHome first, then PATH. NodeHome
-// follows project-console semantics: a bin directory containing npm/npm.cmd.
-func buildNpmBin(settings Settings) (string, error) {
-	name := buildCmdName("npm")
+// buildToolBin resolves a node tool from settings.NodeHome first, then PATH,
+// then the common install locations. A GUI-launched host has a clean PATH with
+// no nvm/node initialization, so the common locations are the fallback that
+// makes npm/node discoverable at all.
+func buildToolBin(tool string, settings Settings) (string, error) {
+	name := buildCmdName(tool)
 	var candidates []string
 	if home := strings.TrimSpace(settings.NodeHome); home != "" {
 		candidates = append(candidates, filepath.Join(home, name), filepath.Join(home, "bin", name))
@@ -168,7 +170,10 @@ func buildNpmBin(settings Settings) (string, error) {
 		}
 	}
 	if runtime.GOOS != "windows" {
-		candidates = append(candidates, "/opt/homebrew/bin/npm", "/usr/local/bin/npm", "/usr/bin/npm")
+		candidates = append(candidates,
+			filepath.Join("/opt/homebrew/bin", name),
+			filepath.Join("/usr/local/bin", name),
+			filepath.Join("/usr/bin", name))
 	} else if exe, err := os.Executable(); err == nil {
 		candidates = append(candidates, filepath.Join(filepath.Dir(exe), name))
 	}
@@ -177,8 +182,16 @@ func buildNpmBin(settings Settings) (string, error) {
 			return candidate, nil
 		}
 	}
-	return "", errors.New("console build: npm not found; set nodeHome to the directory containing npm")
+	return "", fmt.Errorf("console: %s not found; set nodeHome to the directory containing it", tool)
 }
+
+// buildNpmBin resolves npm with the shared node-tool lookup.
+func buildNpmBin(settings Settings) (string, error) { return buildToolBin("npm", settings) }
+
+// buildNodeBin resolves node the same way npm is resolved. npm is a
+// #!/usr/bin/env node script, so its directory alone is not enough when npm
+// and node were installed in different places (e.g. homebrew npm, /usr/local node).
+func buildNodeBin(settings Settings) (string, error) { return buildToolBin("node", settings) }
 
 // buildScriptName resolves the npm script name: per-project override, then
 // scanned web metadata, then manager.js's actual default ("build").

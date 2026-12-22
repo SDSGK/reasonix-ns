@@ -34,6 +34,13 @@ describe("deliveriesOf", () => {
     expect(out[0].diff).toBe("diff-2");
   });
 
+  it("does not reset the count on a steer or pending user item mid-turn", () => {
+    const steer = { t: "user", steer: true, text: "also do this" } as unknown as Item;
+    const pending = { t: "user", pending: true } as unknown as Item;
+    const items = [user(), writerTool("a.go", "diff-a"), steer, writerTool("b.ts", "diff-b"), pending];
+    expect(deliveriesOf(items).map((d) => d.path)).toEqual(["a.go", "b.ts"]);
+  });
+
   it("is empty for a turn with no deliveries", () => {
     expect(deliveriesOf([user(), say("done")])).toEqual([]);
     expect(deliveriesOf([])).toEqual([]);
@@ -52,6 +59,13 @@ describe("deliveriesOf", () => {
     const out = deliveriesOf(items);
     expect(out).toHaveLength(1);
     expect(out[0].diff).toBe("diff-2");
+  });
+
+  it("counts a write only once it settles, not while it is still running", () => {
+    const running = { t: "tool", running: true, tool: { name: "edit_file", args: '{"path":"a.go"}', diff: "@@\n+a", added: 1 } } as unknown as Item;
+    const done = { ...running, running: false } as unknown as Item;
+    expect(deliveriesOf([user(), running])).toEqual([]);
+    expect(deliveriesOf([user(), running, done]).map((d) => d.path)).toEqual(["a.go"]);
   });
 
   it("never counts reads or plain shell output as changes", () => {

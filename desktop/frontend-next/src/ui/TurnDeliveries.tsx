@@ -6,6 +6,7 @@ import { filesOfTool } from "./deliveryFiles";
 import { DiffView } from "./cards/DiffView";
 import { RollingNumber } from "./RollingNumber";
 import type { Item } from "../state/session";
+import { opensTurn } from "./blocks";
 
 // One file a turn delivered. The last delivery of a path wins: an earlier edit
 // of the same file is superseded by the later call's final state, so the list
@@ -34,12 +35,15 @@ export function changeRowAbovePlan(tab: string, hasPlan: boolean): boolean {
 export function deliveriesOf(items: readonly Item[]): TurnDelivery[] {
   let start = -1;
   for (let i = 0; i < items.length; i++) {
-    if (items[i].t === "user") start = i;
+    // Must match the transcript's turn boundary: a steer/pending user item is
+    // not a new turn. Counting one as the start drops the files this turn has
+    // already changed, making the floating count snap back mid-turn.
+    if (opensTurn(items[i])) start = i;
   }
   if (start < 0) return [];
   const byPath = new Map<string, TurnDelivery>();
   for (const item of items.slice(start)) {
-    if (item.t !== "tool") continue;
+    if (item.t !== "tool" || item.running || item.tool.err) continue;
     const tool = item.tool;
     for (const file of filesOfTool(tool) as DeliveredFile[]) {
       byPath.set(file.path, {
