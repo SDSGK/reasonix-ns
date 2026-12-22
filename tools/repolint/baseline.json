@@ -12,7 +12,7 @@
     "doc-owner": 0,
     "doc-prose": 1436,
     "error-text": 9,
-    "essay": 2523,
+    "essay": 2525,
     "file-size": 18271,
     "flat-view": 0,
     "frontend-parity": 13,
@@ -798,7 +798,7 @@
       "essay": 2
     },
     "internal/frontend/serve/device_console_runtime.go": {
-      "essay": 1
+      "essay": 3
     },
     "internal/frontend/serve/hub.go": {
       "function-size": 1

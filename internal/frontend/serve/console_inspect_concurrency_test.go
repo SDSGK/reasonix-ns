@@ -12,10 +12,8 @@ import (
 func TestInspectDirsConcurrentPollsAreRaceFree(t *testing.T) {
 	k, dir := galaxyTestRuntime(t)
 	var wg sync.WaitGroup
-	for i := 0; i < 16; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range 16 {
+		wg.Go(func() {
 			projects := k.InspectDirs([]string{dir})
 			if len(projects) == 0 {
 				t.Errorf("InspectDirs returned no projects for %s", dir)
@@ -23,7 +21,7 @@ func TestInspectDirsConcurrentPollsAreRaceFree(t *testing.T) {
 			// A read on the same map from another route must not race with
 			// the writes above.
 			_, _ = k.Logs("missing-id")
-		}()
+		})
 	}
 	wg.Wait()
 }
