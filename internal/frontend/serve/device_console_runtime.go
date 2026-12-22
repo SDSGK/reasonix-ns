@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"reasonix/internal/contract/config"
 	"reasonix/internal/frontend/console"
@@ -17,8 +18,11 @@ type kernelConsoleRuntime struct {
 	root  string
 	// workspaceDirs maps a workspace star's id back to its directory. Console
 	// stars resolve through find(); workspace stars only exist in the window's
-	// tree, so this is how their log/start actions locate a project.
-	workspaceDirs map[string]string
+	// tree, so this is how their log/start actions locate a project. InspectDirs
+	// is polled by the window, so concurrent inspects rewrite this map — guard
+	// it against concurrent map writes and against readers in Logs/saveConfig.
+	workspaceDirsMu sync.RWMutex
+	workspaceDirs   map[string]string
 }
 
 func newKernelConsoleRuntime() ConsoleRuntime {
@@ -256,10 +260,12 @@ func (k *kernelConsoleRuntime) InspectDirs(dirs []string) []console.Project {
 			continue
 		}
 		applySaved(&p)
+		k.workspaceDirsMu.Lock()
 		if k.workspaceDirs == nil {
 			k.workspaceDirs = map[string]string{}
 		}
 		k.workspaceDirs[p.ID] = p.Dir
+		k.workspaceDirsMu.Unlock()
 		out = append(out, p)
 		// A workspace is often a small monorepo. Surface its runnable child
 		// folders as their own stars so front end / back end / client can be
@@ -290,7 +296,10 @@ func (k *kernelConsoleRuntime) SaveProjectConfig(id string, cfg console.ProjectC
 	if portChanged {
 		p, _, _, err := k.find(id)
 		if err != nil {
-			if dir, ok := k.workspaceDirs[id]; ok {
+			k.workspaceDirsMu.RLock()
+			dir, ok := k.workspaceDirs[id]
+			k.workspaceDirsMu.RUnlock()
+			if ok {
 				settings, _ := k.store.LoadSettings()
 				if wp, werr := k.workspaceProject(dir, settings); werr == nil {
 					p, err = wp, nil
@@ -394,7 +403,10 @@ func (k *kernelConsoleRuntime) Logs(id string) ([]console.LogSource, error) {
 	if err != nil {
 		// Workspace stars are not in the console scan list; resolve them from
 		// the id→dir map the galaxy populated while inspecting the tree.
-		if dir, ok := k.workspaceDirs[id]; ok {
+		k.workspaceDirsMu.RLock()
+		dir, ok := k.workspaceDirs[id]
+		k.workspaceDirsMu.RUnlock()
+		if ok {
 			settings, _ := k.store.LoadSettings()
 			if wp, werr := k.workspaceProject(dir, settings); werr == nil {
 				p, err = wp, nil
