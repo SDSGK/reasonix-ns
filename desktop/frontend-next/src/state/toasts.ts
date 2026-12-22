@@ -1,8 +1,10 @@
 import { useSyncExternalStore } from "react";
 
-// The small notices a failed action leaves in the window's corner. They do not
-// time out: only the person who was told decides they were read. A fourth one
-// pushes the oldest out, so the corner never grows past what fits beside the work.
+// The small notices a failed action leaves in the window's corner. The stack
+// itself only stores them; the corner clears each on a timer (longer for a
+// failure than a note, see useAutoDismiss) or when the person dismisses it. A
+// fourth one pushes the oldest out, so the corner never grows past what fits
+// beside the work.
 export interface Toast {
   id: number;
   text: string;

@@ -292,6 +292,12 @@
 .studio-galaxy-field > span { color: var(--faint); font-size: var(--fs-micro); }
 .studio-galaxy-field input,
 .studio-galaxy-field select { width: 100%; }
+/* A path input paired with a native folder-picker button. */
+.studio-galaxy-field-row { display: flex; align-items: center; gap: var(--sp-2); color: inherit; font-size: inherit; }
+.studio-galaxy-field-row .studio-galaxy-input { flex: 1; min-width: 0; }
+.studio-galaxy-access { display: flex; align-items: center; gap: var(--sp-3); margin-top: var(--sp-2); flex-wrap: wrap; }
+.studio-galaxy-access-label { color: var(--faint); font-size: var(--fs-micro); }
+.studio-galaxy-access-url { color: var(--link, var(--accent)); font-family: var(--mono); font-size: var(--fs-micro); word-break: break-all; }
 .studio-galaxy-placeholder {
   display: flex; align-items: center; gap: var(--sp-5); flex-wrap: wrap;
   padding: var(--sp-5);

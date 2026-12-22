@@ -118,4 +118,36 @@ describe("the selected star's actions", () => {
     expect(onOpenDetail).toHaveBeenCalledWith("beta");
     expect(onOpenLogs).toHaveBeenCalledWith("beta");
   });
+
+  it("offers a connection button that copies host:port", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    setup([running]); // port 9090
+    select("beta");
+    const conn = screen.getByTestId("galaxy-connect");
+    expect(conn.textContent).toContain("localhost:9090");
+    fireEvent.click(conn);
+    await Promise.resolve();
+    expect(writeText).toHaveBeenCalledWith("localhost:9090");
+  });
+
+  it("prefers the live URL host:port and hides the button without a port", () => {
+    const withUrl = project("gamma", { url: "http://127.0.0.1:2233/", port: 8080, status: { state: "running", listening: true } });
+    setup([withUrl]);
+    select("gamma");
+    expect(screen.getByTestId("galaxy-connect").textContent).toContain("localhost:2233");
+  });
+
+  it("hides the connection button when there is no port or url", () => {
+    setup([project("nop", { port: null, url: undefined })]);
+    select("nop");
+    expect(screen.queryByTestId("galaxy-connect")).toBeNull();
+  });
+
+  it("shows the connection only once the star is running, not while starting", () => {
+    const starting = project("warming", { status: { state: "starting", listening: false }, port: 3333 });
+    setup([starting]);
+    select("warming");
+    expect(screen.queryByTestId("galaxy-connect")).toBeNull();
+  });
 });

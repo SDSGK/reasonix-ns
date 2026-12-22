@@ -15,6 +15,10 @@ import (
 type kernelConsoleRuntime struct {
 	store *console.Store
 	root  string
+	// workspaceDirs maps a workspace star's id back to its directory. Console
+	// stars resolve through find(); workspace stars only exist in the window's
+	// tree, so this is how their log/start actions locate a project.
+	workspaceDirs map[string]string
 }
 
 func newKernelConsoleRuntime() ConsoleRuntime {
@@ -29,7 +33,7 @@ func newKernelConsoleRuntime() ConsoleRuntime {
 	}
 	// StopProject has no dir parameter; it finds process.json through this root.
 	console.SetProcessRuntimeRoot(root)
-	return &kernelConsoleRuntime{store: store, root: root}
+	return &kernelConsoleRuntime{store: store, root: root, workspaceDirs: map[string]string{}}
 }
 
 func (k *kernelConsoleRuntime) Projects() ([]console.Project, []string) {
@@ -82,8 +86,31 @@ func (k *kernelConsoleRuntime) Start(id string) error {
 	return nil
 }
 
-func (k *kernelConsoleRuntime) StartPath(dir string) error {
+// workspaceProject builds a workspace project with the overrides the person
+// saved in the galaxy. The console scan applies these in ScanProjects; a
+// directory-based star skips that path, so it must load them here or the
+// pre-launch command (nvm, venv, …) is lost and the service cannot start.
+func (k *kernelConsoleRuntime) workspaceProject(dir string, settings console.Settings) (console.Project, error) {
 	p, err := console.ProjectFromDir(dir)
+	if err != nil {
+		return p, err
+	}
+	cfgs, err := k.store.LoadProjects()
+	if err != nil {
+		return p, err
+	}
+	if cfg, ok := cfgs[p.ID]; ok {
+		console.ApplyProjectConfig(&p, cfg, settings)
+	}
+	return p, nil
+}
+
+func (k *kernelConsoleRuntime) StartPath(dir string) error {
+	settings, err := k.store.LoadSettings()
+	if err != nil {
+		return err
+	}
+	p, err := k.workspaceProject(dir, settings)
 	if err != nil {
 		return err
 	}
@@ -94,7 +121,37 @@ func (k *kernelConsoleRuntime) StartPath(dir string) error {
 	if err != nil {
 		return err
 	}
+	res, err := console.SmartStart(p, settings, base)
+	if err != nil {
+		return err
+	}
+	if !res.OK {
+		return fmt.Errorf("start did not succeed for %s", dir)
+	}
+	return nil
+}
+
+// StartPathWithScript starts a workspace project with a specific package.json
+// dev script (dev / dev:test / dev:prod). It is StartPath with the chosen
+// script overriding Web.DevScript for this launch only.
+func (k *kernelConsoleRuntime) StartPathWithScript(dir, script string) error {
 	settings, err := k.store.LoadSettings()
+	if err != nil {
+		return err
+	}
+	p, err := k.workspaceProject(dir, settings)
+	if err != nil {
+		return err
+	}
+	if !p.Runnable {
+		return fmt.Errorf("no runnable project found at %s", dir)
+	}
+	if strings.TrimSpace(script) != "" && p.Web != nil {
+		web := *p.Web
+		web.DevScript = strings.TrimSpace(script)
+		p.Web = &web
+	}
+	base, err := k.store.RuntimeBase()
 	if err != nil {
 		return err
 	}
@@ -111,7 +168,11 @@ func (k *kernelConsoleRuntime) StartPath(dir string) error {
 // pathProject rebuilds the same deterministic id used by StartPath, so the
 // process recorded in process.json can be found and stopped/restarted.
 func (k *kernelConsoleRuntime) pathProject(dir string) (console.Project, error) {
-	p, err := console.ProjectFromDir(dir)
+	settings, err := k.store.LoadSettings()
+	if err != nil {
+		return console.Project{}, err
+	}
+	p, err := k.workspaceProject(dir, settings)
 	if err != nil {
 		return p, err
 	}
@@ -175,12 +236,38 @@ func (k *kernelConsoleRuntime) SaveSettings(set console.Settings) error {
 // live status from process.json), used for workspace stars in the galaxy.
 func (k *kernelConsoleRuntime) InspectDirs(dirs []string) []console.Project {
 	out := make([]console.Project, 0, len(dirs))
+	cfgs, _ := k.store.LoadProjects()
+	settings, _ := k.store.LoadSettings()
+	applySaved := func(p *console.Project) {
+		// Show the saved overrides (notably preLaunchCommand) in the detail
+		// page, but keep the runtime truth InspectProject just read: the real
+		// port, live status and metrics must not be replaced by config values.
+		if cfg, ok := cfgs[p.ID]; ok {
+			live := p.Status
+			livePort, liveURL, liveMetrics := p.Port, p.URL, p.Metrics
+			console.ApplyProjectConfig(p, cfg, settings)
+			p.Status = live
+			p.Port, p.URL, p.Metrics = livePort, liveURL, liveMetrics
+		}
+	}
 	for _, dir := range dirs {
 		p, err := console.InspectProject(dir, k.store.Root())
 		if err != nil {
 			continue
 		}
+		applySaved(&p)
+		if k.workspaceDirs == nil {
+			k.workspaceDirs = map[string]string{}
+		}
+		k.workspaceDirs[p.ID] = p.Dir
 		out = append(out, p)
+		// A workspace is often a small monorepo. Surface its runnable child
+		// folders as their own stars so front end / back end / client can be
+		// launched and classified separately.
+		for _, child := range console.InspectWorkspaceChildren(dir, k.store.Root()) {
+			applySaved(&child)
+			out = append(out, child)
+		}
 	}
 	return out
 }
@@ -193,6 +280,28 @@ func (k *kernelConsoleRuntime) SaveProjectConfig(id string, cfg console.ProjectC
 	cfgs, err := k.store.LoadProjects()
 	if err != nil {
 		return err
+	}
+	old := cfgs[id]
+	// A port change is written back to the file that declared it (vite.config
+	// / application.properties), so the galaxy field and the project config
+	// stay in sync. Only a real change triggers a write; saving other settings
+	// never rewrites a config file.
+	portChanged := cfg.Port != nil && (old.Port == nil || *old.Port != *cfg.Port)
+	if portChanged {
+		p, _, _, err := k.find(id)
+		if err != nil {
+			if dir, ok := k.workspaceDirs[id]; ok {
+				settings, _ := k.store.LoadSettings()
+				if wp, werr := k.workspaceProject(dir, settings); werr == nil {
+					p, err = wp, nil
+				}
+			}
+		}
+		if err == nil {
+			if syncErr := console.SetDeclaredPort(p, *cfg.Port); syncErr != nil {
+				return fmt.Errorf("端口未同步到配置文件: %w", syncErr)
+			}
+		}
 	}
 	cfgs[id] = cfg
 	return k.store.SaveProjects(cfgs)
@@ -283,9 +392,19 @@ func (k *kernelConsoleRuntime) Metrics(id string) (*console.Metrics, error) {
 func (k *kernelConsoleRuntime) Logs(id string) ([]console.LogSource, error) {
 	p, _, _, err := k.find(id)
 	if err != nil {
-		return nil, err
+		// Workspace stars are not in the console scan list; resolve them from
+		// the id→dir map the galaxy populated while inspecting the tree.
+		if dir, ok := k.workspaceDirs[id]; ok {
+			settings, _ := k.store.LoadSettings()
+			if wp, werr := k.workspaceProject(dir, settings); werr == nil {
+				p, err = wp, nil
+			}
+		}
+		if err != nil {
+			return nil, err
+		}
 	}
-	return console.DiscoverLogSources(p), nil
+	return console.DiscoverLogSourcesIn(p, k.store.Root()), nil
 }
 
 // SyncHot copies a project's static files once.
@@ -300,4 +419,26 @@ func (k *kernelConsoleRuntime) SyncHot(id string) error {
 // DetectType reports the launch type of a directory before it is added.
 func (k *kernelConsoleRuntime) DetectType(dir string) (console.ProjectType, console.ProjectMode) {
 	return console.DetectProjectType(dir)
+}
+
+// SaveQuickCommands mirrors the desktop's quick commands into the console
+// store so the model can read them as launch reference. Window-only write.
+func (k *kernelConsoleRuntime) SaveQuickCommands(cmds map[string][]console.QuickCommand) error {
+	return k.store.SaveQuickCommands(cmds)
+}
+
+// LoadQuickCommands returns the synced quick commands, keyed by workspace root.
+func (k *kernelConsoleRuntime) LoadQuickCommands() (map[string][]console.QuickCommand, error) {
+	return k.store.LoadQuickCommands()
+}
+
+// SaveWorkspaceRoots mirrors the desktop's workspace list into the console
+// store so the model's galaxy list can include workspace stars.
+func (k *kernelConsoleRuntime) SaveWorkspaceRoots(roots []string) error {
+	return k.store.SaveWorkspaceRoots(roots)
+}
+
+// LoadWorkspaceRoots returns the synced workspace roots.
+func (k *kernelConsoleRuntime) LoadWorkspaceRoots() ([]string, error) {
+	return k.store.LoadWorkspaceRoots()
 }

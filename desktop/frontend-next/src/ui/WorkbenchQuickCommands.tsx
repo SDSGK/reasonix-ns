@@ -88,9 +88,18 @@ export function WorkbenchQuickCommands({ root, port, terminals, openTerminal, fo
                   </button>
                 )}
               </div>
-              <ol className="quick-command-steps">
-                {cmd.steps.map((s, i) => <li key={s.id}><i>{i + 1}</i><code>{s.command}</code>{s.waitPort ? <small>:{s.waitPort}</small> : null}</li>)}
-              </ol>
+              <details className="quick-command-preview" open>
+                <summary>{t("workbench.quick_command_will_run")} · {cmd.steps.length} {t("workbench.quick_command_steps")}</summary>
+                <ol className="quick-command-steps">
+                  {cmd.steps.map((s, i) => (
+                    <li key={s.id} data-active={isRunning && runner.running!.step === i ? "true" : undefined}>
+                      <i>{i + 1}</i>
+                      <code>{s.command}</code>
+                      {s.waitPort ? <small>:{s.waitPort}</small> : null}
+                    </li>
+                  ))}
+                </ol>
+              </details>
             </li>
           );
         })}

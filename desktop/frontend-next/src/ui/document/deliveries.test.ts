@@ -55,6 +55,26 @@ it("holds back the running turn's snapshot so the floating card owns it", () => 
   expect(ended.size).toBe(2);
 });
 
+it("holds the frozen card through the thinking gap, not just while a tool runs", () => {
+  const edit = (id: string): Item => ({ t: "tool", id, running: false, children: [], tool: {
+    name: "edit_file", readOnly: false, args: JSON.stringify({ path: "src/api.js" }),
+    diff: "@@\n+a", added: 1, removed: 0,
+  } });
+  const items: Item[] = [
+    { t: "user", id: "u1", text: "one" },
+    edit("t1"),
+    // The final say is still streaming (thinking) — no tool is running, but the
+    // turn is not finished. Probing tool.running alone would wrongly unfreeze
+    // the card here and pull it away when the next tool call starts.
+    { t: "say", id: "s1", text: "thinking…", done: false },
+  ];
+  const thinking = deliveriesByReply(items, true, true);
+  expect(thinking.size).toBe(0);
+  // Once the session-level flag clears, the snapshot appears.
+  const ended = deliveriesByReply(items, false, false);
+  expect(ended.size).toBe(1);
+});
+
 it("preserves structured deliveries through live folding and history restoration", () => {
   const files = [{ root: "/granted", path: "report 100%.md", description: "Report" }];
   const tool = { id: "present", name: "present_files", readOnly: true, output: "done", deliveries: files };

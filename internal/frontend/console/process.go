@@ -536,24 +536,53 @@ func procKillTree(pid int, force bool) error {
 	return nil
 }
 
+// procKillStep is one phase of termination: graceful (force=false) or forced
+// (force=true). Injecting it keeps the two-phase ordering testable.
+type procKillStep func(force bool) error
+
 func procStopProcess(pid int, timeout time.Duration) error {
 	if pid <= 0 {
 		return nil
 	}
-	// The leader (npm) may have exited while its children (vite) still live in
-	// the same process group. Always try a group signal first, then wait for
-	// the whole group to drain — not just the leader pid.
-	if err := procKillTree(pid, false); err != nil {
-		return err
+	return procStopSequence(
+		func(force bool) error { return procKillTree(pid, force) },
+		func() bool { return !procAlive(pid) },
+		func() bool {
+			// Waiting on the process group is Unix-only: kill -0 -pgid has no
+			// meaning on Windows. There the forced taskkill /T /F is the only
+			// reliable end for an npm → node → vite child chain.
+			if runtime.GOOS == "windows" {
+				return false
+			}
+			// The leader (npm) may have exited while its children (vite) still
+			// live in the group; wait for the whole group to drain.
+			deadline := time.Now().Add(timeout)
+			for time.Now().Before(deadline) {
+				if groupDead(pid) {
+					return true
+				}
+				time.Sleep(100 * time.Millisecond)
+			}
+			return false
+		},
+	)
+}
+
+// procStopSequence runs a graceful stop then a forced one. A failed graceful
+// step must NEVER abort the sequence: Windows refuses a non-forced taskkill /T
+// while any child is alive ("only forcefully terminate with /F"), which is
+// exactly the chain a dev server leaves behind. Returning early there is the
+// bug that made recall fail with "taskkill: exit status 128".
+func procStopSequence(kill procKillStep, gone func() bool, drained func() bool) error {
+	if err := kill(false); err == nil && drained() {
+		return nil
 	}
-	deadline := time.Now().Add(timeout)
-	for time.Now().Before(deadline) {
-		if groupDead(pid) {
-			return nil
-		}
-		time.Sleep(100 * time.Millisecond)
+	// Forced pass. If the process is already gone the target is met.
+	forceErr := kill(true)
+	if forceErr != nil && gone() {
+		return nil
 	}
-	return procKillTree(pid, true)
+	return forceErr
 }
 
 // groupDead reports whether no live process remains in the process group.

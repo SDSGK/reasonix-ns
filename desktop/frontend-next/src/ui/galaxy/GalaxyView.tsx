@@ -1,6 +1,6 @@
 import { t } from "../../i18n";
 import { reason } from "../../i18n/kernel";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useProjectAliases } from "../projectAlias";
 import type { ConsolePort } from "../../port/console";
 import type { GalaxyProject } from "./types";
@@ -147,9 +147,19 @@ export function GalaxyView({ port, workspaces, onClose, onError, onCountChange, 
     // Vite/Maven launches take a couple of seconds; poll so status, port and
     // metrics (all read from the kernel's process.json) become live.
     const timer = window.setInterval(() => void reload(), 3000);
-    const unsubscribe = port.subscribeEvents(() => void reload());
+    // A launch/recall emits a burst of kernel events (job queued/started/
+    // succeeded, process changes). Reloading on every one of them rebuilds the
+    // whole project list — and the dock — several times in a second, which reads as
+    // a shudder when only one row actually changed. Coalesce the burst into a
+    // single reload shortly after the last event.
+    let eventTimer = 0;
+    const unsubscribe = port.subscribeEvents(() => {
+      window.clearTimeout(eventTimer);
+      eventTimer = window.setTimeout(() => void reload(), 140);
+    });
     return () => {
       window.clearInterval(timer);
+      window.clearTimeout(eventTimer);
       unsubscribe();
     };
   }, [port, reload, loadSettings]);
@@ -209,8 +219,12 @@ export function GalaxyView({ port, workspaces, onClose, onError, onCountChange, 
 
   const onLaunchId = useCallback((id: string) => void act(id, "start"), [act]);
   const onRecallId = useCallback((id: string) => void act(id, "stop"), [act]);
-  const openDetail = useCallback((id: string) => { setSelectedId(id); setView("detail"); }, []);
-  const openLogs = useCallback((id: string) => { setSelectedId(id); setView("logs"); }, []);
+  // Remember where a detail/log page was opened from so 返回 goes back to that
+  // list (catalog) instead of always jumping to the star map.
+  const detailFrom = useRef<View>("home");
+  const openDetail = useCallback((id: string) => { detailFrom.current = view; setSelectedId(id); setView("detail"); }, [view]);
+  const openLogs = useCallback((id: string) => { detailFrom.current = view; setSelectedId(id); setView("logs"); }, [view]);
+  const backFromDetail = useCallback(() => setView(detailFrom.current), []);
 
   const onDetailAction = useCallback(
     (project: GalaxyProject, action: ProjectAction) => {
@@ -234,12 +248,26 @@ export function GalaxyView({ port, workspaces, onClose, onError, onCountChange, 
   const home = projects.filter((p) => p.status?.state === "stopped").length;
   const uses = projects.reduce((n, p) => n + (p.usage?.count ?? 0), 0);
 
+  // Entrance is staged: the star field shows first, the stars fade in on the
+  // canvas, then the top bar, quick rail and hint arrive one after another.
+  // The attribute drives CSS delays; it is dropped once the sequence finishes
+  // so it can replay the next time the galaxy is opened.
+  const [entering, setEntering] = useState(true);
+  useEffect(() => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setEntering(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setEntering(false), 1100);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   // Keep the sidebar badge in lock-step with this surface; report every count
   // change instead of waiting for App's slower independent poll.
   useEffect(() => { onCountChange?.(running); }, [running, onCountChange]);
 
   return (
-    <div className="studio-galaxy-view" role="dialog" aria-label="Project galaxy" aria-modal="true">
+    <div className="studio-galaxy-view" data-entering={entering ? "" : undefined} role="dialog" aria-label="Project galaxy" aria-modal="true">
       <header className="studio-galaxy-view-bar">
         <span className="studio-galaxy-view-brand">{t("星云 · Project Galaxy")}</span>
         <nav className="studio-galaxy-view-tabs" aria-label="Galaxy pages">
@@ -291,7 +319,7 @@ export function GalaxyView({ port, workspaces, onClose, onError, onCountChange, 
             onSaveSettings={(p, cfg) => void port.saveProjectConfig(p.id, cfg as unknown as Record<string, unknown>)
               .then(() => { onError?.(t("配置已保存")); return reload(); })
               .catch((e: unknown) => onError?.(String(e)))}
-            onBack={() => setView("home")}
+            onBack={backFromDetail}
           />
         )}
         {view === "logs" && selected && (
@@ -300,7 +328,7 @@ export function GalaxyView({ port, workspaces, onClose, onError, onCountChange, 
             sources={logSources.map((s) => ({ id: s.id, label: s.label, path: s.path, managed: s.managed }))}
             lines={logLines}
             onSelectSource={(s) => setLogSource(s.id)}
-            onBack={() => setView("home")}
+            onBack={backFromDetail}
           />
         )}
         {view === "settings" && (

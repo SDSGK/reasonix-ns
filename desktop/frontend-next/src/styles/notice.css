@@ -15,3 +15,7 @@
 .notice-bar .nmd { margin-top: 2px; color: var(--text); overflow-wrap: anywhere; }
 .notice-bar .nbtn { margin-top: 4px; padding: 0; border: 0; background: transparent; cursor: pointer; color: var(--text); font: var(--w-med) var(--fs-meta) var(--ui); text-decoration: underline; text-underline-offset: 3px; }
 .notice-bar .nbtn:hover { color: var(--accent); }
+/* A launch's two links sit on one line: the galaxy jump and the live address. */
+.notice-bar .nlink-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; margin-top: 3px; }
+.notice-bar .nlink { padding: 0; border: 0; background: transparent; cursor: pointer; color: var(--link); font: var(--w-med) var(--fs-meta) var(--ui); text-decoration: none; }
+.notice-bar .nlink:hover { text-decoration: underline; text-underline-offset: 3px; }

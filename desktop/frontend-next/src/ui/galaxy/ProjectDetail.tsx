@@ -11,6 +11,7 @@ interface ProjectView {
   dir?: string;
   group?: string;
   type?: string;
+  flavor?: string;
   port?: number | null;
   url?: string;
   contextPath?: string;
@@ -69,6 +70,22 @@ function isLive(v: ProjectView): boolean {
   const s = v.status?.state;
   return s === "running" || s === "starting";
 }
+// Only Java launch modes use a JDK, heap and JVM args. Front-end / client
+// projects (Vite, uni-app, Electron) ignore them, so showing those fields is
+// meaningless — hide them in the detail page.
+function isJavaish(v: ProjectView): boolean {
+  const kind = (v.flavor || v.type || "").toLowerCase();
+  if (["frontend", "uniapp", "electron", "client", "web", "webroot"].includes(kind)) return false;
+  return ["boot", "tomcat", "backend", "lib", "aggregate"].includes(kind) || !!v.jdk;
+}
+
+// The URL a running dev server actually bound, from the wire field. Prefer the
+// live port from status over a stale configured port.
+function accessURL(v: ProjectView): string {
+  if (v.url) return v.url;
+  if (v.port && v.port > 0) return `http://127.0.0.1:${v.port}${v.contextPath && v.contextPath !== "/" ? v.contextPath : ""}`;
+  return "";
+}
 function launchBlocked(v: ProjectView): string {
   if (!v.runnable) return "这个工程没有可执行的启动入口";
   if (v.status?.state === "conflict") return "端口被未纳管进程占用，控制台不会结束它";
@@ -101,6 +118,20 @@ export function ProjectDetail({ project, settings, onAction, onSaveSettings, onO
   const v = useMemo(() => view(project), [project]);
   const [draft, setDraft] = useState<ProjectSettings>(settings);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const copyURL = async () => {
+    const url = accessURL(v);
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = url; document.body.appendChild(ta); ta.select();
+      document.execCommand("copy"); ta.remove();
+    }
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1600);
+  };
   useEffect(() => setDraft(settings), [settings]);
   useEffect(() => {
     if (!menuOpen) return;
@@ -134,6 +165,13 @@ export function ProjectDetail({ project, settings, onAction, onSaveSettings, onO
           <div className="studio-galaxy-eyebrow">{t("PROJECT · 星球档案")}</div>
           <h1 className="studio-galaxy-title">{v.name}</h1>
           <p className="studio-galaxy-sub studio-galaxy-mono">{v.dir} · {v.port == null ? t("端口未分配") : `:${v.port}`}</p>
+          {live && accessURL(v) && (
+            <div className="studio-galaxy-access">
+              <span className="studio-galaxy-access-label">{t("访问地址")}</span>
+              <a className="studio-galaxy-access-url" href={accessURL(v)} target="_blank" rel="noreferrer">{accessURL(v)}</a>
+              <button className="studio-galaxy-btn" data-small="true" data-action="galaxy.detail.copy-url" onClick={() => void copyURL()}>{copied ? t("已复制") : t("复制地址")}</button>
+            </div>
+          )}
         </div>
         <div className="studio-galaxy-detail-actions">
           {onBack && <button className="studio-galaxy-btn" data-tone="ghost" onClick={onBack}>{t("← 返回")}</button>}
@@ -233,12 +271,14 @@ export function ProjectDetail({ project, settings, onAction, onSaveSettings, onO
             <input className="studio-galaxy-input" type="number" value={draft.port ?? ""} placeholder={t("未分配")}
               onChange={(e) => update("port", e.target.value === "" ? null : Number(e.target.value))} />
           </label>
-          <label className="studio-galaxy-field"><span>JDK</span><input className="studio-galaxy-input" value={draft.jdk ?? ""} onChange={(e) => update("jdk", e.target.value)} /></label>
-          <label className="studio-galaxy-field"><span>{t("最大堆 -Xmx")}</span><input className="studio-galaxy-input" value={draft.xmx ?? ""} onChange={(e) => update("xmx", e.target.value)} /></label>
-          <label className="studio-galaxy-field"><span>{t("初始堆 -Xms")}</span><input className="studio-galaxy-input" value={draft.xms ?? ""} onChange={(e) => update("xms", e.target.value)} /></label>
-          <label className="studio-galaxy-field"><span>{t("JVM 参数")}</span><input className="studio-galaxy-input" value={draft.vmArgs ?? ""} onChange={(e) => update("vmArgs", e.target.value)} /></label>
+          {isJavaish(v) && <>
+            <label className="studio-galaxy-field"><span>JDK</span><input className="studio-galaxy-input" value={draft.jdk ?? ""} onChange={(e) => update("jdk", e.target.value)} /></label>
+            <label className="studio-galaxy-field"><span>{t("最大堆 -Xmx")}</span><input className="studio-galaxy-input" value={draft.xmx ?? ""} onChange={(e) => update("xmx", e.target.value)} /></label>
+            <label className="studio-galaxy-field"><span>{t("初始堆 -Xms")}</span><input className="studio-galaxy-input" value={draft.xms ?? ""} onChange={(e) => update("xms", e.target.value)} /></label>
+            <label className="studio-galaxy-field"><span>{t("JVM 参数")}</span><input className="studio-galaxy-input" value={draft.vmArgs ?? ""} onChange={(e) => update("vmArgs", e.target.value)} /></label>
+            <label className="studio-galaxy-field"><span>{t("编译参数")}</span><input className="studio-galaxy-input" value={draft.buildArgs ?? ""} onChange={(e) => update("buildArgs", e.target.value)} /></label>
+          </>}
           <label className="studio-galaxy-field"><span>{t("程序参数")}</span><input className="studio-galaxy-input" value={draft.programArgs ?? ""} onChange={(e) => update("programArgs", e.target.value)} /></label>
-          <label className="studio-galaxy-field"><span>{t("编译参数")}</span><input className="studio-galaxy-input" value={draft.buildArgs ?? ""} onChange={(e) => update("buildArgs", e.target.value)} /></label>
           <label className="studio-galaxy-field"><span>{t("备注")}</span><input className="studio-galaxy-input" value={draft.notes ?? ""} onChange={(e) => update("notes", e.target.value)} /></label>
           <label className="studio-galaxy-field" style={{ gridColumn: "1 / -1" }}>
             <span>{t("启动前置指令")}</span>

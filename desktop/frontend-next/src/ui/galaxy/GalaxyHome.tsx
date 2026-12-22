@@ -34,11 +34,39 @@ const stateLabel = (state: string | undefined) => {
 const TYPE_LABEL: Record<string, string> = {
   boot: "Spring Boot", tomcat: "Tomcat", web: "前端", webroot: "WebRoot",
   lib: "公共库", aggregate: "Maven 聚合", unknown: "未识别", workspace: "工作区",
+  frontend: "前端", backend: "后端", client: "客户端", uniapp: "uni-app", electron: "Electron",
 };
 const TYPE_COLOR: Record<string, string> = {
   boot: "boot", tomcat: "tomcat", web: "web", webroot: "webroot", other: "other",
+  frontend: "web", backend: "boot", client: "other", uniapp: "web", electron: "other",
 };
 const clampPct = (v: number, next: number) => Math.max(0, Math.min(100, (v / next) * 100));
+
+/** The "host:port" string a person can paste into a browser to reach the
+ *  star's dev server, e.g. `localhost:2233`. Prefer the live URL when present
+ *  (a port conflict may have moved the service), otherwise the declared port. */
+function connectionOf(p: GalaxyProject): string {
+  if (p.url) {
+    try {
+      const u = new URL(p.url);
+      const host = u.hostname === "127.0.0.1" || u.hostname === "::1" ? "localhost" : u.hostname;
+      if (u.port) return `${host}:${u.port}`;
+      if (u.host) return u.host;
+    } catch { /* fall through to the declared port */ }
+  }
+  return p.port && p.port > 0 ? `localhost:${p.port}` : "";
+}
+
+/** Copy text to the clipboard with a textarea fallback for non-secure contexts. */
+async function copyText(text: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    document.execCommand("copy"); ta.remove();
+  }
+}
 
 /** The galaxy home: a star chart with a quick rail, HUD and flight ticker.
  *  Self-contained: all data and callbacks arrive through props. */
@@ -50,6 +78,7 @@ export function GalaxyHome(props: GalaxyHomeProps) {
   const [zoom, setZoom] = useState(1);
   const [flight, setFlight] = useState<{ kind: FlightKind; name: string } | null>(null);
   const [dockOpen, setDockOpen] = useState(true);
+  const [copiedConn, setCopiedConn] = useState(false);
 
   const home = projects.filter((p) => !isOrbit(p));
   const orbit = projects.filter(isOrbit);
@@ -74,6 +103,16 @@ export function GalaxyHome(props: GalaxyHomeProps) {
 
   const chosen = selected ? projects.find((p) => p.id === selected) ?? null : null;
   const active = chosen !== null && isOrbit(chosen);
+  // The connection address is the visible proof of a successful launch: show
+  // it only once the star is actually running. While starting, stopped or in
+  // port conflict, an address would be misleading (the port may not be bound).
+  const chosenConn = chosen && chosen.status?.state === "running" ? connectionOf(chosen) : "";
+  const copyConnection = async () => {
+    if (!chosenConn) return;
+    await copyText(chosenConn);
+    setCopiedConn(true);
+    window.setTimeout(() => setCopiedConn(false), 1600);
+  };
 
   const flyTo = (p: GalaxyProject) => {
     setSelected(p.id);
@@ -113,19 +152,23 @@ export function GalaxyHome(props: GalaxyHomeProps) {
   const diameters = [0, 120, 260, 410, 620, 880, 1180];
   const nextAt = thresholds[level];
 
-  const row = (p: GalaxyProject, idx?: number) => (
+  const row = (p: GalaxyProject, idx?: number) => {
+    const kind = p.flavor || p.type;
+    const label = TYPE_LABEL[kind] ?? TYPE_LABEL[p.type] ?? p.group;
+    return (
     <div className={`studio-galaxy-dock-item${p.id === selected ? " on" : ""}`} key={p.id}>
       <button type="button" className="studio-galaxy-dock-row" title={t("选中 {p0}", { p0: (p.name) })} onClick={() => flyTo(p)}>
         {idx !== undefined && idx < 9 && <span className="studio-galaxy-dock-idx">{idx + 1}</span>}
-        <i className={`studio-galaxy-dot ${TYPE_COLOR[p.type] ?? "other"}${isOrbit(p) ? " live" : ""}`} aria-hidden="true" />
+        <i className={`studio-galaxy-dot ${TYPE_COLOR[kind] ?? TYPE_COLOR[p.type] ?? "other"}${isOrbit(p) ? " live" : ""}`} aria-hidden="true" />
         <span className="studio-galaxy-dock-name">{p.name}</span>
-        <span className="studio-galaxy-dock-meta">{p.port ? `:${p.port}` : TYPE_LABEL[p.type] ?? p.group}</span>
+        <span className="studio-galaxy-dock-meta">{p.port ? `:${p.port}` : label}</span>
       </button>
       <span className="studio-galaxy-dock-quick">
         <button type="button" title={isOrbit(p) ? t("回收") : t("发射")} onClick={() => quick(p.id)}>{isOrbit(p) ? "■" : "▶"}</button>
       </span>
     </div>
-  );
+    );
+  };
 
   return (
     <div className={`studio-galaxy${dockOpen ? " dock-open" : ""}`} data-theme-pack={theme}>
@@ -245,7 +288,16 @@ export function GalaxyHome(props: GalaxyHomeProps) {
           <div className="studio-galaxy-detail-name">{chosen.name}</div>
           <div className="studio-galaxy-detail-meta">
             {stateLabel(chosen.status?.state)} · {chosen.group}
-            {chosen.port ? ` · :${chosen.port}` : ""}{t("· 使用")}{chosen.usage?.count ?? 0}{t("次")}</div>
+            {chosenConn && (
+              <>
+                {" · "}
+                <button type="button" className="studio-galaxy-conn" data-action="galaxy.connect"
+                  data-testid="galaxy-connect" title={t("点击复制连接地址")} onClick={() => void copyConnection()}>
+                  {copiedConn ? t("已复制") : chosenConn}
+                </button>
+              </>
+            )}
+            {t("· 使用")}{chosen.usage?.count ?? 0}{t("次")}</div>
           <div className="studio-galaxy-detail-buttons">
             {active ? (
               <button type="button" data-testid="galaxy-recall" onClick={() => recall(chosen)}>{t("回收")}</button>

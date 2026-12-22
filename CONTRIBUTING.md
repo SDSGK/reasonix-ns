@@ -135,10 +135,10 @@ skips the isolation guard must install the inherited home with
 The environment variable alone cannot activate a test scope. Production
 executables still use the OS account's home for shared config locks.
 
-The guard removes its scratch home on normal completion. Scratch homes are
-created under the original home, so an interrupted run can still leave
-`.reasonix-test-home-*` directories; this is separate from persistent
-config-edit locks in the real `.reasonix/locks` directory.
+The guard removes its scratch home on normal completion and on SIGINT/SIGTERM.
+Scratch homes live under the OS temp dir, never the user's home, so anything an
+interrupted run leaves behind is reclaimed by the OS; this is separate from
+persistent config-edit locks in the real `.reasonix/locks` directory.
 
 ### Code style
 

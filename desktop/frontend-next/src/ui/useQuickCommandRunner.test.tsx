@@ -20,12 +20,18 @@ const step = (command: string, patch: Partial<QuickCommandStep> = {}): QuickComm
 function harness(opts: {
   probe?: (port: number) => Promise<boolean>;
   openTerminal?: () => Promise<TerminalInfo | undefined>;
+  streamTerminal?: (id: string, onFrame: (f: { kind: string; data?: string }) => void) => { close(): void };
 } = {}) {
   const written: string[] = [];
   const open = vi.fn(async () => opts.openTerminal ? opts.openTerminal() : terminal);
   const focus = vi.fn();
+  const defaultStream = (_id: string, onFrame: (f: { kind: string; data?: string }) => void) => {
+    onFrame({ kind: "replay", data: "$ " });
+    return { close: vi.fn() };
+  };
   const port = {
     terminalInput: vi.fn(async (_id: string, data: string) => { written.push(data); }),
+    streamTerminal: vi.fn(opts.streamTerminal ?? defaultStream),
   } as unknown as AgentPort;
   const probe = vi.fn(async (p: number) => opts.probe ? opts.probe(p) : true);
   let current: ReturnType<typeof useQuickCommandRunner>;
@@ -48,7 +54,7 @@ describe("the quick-command runner", () => {
     await fire(h, command);
     expect(h.get().running).toEqual({ commandId: "c1", step: 0, total: 2 });
     await waitFor(() => expect(h.get().done).toBe("c1"));
-    expect(h.written).toEqual(["npm run dev\n", "open http://localhost:5173\n"]);
+    expect(h.written).toEqual(["npm run dev;\r", "open http://localhost:5173;\r"]);
     expect(h.get().running).toBeNull();
   });
 
@@ -61,9 +67,9 @@ describe("the quick-command runner", () => {
     ] };
     await fire(h, command);
     await new Promise((r) => setTimeout(r, 120));
-    expect(h.written).toEqual(["npm run serve\n"]); // still waiting
+    expect(h.written).toEqual(["npm run serve;\r"]); // still waiting
     up = true;
-    await waitFor(() => expect(h.written).toContain("echo done\n"), { timeout: 2000 });
+    await waitFor(() => expect(h.written).toContain("echo done;\r"), { timeout: 2000 });
   });
 
   it("stops on timeout when configured to stop", async () => {
@@ -74,7 +80,7 @@ describe("the quick-command runner", () => {
     ] };
     await fire(h, command);
     await new Promise((r) => setTimeout(r, 250));
-    expect(h.written).toEqual(["first\n"]);
+    expect(h.written).toEqual(["first;\r"]);
     expect(h.get().done).toBeNull();
   });
 
@@ -85,8 +91,8 @@ describe("the quick-command runner", () => {
       step("second"),
     ] };
     await fire(h, command);
-    await waitFor(() => expect(h.written).toContain("second\n"), { timeout: 2000 });
-    expect(h.written).toEqual(["first\n", "second\n"]);
+    await waitFor(() => expect(h.written).toContain("second;\r"), { timeout: 2000 });
+    expect(h.written).toEqual(["first;\r", "second;\r"]);
   });
 
   it("uses the chosen terminal when it still exists, otherwise opens one", async () => {
@@ -114,7 +120,39 @@ describe("the quick-command runner", () => {
     await fire(h, command);
     await act(async () => { h.get().stop(); });
     await new Promise((r) => setTimeout(r, 120));
-    expect(h.written).toEqual(["a\n"]);
+    expect(h.written).toEqual(["a;\r"]);
     expect(h.get().running).toBeNull();
+  });
+
+  it("keeps typing every step when the panel unmounts mid-run", async () => {
+    // Opening the terminal switches the workbench tab and unmounts this
+    // component. The sequence must still type all steps into the terminal.
+    const h = harness();
+    const command: QuickCommand = { id: "c7", name: "launch", terminalId: "", steps: [
+      step('export PATH="..."'), step('cd "/proj"'), step("pnpm build:host"),
+    ] };
+    await fire(h, command);
+    expect(h.written).toContain('export PATH="...";\r');
+    h.view.unmount();
+    await waitFor(() => expect(h.written).toEqual([
+      'export PATH="...";\r', 'cd "/proj";\r', "pnpm build:host;\r",
+    ]));
+  });
+
+  it("waits for a fresh shell's first frame before typing step 1", async () => {
+    let emit: (() => void) | undefined;
+    const h = harness({
+      streamTerminal: (_id, onFrame) => {
+        emit = () => onFrame({ kind: "replay", data: "$ " });
+        return { close: vi.fn() };
+      },
+    });
+    const command: QuickCommand = { id: "c8", name: "fresh", terminalId: "", steps: [step("npm run dev")] };
+    await fire(h, command);
+    await waitFor(() => expect(emit).toBeTypeOf("function"));
+    // The shell has not printed its prompt yet — nothing typed, no double echo.
+    expect(h.written).toEqual([]);
+    await act(async () => { emit!(); });
+    await waitFor(() => expect(h.written).toEqual(["npm run dev;\r"]));
   });
 });

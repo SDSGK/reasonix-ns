@@ -61,6 +61,17 @@ export function GalaxySettings({ settings, toolchain, onSave, onPreviewFolder }:
   const tool = (key: keyof GalaxyToolchain): string =>
     toolchain?.[key] === undefined ? "未检测" : toolchain[key] ? "已找到" : "缺失";
 
+  // Pick a directory from the native folder chooser; the field stays editable
+  // so a path can also be typed or pasted by hand.
+  const pickInto = (key: "tomcatHome" | "mavenHome" | "nodeHome") => async () => {
+    const chosen = await host().pickFolder(draft[key] ?? "");
+    if (chosen) patch(key, chosen);
+  };
+  const pickJdk = (name: string) => async () => {
+    const chosen = await host().pickFolder(draft.jdks?.[name] ?? "");
+    if (chosen) patchJdk(name, chosen);
+  };
+
   return (
     <section className="studio-galaxy-page" data-page="settings" aria-label={t("星云设置")}>
       <header className="studio-galaxy-head">
@@ -92,7 +103,11 @@ export function GalaxySettings({ settings, toolchain, onSave, onPreviewFolder }:
               <button className="studio-galaxy-btn" data-small="true" data-tone="danger" onClick={() => removeFolder(i)}>{t("移除")}</button>
             </div>
           ))}
-          {(draft.folders ?? []).length === 0 && <div className="studio-galaxy-empty">{t("还没有扫描文件夹。")}</div>}
+          {(draft.folders ?? []).length === 0 && (
+            <div className="studio-galaxy-empty">
+              {t("还没有扫描文件夹。工作区里的项目会自动出现在星图；若要扫描更多工程，用下方按钮添加文件夹，或在「手动添加项目」里直接填目录。")}
+            </div>
+          )}
           <button className="studio-galaxy-btn" style={{ marginTop: "var(--sp-5)" }} onClick={addFolder}>{t("+ 添加文件夹")}</button>
         </section>
 
@@ -118,18 +133,18 @@ export function GalaxySettings({ settings, toolchain, onSave, onPreviewFolder }:
           <div className="studio-galaxy-fields">
             <label className="studio-galaxy-field">
               <span>{t("Tomcat 目录")} <span className="studio-galaxy-tool-status" data-ok={toolchain?.tomcat === true}>{tool("tomcat")}</span></span>
-              <input className="studio-galaxy-input" value={draft.tomcatHome ?? ""} placeholder="Tomcat home"
-                onChange={(e) => patch("tomcatHome", e.target.value)} />
+              <span className="studio-galaxy-field-row"><input className="studio-galaxy-input" value={draft.tomcatHome ?? ""} placeholder="Tomcat home"
+                onChange={(e) => patch("tomcatHome", e.target.value)} /><PathPickBtn onPick={() => void pickInto("tomcatHome")()} /></span>
             </label>
             <label className="studio-galaxy-field">
               <span>{t("Maven 目录")} <span className="studio-galaxy-tool-status" data-ok={toolchain?.maven === true}>{tool("maven")}</span></span>
-              <input className="studio-galaxy-input" value={draft.mavenHome ?? ""} placeholder="Maven home"
-                onChange={(e) => patch("mavenHome", e.target.value)} />
+              <span className="studio-galaxy-field-row"><input className="studio-galaxy-input" value={draft.mavenHome ?? ""} placeholder="Maven home"
+                onChange={(e) => patch("mavenHome", e.target.value)} /><PathPickBtn onPick={() => void pickInto("mavenHome")()} /></span>
             </label>
             <label className="studio-galaxy-field">
               <span>{t("Node 目录")} <span className="studio-galaxy-tool-status" data-ok={toolchain?.node === true}>{tool("node")}</span></span>
-              <input className="studio-galaxy-input" value={draft.nodeHome ?? ""} placeholder="Node home"
-                onChange={(e) => patch("nodeHome", e.target.value)} />
+              <span className="studio-galaxy-field-row"><input className="studio-galaxy-input" value={draft.nodeHome ?? ""} placeholder="Node home"
+                onChange={(e) => patch("nodeHome", e.target.value)} /><PathPickBtn onPick={() => void pickInto("nodeHome")()} /></span>
             </label>
             <label className="studio-galaxy-field"><span>{t("默认 JDK")}</span>
               <select className="studio-galaxy-select" value={draft.defaultJdk ?? ""} onChange={(e) => patch("defaultJdk", e.target.value)}>
@@ -144,6 +159,7 @@ export function GalaxySettings({ settings, toolchain, onSave, onPreviewFolder }:
               <span className="studio-galaxy-pill">{name}</span>
               <input className="studio-galaxy-input" type="text" aria-label={t("{p0} 路径", { p0: (name) })} value={path}
                 onChange={(e) => patchJdk(name, e.target.value)} />
+              <PathPickBtn onPick={() => void pickJdk(name)()} />
               <span className="studio-galaxy-tool-status" data-ok={toolchain?.jdks?.[name] === true}>{toolchain?.jdks?.[name] === undefined ? t("未检测") : toolchain.jdks?.[name] ? t("已找到") : t("缺失")}</span>
               <button className="studio-galaxy-btn" data-small="true" data-tone="danger" onClick={() => removeJdk(name)}>{t("移除")}</button>
             </div>
@@ -169,13 +185,22 @@ export function GalaxySettings({ settings, toolchain, onSave, onPreviewFolder }:
   );
 }
 
+function PathPickBtn({ onPick }: { onPick: () => void }) {
+  return <button className="studio-galaxy-btn" data-small="true" type="button" data-action="galaxy.settings.pick-folder" title={t("选择文件夹…")} onClick={onPick}>{t("选择…")}</button>;
+}
+
 function AddJdk({ onAdd }: { onAdd: (name: string, path: string) => void }) {
   const [name, setName] = useState("");
   const [path, setPath] = useState("");
+  const pick = async () => {
+    const chosen = await host().pickFolder(path);
+    if (chosen) setPath(chosen);
+  };
   return (
     <div className="studio-galaxy-row" style={{ marginTop: "var(--sp-4)" }}>
       <input className="studio-galaxy-input" aria-label={t("新 JDK 名称")} placeholder={t("JDK 名称，如 17")} value={name} onChange={(e) => setName(e.target.value)} />
       <input className="studio-galaxy-input" aria-label={t("新 JDK 路径")} placeholder="/path/to/jdk" value={path} onChange={(e) => setPath(e.target.value)} />
+      <PathPickBtn onPick={() => void pick()} />
       <button className="studio-galaxy-btn" data-small="true" disabled={!name.trim() || !path.trim()}
         onClick={() => { onAdd(name.trim(), path.trim()); setName(""); setPath(""); }}>{t("+ 添加 JDK")}</button>
     </div>

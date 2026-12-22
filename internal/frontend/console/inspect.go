@@ -1,16 +1,20 @@
 package console
 
 import (
+	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 )
 
 // viteLocalPortRE pulls the port Vite actually bound from a console log. When
 // the configured port is taken Vite silently moves (2233 → 2234); the log is
-// the only source of truth for the port it really listens on.
-var viteLocalPortRE = regexp.MustCompile(`(?m)Local:\s+http://(?:localhost|127\.0\.0\.1|\[::1\]):(\d{2,5})`)
+// the only source of truth for the port it really listens on. Vite prints
+// https:// when the project enables HTTPS, so both schemes are accepted —
+// otherwise a TLS project's real port could never be recovered from the log.
+var viteLocalPortRE = regexp.MustCompile(`(?m)Local:\s+https?://(?:localhost|127\.0\.0\.1|\[::1\]):(\d{2,5})`)
 
 // InspectProject builds the true view of a directory for the galaxy: detected
 // type/port plus live status read from the process file this engine wrote at
@@ -60,6 +64,49 @@ func InspectProject(dir, runtimeRoot string) (Project, error) {
 		}
 	}
 	return p, nil
+}
+
+// InspectWorkspaceChildren finds runnable projects in the direct child
+// folders of a workspace root. Many workspaces are a small monorepo — a front
+// end, a back end and a client side by side — and each child deserves its own
+// star, classified by flavour (frontend/backend/client/uni-app/electron). The
+// workspace root itself stays the main star; these orbit around it.
+func InspectWorkspaceChildren(root, runtimeRoot string) []Project {
+	out := make([]Project, 0)
+	root = strings.TrimSpace(root)
+	if root == "" {
+		return out
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return out
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		name := entry.Name()
+		if strings.HasPrefix(name, ".") || scanSkipDirs[name] {
+			continue
+		}
+		child := filepath.Join(root, name)
+		// Only the child itself is a candidate — nested trees are the console
+		// scanner's job. A child is a project when it detects as runnable.
+		det := scanDetect(child)
+		if !scanRunnable(det.typ) {
+			continue
+		}
+		p, err := InspectProject(child, runtimeRoot)
+		if err != nil {
+			continue
+		}
+		p.Source = SourceWorkspace
+		p.Group = filepath.Base(root)
+		p.WorkspaceRoot = root
+		out = append(out, p)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Dir < out[j].Dir })
+	return out
 }
 
 // parseRuntimePort reads the last Vite "Local:" URL from a console log, so a

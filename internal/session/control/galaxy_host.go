@@ -33,8 +33,20 @@ func (h *galaxyHost) GalaxyConfigure(ctx context.Context, id, pre string) (tool.
 	return h.backend.GalaxyConfigure(ctx, id, pre)
 }
 
-func (h *galaxyHost) GalaxyStart(ctx context.Context, id string) (tool.GalaxyReceipt, error) {
-	r, err := h.backend.GalaxyStart(ctx, id)
+func (h *galaxyHost) GalaxyConfigurePatch(ctx context.Context, id string, patch tool.GalaxyConfigPatch) (tool.GalaxyProjectInfo, error) {
+	return h.backend.GalaxyConfigurePatch(ctx, id, patch)
+}
+
+func (h *galaxyHost) GalaxyStop(ctx context.Context, id string) (tool.GalaxyReceipt, error) {
+	return h.backend.GalaxyStop(ctx, id)
+}
+
+func (h *galaxyHost) GalaxyQuickCommands() ([]tool.GalaxyQuickCommand, error) {
+	return h.backend.GalaxyQuickCommands()
+}
+
+func (h *galaxyHost) GalaxyStart(ctx context.Context, id, script string) (tool.GalaxyReceipt, error) {
+	r, err := h.backend.GalaxyStart(ctx, id, script)
 	if err != nil {
 		return r, err
 	}

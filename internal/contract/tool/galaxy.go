@@ -12,9 +12,21 @@ type GalaxyProjectInfo struct {
 	Name             string `json:"name"`
 	Type             string `json:"type"`
 	Mode             string `json:"mode"`
+	Port             *int   `json:"port,omitempty"`
 	Runnable         bool   `json:"runnable"`
-	Status           string `json:"status"`
-	PreLaunchCommand string `json:"preLaunchCommand,omitempty"`
+	Status           string   `json:"status"`
+	PreLaunchCommand string   `json:"preLaunchCommand,omitempty"`
+	RunScripts       []string `json:"runScripts,omitempty"`
+}
+
+// GalaxyConfigPatch is one configure call. Pointer fields distinguish
+// "not supplied" (leave the saved override untouched) from an explicit clear
+// (preLaunchCommand = "" clears it; mode = "" clears the mode override). A nil
+// port leaves the port override untouched; a port of 0 clears it.
+type GalaxyConfigPatch struct {
+	PreLaunchCommand *string `json:"preLaunchCommand,omitempty"`
+	Mode             *string `json:"mode,omitempty"`
+	Port             *int    `json:"port,omitempty"`
 }
 
 // GalaxyCard is the jump card the host renders after a successful launch. The
@@ -39,7 +51,10 @@ type GalaxyReceipt struct {
 type GalaxyBackend interface {
 	GalaxyList(query string) ([]GalaxyProjectInfo, error)
 	GalaxyConfigure(ctx context.Context, id, preLaunch string) (GalaxyProjectInfo, error)
-	GalaxyStart(ctx context.Context, id string) (GalaxyReceipt, error)
+	GalaxyConfigurePatch(ctx context.Context, id string, patch GalaxyConfigPatch) (GalaxyProjectInfo, error)
+	GalaxyStart(ctx context.Context, id, script string) (GalaxyReceipt, error)
+	GalaxyStop(ctx context.Context, id string) (GalaxyReceipt, error)
+	GalaxyQuickCommands() ([]GalaxyQuickCommand, error)
 }
 
 // GalaxyHost is the controller side of the galaxy tool: the backend wrapped so
@@ -48,7 +63,18 @@ type GalaxyBackend interface {
 type GalaxyHost interface {
 	GalaxyList(query string) ([]GalaxyProjectInfo, error)
 	GalaxyConfigure(ctx context.Context, id, preLaunch string) (GalaxyProjectInfo, error)
-	GalaxyStart(ctx context.Context, id string) (GalaxyReceipt, error)
+	GalaxyConfigurePatch(ctx context.Context, id string, patch GalaxyConfigPatch) (GalaxyProjectInfo, error)
+	GalaxyStart(ctx context.Context, id, script string) (GalaxyReceipt, error)
+	GalaxyStop(ctx context.Context, id string) (GalaxyReceipt, error)
+	GalaxyQuickCommands() ([]GalaxyQuickCommand, error)
+}
+
+// GalaxyQuickCommand is one named sequence the model may read as a hint for
+// how a person launches a project. It is reference data, not executable here.
+type GalaxyQuickCommand struct {
+	ProjectRoot string   `json:"projectRoot"`
+	Name        string   `json:"name"`
+	Steps       []string `json:"steps"`
 }
 
 // GalaxyLink joins the galaxy tool, built with the registry, to the controller

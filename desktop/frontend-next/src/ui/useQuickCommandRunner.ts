@@ -11,6 +11,34 @@ import type { QuickCommand } from "./projectQuickCommands";
 
 const PORT_POLL_MS = 400;
 const PLAIN_STEP_MS = 350;
+const SHELL_READY_MS = 2000;
+
+/** Wait until a freshly opened shell has written its first bytes (the prompt),
+ *  so the first command is typed after the shell is listening. Writing before
+ *  the prompt makes the PTY echo the command once raw and zsh redraw it again
+ *  — the "same line twice" a person sees. Resolves on first frame, on timeout
+ *  or on abort so the sequence never hangs. The caller closes the returned
+ *  stream. */
+function waitForShell(port: AgentPort, id: string, signal: AbortSignal): Promise<void> {
+  return new Promise<void>((resolve) => {
+    let done = false;
+    let timer = 0;
+    let stream: { close(): void } | null = null;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      window.clearTimeout(timer);
+      stream?.close();
+      stream = null;
+      resolve();
+    };
+    stream = port.streamTerminal(id, (frame) => {
+      if (frame.kind === "exit" || (frame.data && (frame.kind === "replay" || frame.kind === "out"))) finish();
+    }, finish);
+    timer = window.setTimeout(finish, SHELL_READY_MS);
+    if (signal.aborted) finish();
+  });
+}
 
 export interface RunState {
   commandId: string;
@@ -47,6 +75,12 @@ export function useQuickCommandRunner({ port, terminals, openTerminal, focusTerm
   const abort = useRef<AbortController | null>(null);
   const heldTerminals = useRef(terminals);
   heldTerminals.current = terminals;
+  // The command sequence outlives this panel: opening/focusing a terminal
+  // switches the active workbench tab and unmounts this component mid-run.
+  // Aborting on unmount cut the sequence after step 1 (the launch wrote the
+  // terminal, the tab switched, step 2 was never typed). Only an explicit
+  // stop() aborts; on unmount we just suppress state writes.
+  const mounted = useRef(true);
 
   const stop = useCallback(() => {
     abort.current?.abort();
@@ -54,13 +88,16 @@ export function useQuickCommandRunner({ port, terminals, openTerminal, focusTerm
     setRunning(null);
   }, []);
 
-  useEffect(() => () => { abort.current?.abort(); }, []);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   const run = useCallback(async (command: QuickCommand) => {
     if (abort.current || !command.steps.length) return;
     const controller = new AbortController();
     abort.current = controller;
-    setDone(null);
+    if (mounted.current) setDone(null);
     const signal = controller.signal;
     // A plain timer: stopping is checked between steps (and on each port poll),
     // so an abort takes effect within one poll interval without wiring an
@@ -73,18 +110,34 @@ export function useQuickCommandRunner({ port, terminals, openTerminal, focusTerm
       // working after its terminal was closed.
       let id = command.terminalId && heldTerminals.current.some((x) => x.id === command.terminalId)
         ? command.terminalId : "";
+      let freshShell = false;
       if (!id) {
         const opened = await openTerminal();
         if (!opened || signal.aborted) return;
         id = opened.id;
+        freshShell = true;
       }
-      setActiveTerminal(id);
+      // A brand-new shell is still starting (prompt not printed). Typing the
+      // first step before that makes the line appear twice — once as raw PTY
+      // echo, once as zsh's redraw. Wait for its first output frame; a reused
+      // terminal is already ready, so skip the wait there.
+      if (freshShell) await waitForShell(port, id, signal);
+      if (signal.aborted) return;
+      if (mounted.current) setActiveTerminal(id);
 
       for (let i = 0; i < command.steps.length; i++) {
         if (signal.aborted) return;
-        setRunning({ commandId: command.id, step: i, total: command.steps.length });
+        if (mounted.current) setRunning({ commandId: command.id, step: i, total: command.steps.length });
         const item = command.steps[i];
-        await port.terminalInput(id, item.command + "\n");
+        // Two safeguards so steps never concatenate into one broken line:
+        //  - \r is the carriage return a PTY submits on (xterm's Enter sends
+        //    \r, see TerminalView.onData); \n only moves the cursor down.
+        //  - a trailing ';' terminates the command at the shell level even if
+        //    the terminal swallows the \r, so `export PATH=...` and the next
+        //    `cd ...` stay separate statements.
+        // Strip any trailing separators first so we never emit `;;`.
+        const step = item.command.replace(/[\r\n;]+$/, "");
+        await port.terminalInput(id, `${step};\r`);
         if (signal.aborted) return;
 
         if (item.waitPort) {
@@ -101,13 +154,13 @@ export function useQuickCommandRunner({ port, terminals, openTerminal, focusTerm
           await wait(PLAIN_STEP_MS);
         }
       }
-      if (!signal.aborted) setDone(command.id);
+      if (!signal.aborted && mounted.current) setDone(command.id);
     } catch (e) {
       if (!signal.aborted) onError(t("workbench.quick_command_failed", { why: String(e) }));
     } finally {
       if (abort.current === controller) {
         abort.current = null;
-        setRunning(null);
+        if (mounted.current) setRunning(null);
       }
     }
   }, [port, openTerminal, focusTerminal, onError, probe]);

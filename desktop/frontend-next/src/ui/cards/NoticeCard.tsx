@@ -33,6 +33,19 @@ const galaxyLaunch = (raw?: string): GalaxyLaunch | null => {
   }
 };
 
+// The address a launched dev server is reachable at, shown as `localhost:port`
+// so the person can tell the launch worked. The link itself goes through the
+// window's link router, which opens it in the right-hand workbench.
+function connectionLabel(url: string): string {
+  try {
+    const u = new URL(url);
+    const host = u.hostname === "127.0.0.1" || u.hostname === "::1" ? "localhost" : u.hostname;
+    return u.port ? `${host}:${u.port}` : host;
+  } catch {
+    return url;
+  }
+}
+
 // A notice whose sentence carries a stack is one line by design. When the
 // stack a provider reported is long enough to wrap, the line is clipped and
 // the full text waits for the pointer; a short one is left exactly as it is.
@@ -69,8 +82,15 @@ export function NoticeCard({ item, onSettings, onGalaxyFocus }: { item: Extract<
         {item.code === "setting_open" && onSettings && (
           <button className="nbtn" data-action="settings.section" data-value={item.detail ?? ""} onClick={() => onSettings(settingScreen(item.detail ?? ""))}>{t("chat.open_settings")}</button>
         )}
-        {launch && onGalaxyFocus && (
-          <button className="nbtn" data-action="galaxy.focus" data-value={launch.projectId} onClick={() => onGalaxyFocus(launch.projectId)}>{t("chat.view_in_galaxy", { name: launch.name })}</button>
+        {launch && (
+          <span className="nlink-row">
+            {onGalaxyFocus && (
+              <button className="nlink" data-action="galaxy.focus" data-value={launch.projectId} onClick={() => onGalaxyFocus(launch.projectId)}>{t("chat.view_in_galaxy", { name: launch.name })}</button>
+            )}
+            {launch.url && (
+              <a className="nlink" href={launch.url} title={launch.url}>{connectionLabel(launch.url)}</a>
+            )}
+          </span>
         )}
         {detail && !launch && (PERMISSION.has(item.code ?? "")
           ? <code className="nrule" title={item.text}>{item.detail}</code>

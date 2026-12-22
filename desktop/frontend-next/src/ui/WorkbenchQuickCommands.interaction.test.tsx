@@ -64,8 +64,8 @@ it("runs the steps in order and shows finished state", async () => {
   const input = vi.spyOn(port, "terminalInput").mockResolvedValue();
   await user.click(document.querySelector<HTMLButtonElement>('[data-action="workbench.quick-command.start"]')!);
   await waitFor(() => expect(input).toHaveBeenCalledTimes(2), { timeout: 3000 });
-  expect(input.mock.calls[0][1]).toBe("echo one\n");
-  expect(input.mock.calls[1][1]).toBe("echo two\n");
+  expect(input.mock.calls[0][1]).toBe("echo one;\r");
+  expect(input.mock.calls[1][1]).toBe("echo two;\r");
   await waitFor(() => expect(screen.getByText("执行完成")).toBeTruthy(), { timeout: 3000 });
 });
 

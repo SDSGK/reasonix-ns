@@ -1,4 +1,61 @@
-.changedpill-row { display: flex; justify-content: flex-end; min-width: 0; margin: -30px 0 4px; }
+.changedpill-row { display: flex; justify-content: flex-end; min-width: 0; margin: -30px 0 4px; position: relative; }
+
+/* Hovered preview of the files this conversation changed. It floats open over
+   the composer instead of swapping the whole view to the workbench, so the
+   conversation stays in place. The reader can hover into it and scroll; the
+   corner button opens the full changes in the workbench on demand. */
+.changedpill-pop {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 12;
+  width: min(420px, 92vw);
+  max-height: min(46vh, 380px);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--raised);
+  box-shadow: var(--shadow-float);
+  animation: m-card var(--m-card) var(--ease-out) both;
+  overflow: hidden;
+}
+.changedpill-pop-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font: var(--w-med) var(--fs-micro)/1.4 var(--ui);
+}
+.changedpill-pop-bar > span { flex: 1; min-width: 0; }
+.changedpill-pop-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.changedpill-pop-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  font: var(--w-reg) var(--fs-micro)/1.4 var(--mono);
+}
+.changedpill-pop-list li:hover { background: var(--overlay); }
+.changedpill-pop-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.changedpill-pop-io { flex: none; font-variant-numeric: tabular-nums; }
+.changedpill-pop-io [data-io="up"] { color: var(--add); }
+.changedpill-pop-io [data-io="down"] { color: var(--del); }
+@media (prefers-reduced-motion: reduce) { .changedpill-pop { animation: none } }
 .changedpill {
   display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-width: 0;
   height: 24px; padding: 0 12px; border-radius: 999px; cursor: pointer;

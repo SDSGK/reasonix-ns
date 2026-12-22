@@ -543,8 +543,13 @@ const Block = memo(function Block({
   const newAnswerAt = useNewAnswerAnchor();
   // While a turn is running its changes live in the floating card above the
   // input; only finished turns leave a frozen delivery card here. `tail` marks
-  // the block holding the turn still being worked on.
-  const deliveries = useMemo(() => deliveriesByReply(items, tail), [items, tail]);
+  // this block as the one still being worked on — it stays true through the
+  // thinking gaps between tools, so probing tool.running alone would flash the
+  // card on mid-turn.
+  const deliveries = useMemo(
+    () => deliveriesByReply(items, tail, tail),
+    [items, tail],
+  );
   const delivery = (id: string) => deliveries.has(id) ? <DeliveryCard files={deliveries.get(id)!} reply={rowProps.reply} /> : null;
   // Which runs of work are open, held here so re-hosting one under its sentence
   // does not close it.

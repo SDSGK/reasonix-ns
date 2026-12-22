@@ -58,8 +58,14 @@ export function deliveriesOf(items: readonly Item[]): TurnDelivery[] {
 /** The floating "this turn" card above the input. It is shown only while a
  *  turn is running: the changes roll up as they happen, and the card lifts
  *  away when the turn ends, leaving the frozen delivery card in the transcript
- *  as the record. `running` is the gate; the next turn starts a fresh cycle. */
-export function TurnDeliveries({ items, running = false }: { items: readonly Item[]; running?: boolean }) {
+ *  as the record. `running` is the gate; the next turn starts a fresh cycle.
+ *  onOpenDiff hands a file's diff to the workbench when the reader wants it out
+ *  of the way of the input. */
+export function TurnDeliveries({ items, running = false, onOpenDiff }: {
+  items: readonly Item[];
+  running?: boolean;
+  onOpenDiff?: (path: string, diff: string) => void;
+}) {
   const deliveries = deliveriesOf(items);
   const [open, setOpen] = useState(false);
   const [viewing, setViewing] = useState("");
@@ -117,6 +123,20 @@ export function TurnDeliveries({ items, running = false }: { items: readonly Ite
       )}
       {open && viewed?.diff && (
         <div className="turndeliver-diff">
+          <div className="turndeliver-diff-bar">
+            <span>{viewed.path}</span>
+            <button
+              type="button"
+              className="studio-galaxy-btn"
+              data-action="deliveries.open-in-workbench"
+              data-small="true"
+              title={t("在工作台打开改动")}
+              disabled={!onOpenDiff}
+              onClick={() => onOpenDiff?.(viewed.path, viewed.diff!)}
+            >
+              {t("侧边栏打开")}
+            </button>
+          </div>
           <DiffView diff={viewed.diff} path={viewed.path} />
         </div>
       )}

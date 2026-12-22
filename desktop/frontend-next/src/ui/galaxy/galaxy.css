@@ -172,6 +172,20 @@
   font-family: var(--mono);
   font-size: var(--fs-micro, 11px);
 }
+.studio-galaxy-conn {
+  display: inline-block;
+  margin: 0;
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm, 5px);
+  background: var(--accent-wash);
+  color: var(--accent-ink);
+  font: inherit;
+  cursor: pointer;
+  vertical-align: baseline;
+}
+.studio-galaxy-conn:hover { border-color: var(--accent); }
+.studio-galaxy-conn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .studio-galaxy-detail-buttons {
   display: flex;
   flex-wrap: wrap;
@@ -376,6 +390,28 @@
   .studio-galaxy-dock { width: min(252px, 78%); top: 96px; }
   .studio-galaxy-search { order: 3; flex-basis: 100%; margin: 0; }
   .studio-galaxy-detail { min-width: 0; width: 92%; }
+}
+
+/* Staged arrival after the star field: the top HUD fades in, the quick rail
+   slides from the left, and the bottom hint fades in last. The canvas itself
+   has no delay — its backdrop paints at once and its stars fade in on their
+   own (Engine.appear), so chrome always follows the sky. */
+@keyframes galaxy-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes galaxy-rail-in {
+  from { opacity: 0; transform: translateX(-18px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+.studio-galaxy-view[data-entering] .studio-galaxy-hud-top {
+  animation: galaxy-fade-in .42s var(--ease-out, ease-out) .34s both;
+}
+.studio-galaxy-view[data-entering] .studio-galaxy-dock {
+  animation: galaxy-rail-in .52s var(--ease-out, ease-out) .46s both;
+}
+.studio-galaxy-view[data-entering] .studio-galaxy-hud-bottom {
+  animation: galaxy-fade-in .42s var(--ease-out, ease-out) .62s both;
 }
 
 @media (prefers-reduced-motion: reduce) {

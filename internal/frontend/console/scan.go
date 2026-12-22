@@ -57,6 +57,7 @@ type scanPomInfo struct {
 // DetectProjectType and ScanProjects share a single filesystem walk.
 type scanDetectResult struct {
 	typ    ProjectType
+	flavor ProjectType
 	mode   ProjectMode
 	app    AppInfo
 	web    *WebInfo
@@ -252,6 +253,7 @@ func scanAddProject(folder Folder, anchor, dir string, projects *[]Project, used
 		Name:       filepath.Base(cleanDir),
 		Dir:        cleanDir,
 		Type:       detected.typ,
+		Flavor:     detected.flavor,
 		Runnable:   scanRunnable(detected.typ),
 		App:        detected.app,
 		Web:        detected.web,
@@ -511,6 +513,7 @@ func scanDetect(dir string) scanDetectResult {
 	if scanIsFile(pomPath) {
 		pom := scanParsePom(scanReadText(pomPath))
 		result.typ, result.mode = scanClassifyPom(pom)
+		result.flavor = TypeBackend // a Maven build is a back end
 		result.app = scanParseAppConfig(dir)
 		return result
 	}
@@ -518,6 +521,7 @@ func scanDetect(dir string) scanDetectResult {
 	if legacy := scanParseLegacy(dir); legacy != nil {
 		result.typ = TypeWebRoot
 		result.mode = ModeWebRoot
+		result.flavor = TypeFrontend
 		result.legacy = legacy
 		result.app = scanParseAppConfig(dir)
 		return result
@@ -526,10 +530,99 @@ func scanDetect(dir string) scanDetectResult {
 		result.typ = TypeWeb
 		result.mode = ModeWeb
 		result.web = web
+		result.flavor = scanPackageFlavor(dir)
 		return result
+	}
+	// A Node project without a Vite config can still be a runnable client:
+	// Electron and uni-app often ship their own dev script, not vite.config.
+	if web := scanParseNodeScript(dir); web != nil {
+		result.typ = TypeWeb
+		result.mode = ModeWeb
+		result.web = web
+		result.flavor = scanPackageFlavor(dir)
+		return result
+	}
+	// A Go service (go.mod) is a back end even though this console launches
+	// Java/Vite projects; it is a workspace star, not a console-launched one.
+	if scanIsFile(filepath.Join(dir, "go.mod")) {
+		result.flavor = TypeBackend
 	}
 	result.app = scanParseAppConfig(dir)
 	return result
+}
+
+// scanPackageFlavor reads package.json dependencies to tell a front end, a
+// client and a back end apart, and recognises uni-app and Electron. It never
+// changes the launch mode — it only names the star in the galaxy.
+func scanPackageFlavor(dir string) ProjectType {
+	pkgPath := filepath.Join(dir, "package.json")
+	if !scanIsFile(pkgPath) {
+		return TypeFrontend
+	}
+	structured := struct {
+		Dependencies    map[string]string `json:"dependencies"`
+		DevDependencies map[string]string `json:"devDependencies"`
+	}{}
+	if err := json.Unmarshal([]byte(scanReadText(pkgPath)), &structured); err != nil {
+		return TypeFrontend
+	}
+	has := func(names ...string) bool {
+		for _, n := range names {
+			if _, ok := structured.Dependencies[n]; ok {
+				return true
+			}
+			if _, ok := structured.DevDependencies[n]; ok {
+				return true
+			}
+		}
+		return false
+	}
+	switch {
+	case has("@dcloudio/uni-app", "@dcloudio/vite-plugin-uni", "@dcloudio/uni-cli-shared"):
+		return TypeUniApp
+	case has("electron", "electron-builder", "@electron/rebuild"):
+		return TypeElectron
+	case has("express", "nestjs", "@nestjs/core", "koa", "fastify", "egg", "egg-core"):
+		return TypeBackend
+	default:
+		return TypeFrontend
+	}
+}
+
+// scanParseNodeScript recognises a runnable Node project by its package.json
+// dev script alone, for frameworks (Electron, uni-app CLI) that do not ship a
+// vite.config. It mirrors scanParseWebConfig's script selection.
+func scanParseNodeScript(dir string) *WebInfo {
+	pkgPath := filepath.Join(dir, "package.json")
+	if !scanIsFile(pkgPath) {
+		return nil
+	}
+	// If a Vite config exists scanParseWebConfig already handled this dir.
+	if web := scanParseWebConfig(dir); web != nil {
+		return web
+	}
+	var pkg struct {
+		Name    string            `json:"name"`
+		Scripts map[string]string `json:"scripts"`
+	}
+	if err := json.Unmarshal([]byte(scanReadText(pkgPath)), &pkg); err != nil {
+		return nil
+	}
+	dev := ""
+	for _, name := range []string{"dev", "start", "electron:dev", "dev:h5"} {
+		if pkg.Scripts[name] != "" {
+			dev = name
+			break
+		}
+	}
+	if dev == "" {
+		return nil
+	}
+	name := pkg.Name
+	if name == "" {
+		name = filepath.Base(dir)
+	}
+	return &WebInfo{Name: name, DevScript: dev, BuildScript: "build"}
 }
 
 func scanParsePom(body string) scanPomInfo {
@@ -678,6 +771,18 @@ func scanParseWebConfig(dir string) *WebInfo {
 			break
 		}
 	}
+	// Collect every script that looks like a dev server so the model can start
+	// a specific environment (dev / test / prod) instead of always the default.
+	for name := range pkg.Scripts {
+		lower := strings.ToLower(name)
+		if lower == "build" || strings.HasPrefix(lower, "build:") || lower == "preview" || lower == "test" {
+			continue
+		}
+		if strings.HasPrefix(lower, "dev") || strings.HasPrefix(lower, "start") || strings.HasPrefix(lower, "serve") {
+			web.RunScripts = append(web.RunScripts, name)
+		}
+	}
+	slices.Sort(web.RunScripts)
 	if pkg.Scripts["build"] != "" {
 		web.BuildScript = "build"
 	} else if pkg.Scripts["build:dev"] != "" {

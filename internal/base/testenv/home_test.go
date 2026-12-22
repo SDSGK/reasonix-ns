@@ -1,10 +1,16 @@
 package testenv
 
 import (
+	"bufio"
+	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"reasonix/internal/base/testscope"
 )
@@ -37,8 +43,11 @@ func TestIsolateUserStateRedirectsAndRestoresCallerEnvironment(t *testing.T) {
 	if isolateHome == "" || isolateHome == callerHome {
 		t.Fatalf("HOME = %q, want a disposable home distinct from caller %q", isolateHome, callerHome)
 	}
-	if rel, err := filepath.Rel(callerHome, isolateHome); err != nil || filepath.IsAbs(rel) || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
-		t.Fatalf("isolated home %q is not contained by caller home %q", isolateHome, callerHome)
+	if rel, err := filepath.Rel(os.TempDir(), isolateHome); err != nil || filepath.IsAbs(rel) || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+		t.Fatalf("isolated home %q is not contained by the OS temp dir %q", isolateHome, os.TempDir())
+	}
+	if rel, err := filepath.Rel(callerHome, isolateHome); err == nil && !filepath.IsAbs(rel) && rel != ".." && !strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+		t.Fatalf("isolated home %q must not be inside the caller home %q", isolateHome, callerHome)
 	}
 	wantIsolatedEnvironment := map[string]string{
 		"HOME":               isolateHome,
@@ -119,5 +128,73 @@ func TestIsolateUserStateRestoresUnsetTestHomeAndNestedScopes(t *testing.T) {
 	}
 	if _, err := os.Stat(outer); !os.IsNotExist(err) {
 		t.Fatalf("test home remains after cleanup: %v", err)
+	}
+}
+
+// TestIsolateUserStateCleansUpOnInterrupt drives a helper process through
+// SIGTERM and verifies the scratch home is removed and the exit status is the
+// conventional 128+signal. A real signal cannot be sent to the test process
+// itself, so the guard is exercised in a child.
+func TestIsolateUserStateCleansUpOnInterrupt(t *testing.T) {
+	const helperEnv = "REASONIX_TEST_INTERRUPT_HELPER"
+	const marker = "REASONIX_TEST_HOME_PATH="
+
+	if os.Getenv(helperEnv) == "1" {
+		cleanup, err := IsolateUserState()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		stopSignals := watchInterrupt(cleanup)
+		_ = stopSignals
+		fmt.Println(marker + os.Getenv("HOME"))
+		// Sleep, not select{}, so the runtime's deadlock detector stays quiet
+		// while the parent decides when to interrupt us.
+		time.Sleep(time.Minute)
+		return
+	}
+
+	cmd := exec.Command(os.Args[0], "-test.run=^TestIsolateUserStateCleansUpOnInterrupt$")
+	cmd.Env = append(os.Environ(), helperEnv+"=1")
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd.Stderr = os.Stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if cmd.ProcessState == nil {
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+		}
+	})
+
+	home := ""
+	scanner := bufio.NewScanner(stdout)
+	for scanner.Scan() {
+		if line := scanner.Text(); strings.HasPrefix(line, marker) {
+			home = strings.TrimPrefix(line, marker)
+			break
+		}
+	}
+	if home == "" {
+		t.Fatalf("helper did not report its home (scanner err: %v)", scanner.Err())
+	}
+	if _, err := os.Stat(home); err != nil {
+		t.Fatalf("helper home %q must exist before interrupt: %v", home, err)
+	}
+
+	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	waitErr := cmd.Wait()
+	var exitErr *exec.ExitError
+	if !errors.As(waitErr, &exitErr) || exitErr.ExitCode() != 143 {
+		t.Fatalf("helper exit = %v, want signal exit 143", waitErr)
+	}
+	if _, err := os.Stat(home); !os.IsNotExist(err) {
+		t.Fatalf("scratch home %q survived SIGTERM: %v", home, err)
 	}
 }

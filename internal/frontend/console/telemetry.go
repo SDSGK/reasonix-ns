@@ -313,23 +313,30 @@ func teleSampleHeap(jstat string, pid int) *HeapUsage {
 	return teleParseJstat(string(out))
 }
 
-// teleRuntimeLogsDir returns the conventional runtime log location for the
-// project id, probing known store roots and falling back to the first.
+// teleRuntimeLogsDir returns the directory holding the managed console.log and
+// build.log for a project. Two layouts exist: the older "logs/" subdirectory
+// and the actual procSpawnDetached location (console.log written straight into
+// runtime/<id>/). Probe both so the viewer never shows an empty log page just
+// because the files landed in the runtime root.
 func teleRuntimeLogsDir(p Project) string {
 	if p.ID == "" {
 		return ""
 	}
 	roots := teleStoreRoots()
 	for _, root := range roots {
-		dir := filepath.Join(root, "runtime", filepath.FromSlash(p.ID), "logs")
-		if teleIsDir(dir) {
-			return dir
+		base := filepath.Join(root, "runtime", filepath.FromSlash(p.ID))
+		logs := filepath.Join(base, "logs")
+		if teleIsDir(logs) {
+			return logs
+		}
+		if teleIsDir(base) {
+			return base
 		}
 	}
 	if len(roots) == 0 {
 		return ""
 	}
-	return filepath.Join(roots[0], "runtime", filepath.FromSlash(p.ID), "logs")
+	return filepath.Join(roots[0], "runtime", filepath.FromSlash(p.ID))
 }
 
 func teleStoreRoots() []string {
@@ -373,7 +380,22 @@ func teleConfiguredLogDirs() []string {
 // DiscoverLogSources lists the managed console/build logs first, then the
 // most recently modified log files from configured and inferred log dirs.
 func DiscoverLogSources(p Project) []LogSource {
+	return DiscoverLogSourcesIn(p, "")
+}
+
+// DiscoverLogSourcesIn is DiscoverLogSources with an explicit console store
+// root. The window owns the real store root (which may be an isolated
+// REASONIX_HOME); env probes cannot know it, so the caller passes it to make
+// workspace stars find their runtime logs.
+func DiscoverLogSourcesIn(p Project, storeRoot string) []LogSource {
 	logsDir := teleRuntimeLogsDir(p)
+	if storeRoot != "" && p.ID != "" {
+		// The window's own store root is authoritative over env probes.
+		candidate := filepath.Join(storeRoot, "runtime", filepath.FromSlash(p.ID))
+		if teleIsDir(candidate) || logsDir == "" {
+			logsDir = candidate
+		}
+	}
 	sources := make([]LogSource, 0, 2)
 	for _, name := range []string{"console.log", "build.log"} {
 		path := filepath.Join(logsDir, name)

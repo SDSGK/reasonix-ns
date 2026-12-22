@@ -17,10 +17,21 @@
 .quick-command-done, .quick-command-progress { display: inline-flex; align-items: center; gap: 4px; color: var(--ok-ink); font: var(--w-med) var(--fs-micro) var(--ui); }
 .quick-command-progress { color: var(--accent-ink); }
 .quick-command-done .studio-icon { width: 12px; height: 12px; }
-.quick-command-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
-.quick-command-steps li { display: flex; align-items: baseline; gap: 6px; color: var(--muted); font: var(--w-reg) var(--fs-micro) var(--mono); }
+.quick-command-preview { border: 1px solid var(--hair); border-radius: var(--r-xs); padding: 6px 8px; background: var(--page); }
+.quick-command-preview > summary { cursor: pointer; color: var(--faint); font: var(--w-med) var(--fs-micro) var(--ui); list-style: none; }
+.quick-command-preview > summary::-webkit-details-marker { display: none; }
+.quick-command-preview > summary::before { content: "▸ "; }
+.quick-command-preview[open] > summary::before { content: "▾ "; }
+.quick-command-preview > summary:hover { color: var(--text); }
+.quick-command-steps { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.quick-command-steps li { display: flex; align-items: baseline; gap: 7px; color: var(--muted); font: var(--w-reg) var(--fs-micro)/1.5 var(--mono); }
+.quick-command-steps li[data-active="true"] { color: var(--accent-ink); }
+.quick-command-steps li[data-active="true"] i { color: var(--accent); font-weight: var(--w-med); }
 .quick-command-steps i { flex: none; width: 15px; color: var(--faint); font-style: normal; }
-.quick-command-steps code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Show the whole instruction, wrapped — never truncate it into an unreadable
+   ellipsis. Long PATH/cd lines are exactly what the person needs to verify. */
+.quick-command-steps code { overflow: visible; white-space: normal; word-break: break-all; user-select: text; }
+.quick-command-steps small { flex: none; color: var(--faint); }
 .quick-command-editor { border: 1px solid var(--border); border-radius: var(--r-sm); padding: 10px; background: var(--raised); display: flex; flex-direction: column; gap: 10px; }
 .quick-command-field { display: flex; flex-direction: column; gap: 4px; }
 .quick-command-field > span { color: var(--faint); font: var(--w-med) var(--fs-micro) var(--ui); }
@@ -37,6 +48,32 @@
 .step-opts span { color: var(--ghost); font: var(--w-reg) var(--fs-micro) var(--ui); }
 .step-opts input { width: 100%; padding: 4px 5px; border: 1px solid var(--hair); border-radius: var(--r-xs); background: var(--page); color: var(--text); font: var(--w-reg) var(--fs-micro) var(--ui); }
 .step-opts select { width: 100%; border-color: var(--hair); color: var(--text); }
+/* The add-step button sits between the steps list and the footer, outside
+   .quick-command-editor-actions, so it needs its own themed rule — otherwise
+   the browser paints it white in dark mode. */
+.quick-command-field > button[data-action="workbench.quick-command.step-add"] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-xs);
+  background: var(--raised);
+  color: var(--text);
+  font: var(--w-med) var(--fs-ui) var(--ui);
+  cursor: pointer;
+}
+.quick-command-field > button[data-action="workbench.quick-command.step-add"]:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.quick-command-field > button[data-action="workbench.quick-command.step-add"] .studio-icon {
+  width: 14px;
+  height: 14px;
+}
+
 .quick-command-editor-actions { display: flex; justify-content: flex-end; gap: 6px; }
 .quick-command-editor-actions button { padding: 5px 12px; border: 1px solid var(--border); border-radius: var(--r-xs); background: var(--raised); color: var(--muted); cursor: pointer; }
 .quick-command-editor-actions .primary { color: var(--text); border-color: var(--accent); }

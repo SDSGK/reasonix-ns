@@ -9,13 +9,23 @@ import { opensTurn } from "../blocks";
  *
  *  When `skipRunningTurn` is set, the last turn is dropped if it is still in
  *  flight: while a turn is running its changes are shown by the floating card
- *  above the input, and only become this frozen snapshot once the turn ends. */
-export function deliveriesByReply(items: Item[], skipRunningTurn = false): Map<string, DeliveredFile[]> {
+ *  above the input, and only become this frozen snapshot once the turn ends.
+ *
+ *  `turnRunning` is the session-level truth for whether the turn is still in
+ *  flight. When supplied it takes precedence over the tool-level `running`
+ *  probe: a turn spends long stretches thinking (no tool running) between two
+ *  tool calls, and probing tools alone would flash the frozen card on during
+ *  that gap and pull it away when the next call starts. */
+export function deliveriesByReply(items: Item[], skipRunningTurn = false, turnRunning?: boolean): Map<string, DeliveredFile[]> {
   const out = new Map<string, DeliveredFile[]>();
   // Where the last turn starts; if it is still running its files are omitted.
   let lastTurn = -1;
   for (let i = 0; i < items.length; i++) if (opensTurn(items[i])) lastTurn = i;
-  const runningLast = skipRunningTurn && lastTurn >= 0 && items.slice(lastTurn).some((it) => it.t === "tool" && it.running);
+  const runningLast = skipRunningTurn && lastTurn >= 0 && (
+    turnRunning === undefined
+      ? items.slice(lastTurn).some((it) => it.t === "tool" && it.running)
+      : turnRunning
+  );
 
   let files = new Map<string, DeliveredFile>();
   let anchor = "", call = "";

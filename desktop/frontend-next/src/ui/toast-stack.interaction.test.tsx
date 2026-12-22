@@ -21,12 +21,16 @@ afterEach(() => {
 });
 
 describe("the corner notices", () => {
-  it("stay until dismissed, however long they wait", () => {
+  it("clear themselves after the longer failure lifetime, not immediately", () => {
     vi.useFakeTimers();
     render(<ToastStack onFeedback={vi.fn()} />);
     act(() => pushToast("模型切换失败"));
-    act(() => { vi.advanceTimersByTime(10 * 60_000); });
+    // Still there well after a plain note would have gone (10s).
+    act(() => { vi.advanceTimersByTime(15_000); });
     expect(screen.getByText("模型切换失败")).toBeTruthy();
+    // Cleared once the failure lifetime (20s) elapses.
+    act(() => { vi.advanceTimersByTime(6_000); });
+    expect(screen.queryByText("模型切换失败")).toBeNull();
   });
 
   it("show at most three, each dismissed by itself", async () => {

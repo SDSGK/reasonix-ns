@@ -25,7 +25,31 @@ const (
 	TypeUnknown   ProjectType = "unknown"
 	TypeWeb       ProjectType = "web"
 	TypeWebRoot   ProjectType = "webroot"
+	// Composite-workspace flavours. A workspace often holds several sibling
+	// projects (front end, back end, client); these types name what each one
+	// is so the galaxy can tell them apart. They all launch through ModeWeb
+	// (npm run dev), so they do not change the start/stop dispatch.
+	TypeFrontend ProjectType = "frontend"
+	TypeBackend  ProjectType = "backend"
+	TypeClient   ProjectType = "client"
+	TypeUniApp   ProjectType = "uniapp"
+	TypeElectron ProjectType = "electron"
 )
+
+// CompositeRole reports the family a project type belongs to, for grouping
+// and colour in the galaxy. Known Java/Vite types are classified too.
+func CompositeRole(t ProjectType) string {
+	switch t {
+	case TypeBoot, TypeTomcat, TypeBackend:
+		return "backend"
+	case TypeWeb, TypeFrontend, TypeWebRoot, TypeUniApp:
+		return "frontend"
+	case TypeClient, TypeElectron:
+		return "client"
+	default:
+		return ""
+	}
+}
 
 // ProjectMode is a concrete launch mode; empty means not runnable.
 type ProjectMode string
@@ -127,10 +151,13 @@ type AppInfo struct {
 
 // WebInfo carries Vite project specifics.
 type WebInfo struct {
-	Port        *int   `json:"port,omitempty"`
-	DevScript   string `json:"devScript"`
-	BuildScript string `json:"buildScript"`
-	Name        string `json:"name"`
+	Port        *int     `json:"port,omitempty"`
+	DevScript   string   `json:"devScript"`
+	BuildScript string   `json:"buildScript"`
+	Name        string   `json:"name"`
+	// RunScripts lists every npm script that looks like a dev server, so a
+	// project with dev/test/prod environments can be started in the right one.
+	RunScripts  []string `json:"runScripts,omitempty"`
 }
 
 // LegacyInfo carries traditional WebRoot project specifics.
@@ -153,6 +180,10 @@ type Project struct {
 	Name             string          `json:"name"`
 	Dir              string          `json:"dir"`
 	Type             ProjectType     `json:"type"`
+	// Flavor is the finer classification of a project (frontend/backend/client,
+	// uni-app, electron) shown in the galaxy. Type remains the launch category
+	// (boot/web/...); Flavor never changes how a project starts.
+	Flavor           ProjectType     `json:"flavor,omitempty"`
 	Runnable         bool            `json:"runnable"`
 	Enabled          bool            `json:"enabled"`
 	Mode             ProjectMode     `json:"mode,omitempty"`

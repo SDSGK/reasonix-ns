@@ -3,8 +3,10 @@ package testenv
 import (
 	"fmt"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"sync"
+	"syscall"
 
 	"reasonix/internal/base/testscope"
 )
@@ -22,12 +24,14 @@ type savedEnvironment struct {
 // IsolateUserState redirects user-scoped paths and test-only config edit locks
 // to a disposable home, clearing inherited explicit path overrides. Tests may
 // override these variables for a focused scenario after this guard is installed.
+//
+// The disposable home is created under the OS temp dir, never the user's home,
+// so an interrupted run leaves scratch only where the OS reclaims it. Callers
+// that own the process (RunWithIsolatedUserState) additionally get SIGINT/SIGTERM
+// cleanup; callers inside a goleak-checked TestMain deliberately do not, because
+// a resident signal goroutine would be reported as a leak there.
 func IsolateUserState() (func(), error) {
-	originalHome, _ := os.UserHomeDir()
-	home, err := os.MkdirTemp(originalHome, ".reasonix-test-home-*")
-	if err != nil && originalHome != "" {
-		home, err = os.MkdirTemp("", "reasonix-test-home-*")
-	}
+	home, err := os.MkdirTemp("", "reasonix-test-home-*")
 	if err != nil {
 		return nil, fmt.Errorf("create isolated test home: %w", err)
 	}
@@ -96,14 +100,45 @@ func IsolateUserState() (func(), error) {
 }
 
 // RunWithIsolatedUserState runs a package test binary behind the user-state
-// isolation guard and exits with the test result.
+// isolation guard and exits with the test result. It installs a process-wide
+// signal listener so Ctrl+C/SIGTERM removes the scratch home before exit.
 func RunWithIsolatedUserState(m TestingM) {
 	cleanup, err := IsolateUserState()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+	stopSignals := watchInterrupt(cleanup)
 	exitCode := m.Run()
+	stopSignals()
 	cleanup()
 	os.Exit(exitCode)
+}
+
+// watchInterrupt routes SIGINT/SIGTERM through cleanup before exiting with the
+// conventional 128+signal status. Only process-owning callers use it: a goleak
+// TestMain would report the listener goroutine as a leak. The returned function
+// stops the listener and must be called on the normal path.
+func watchInterrupt(cleanup func()) func() {
+	ch := make(chan os.Signal, 1)
+	done := make(chan struct{})
+	signal.Notify(ch, os.Interrupt, syscall.SIGTERM)
+	go func() {
+		select {
+		case <-done:
+			return
+		case sig := <-ch:
+			cleanup()
+			signal.Stop(ch)
+			code := 128
+			if s, ok := sig.(syscall.Signal); ok {
+				code += int(s)
+			}
+			os.Exit(code)
+		}
+	}()
+	return func() {
+		signal.Stop(ch)
+		close(done)
+	}
 }

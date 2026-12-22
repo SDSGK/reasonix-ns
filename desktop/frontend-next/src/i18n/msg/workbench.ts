@@ -251,6 +251,7 @@ export const WORKBENCH: Messages = {
   "workbench.quick_command_empty": { zh: "还没有快捷指令。新增一组指令，在本项目任意会话里都能按序执行。", en: "No quick commands yet. Add a sequence you can run in order from any session of this project." },
   "workbench.quick_command_name": { zh: "指令名称", en: "Command name" },
   "workbench.quick_command_steps": { zh: "执行步骤（按顺序）", en: "Steps (in order)" },
+  "workbench.quick_command_will_run": { zh: "即将执行以下指令", en: "About to run these instructions" },
   "workbench.quick_command_step": { zh: "指令", en: "Instruction" },
   "workbench.quick_command_add_step": { zh: "添加步骤", en: "Add step" },
   "workbench.quick_command_wait_port": { zh: "等待端口", en: "Wait for port" },

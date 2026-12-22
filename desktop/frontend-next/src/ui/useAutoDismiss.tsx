@@ -6,6 +6,12 @@ import "./autodismiss.css";
  *  enough that a notice never sits in the corner demanding a click. */
 export const NOTICE_LIFETIME_MS = 10_000;
 
+// A failure stays longer than a plain note: it carries a "report this problem"
+// way out that needs time to notice and click. Twice the note lifetime is long
+// enough to read and act, short enough that a failure never parks in the corner
+// forever. The visible countdown uses the same number, so bar and timer agree.
+export const ERROR_LIFETIME_MS = 20_000;
+
 // A "got it" notice is a message, not a question: reading it is the whole
 // response it needs. Calling its dismiss on a timer gives the reader the same
 // outcome as pressing the button — the component runs its own dismiss, so a

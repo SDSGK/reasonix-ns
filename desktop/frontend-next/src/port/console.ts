@@ -34,6 +34,8 @@ export interface ConsolePort {
   getSettings(): Promise<GalaxySettings>;
   saveSettings(settings: GalaxySettings): Promise<void>;
   saveProjectConfig(id: string, config: Record<string, unknown>): Promise<void>;
+  syncQuickCommands(commands: Record<string, unknown>): Promise<void>;
+  syncWorkspaceRoots(roots: string[]): Promise<void>;
   detectToolchain(): Promise<Toolchain>;
   subscribeEvents(cb: (event: ConsoleEvent) => void): () => void;
 }
@@ -182,6 +184,14 @@ export class SseConsolePort implements ConsolePort {
 
   async saveProjectConfig(id: string, config: Record<string, unknown>): Promise<void> {
     await this.put(`${this.base}/config/${id.split("/").map(encodeURIComponent).join("/")}`, config);
+  }
+
+  async syncQuickCommands(commands: Record<string, unknown>): Promise<void> {
+    await this.put(`${this.base}/quick-commands`, commands);
+  }
+
+  async syncWorkspaceRoots(roots: string[]): Promise<void> {
+    await this.put(`${this.base}/workspace-roots`, roots);
   }
 
   async detectToolchain(): Promise<Toolchain> {

@@ -38,11 +38,11 @@ interface Palette {
 const TAU = Math.PI * 2;
 const ZOOM_MIN = 0.5;
 const ZOOM_MAX = 6;
-const HOME_MIN = 190;
-const HOME_MAX = 420;
+const HOME_MIN = 260;
+const HOME_MAX = 640;
 const GROWTH = 700;
-const ORBIT_CORE = 62;
-const ORBIT_GAP = 40;
+const ORBIT_CORE = 104;
+const ORBIT_GAP = 72;
 const ORBIT_FIRST = 6;
 const ORBIT_STEP = 4;
 const GLOW_MAX_PX = 84;
@@ -52,15 +52,15 @@ const FONT = 'Inter var, -apple-system, BlinkMacSystemFont, "PingFang SC", sans-
 
 const BASE: Record<"nebula" | "mint" | "sunset", { dark: Palette; light: Palette }> = {
   nebula: {
-    dark: { bg0: "#080b18", bg1: "#10162b", bg2: "#1b2442", dust: "#9fb6e6", arm: "#5a7cc0", orbit: "#5be0a0", text: "#eef0f6", dim: "#98a0b8", accent: "#e6b45c", good: "#7fd9a6", warn: "#f0c05a", bad: "#f07c70", boot: "#5aa0e8", tomcat: "#e59a4a", web: WEB_STAR, webroot: WEBROOT_STAR, other: "#a896ec", nebula: ["#513a8c", "#2a5a9c", "#7a3a72"] },
+    dark: { bg0: "#05070f", bg1: "#0a0e1c", bg2: "#121830", dust: "#7f93bd", arm: "#3e5787", orbit: "#4cbf8a", text: "#eef0f6", dim: "#98a0b8", accent: "#c99b4e", good: "#7fd9a6", warn: "#f0c05a", bad: "#f07c70", boot: "#4a86c0", tomcat: "#c07e3c", web: WEB_STAR, webroot: WEBROOT_STAR, other: "#8778c4", nebula: ["#2e2252", "#1a365c", "#462040"] },
     light: { bg0: "#f2f5fb", bg1: "#e4eaf6", bg2: "#d5def0", dust: "#6c81ae", arm: "#849bc4", orbit: "#1baf7a", text: "#232838", dim: "#6a7086", accent: "#8a5300", good: "#1baf7a", warn: "#a86a10", bad: "#c04a3a", boot: "#2a78d6", tomcat: "#d95926", web: "#2a78d6", webroot: "#a87820", other: "#6f5fc0", nebula: ["#c6b8ea", "#b6d2f0", "#f0c0d8"] },
   },
   mint: {
-    dark: { bg0: "#071310", bg1: "#0f211c", bg2: "#17332b", dust: "#96d0bd", arm: "#479985", orbit: "#6fe0b6", text: "#e6f0ea", dim: "#92a9a0", accent: "#cfe08a", good: "#7fd9a6", warn: "#e8c978", bad: "#ee8278", boot: "#59b9c8", tomcat: "#dfa35c", web: WEB_STAR, webroot: WEBROOT_STAR, other: "#9ad8c0", nebula: ["#2a6f8c", "#3a8f70", "#6a8f4a"] },
+    dark: { bg0: "#040c0a", bg1: "#091713", bg2: "#0f241e", dust: "#6d9a8a", arm: "#2f6b5c", orbit: "#57b892", text: "#e6f0ea", dim: "#92a9a0", accent: "#a8b96e", good: "#7fd9a6", warn: "#e8c978", bad: "#ee8278", boot: "#438f9c", tomcat: "#b87e44", web: WEB_STAR, webroot: WEBROOT_STAR, other: "#77a68f", nebula: ["#17485a", "#205a46", "#3d5a2a"] },
     light: { bg0: "#eef7f2", bg1: "#dfefe6", bg2: "#cde7d9", dust: "#5f947f", arm: "#7dae9b", orbit: "#158f68", text: "#26332d", dim: "#5d7068", accent: "#4d7020", good: "#158f68", warn: "#8a6810", bad: "#b04a3a", boot: "#227f9a", tomcat: "#b85a20", web: "#2a78d6", webroot: "#a87820", other: "#3d9878", nebula: ["#a8dcc8", "#bce8d8", "#d4e8a8"] },
   },
   sunset: {
-    dark: { bg0: "#170d14", bg1: "#291622", bg2: "#3c1e2a", dust: "#e6b4ac", arm: "#b46a76", orbit: "#f3b45e", text: "#f4ebe7", dim: "#b09a9a", accent: "#f2c86e", good: "#8fd0a0", warn: "#f2b848", bad: "#f07868", boot: "#e08a9a", tomcat: "#f0a458", web: WEB_STAR, webroot: WEBROOT_STAR, other: "#c890d0", nebula: ["#8a3a6a", "#b45a4a", "#6a4a9a"] },
+    dark: { bg0: "#0e080c", bg1: "#1a0f17", bg2: "#28131c", dust: "#a87f79", arm: "#7d4751", orbit: "#c68c44", text: "#f4ebe7", dim: "#b09a9a", accent: "#c99c4c", good: "#8fd0a0", warn: "#f2b848", bad: "#f07868", boot: "#a05f6c", tomcat: "#b87a3c", web: WEB_STAR, webroot: WEBROOT_STAR, other: "#90689a", nebula: ["#5a2446", "#783830", "#462e66"] },
     light: { bg0: "#fdf3ec", bg1: "#f8e4da", bg2: "#f0d6c8", dust: "#b07c76", arm: "#c89494", orbit: "#c07018", text: "#372924", dim: "#7a6660", accent: "#8a5000", good: "#217f50", warn: "#9a6810", bad: "#b04030", boot: "#c05a70", tomcat: "#c06420", web: "#2a78d6", webroot: "#a87820", other: "#9060a0", nebula: ["#f0c0c0", "#f2d4a8", "#dcc0ea"] },
   },
 };
@@ -74,9 +74,19 @@ const hash = (id: string, salt: string) => {
 };
 const isOrbit = (s: string) => s === "running" || s === "starting";
 
+// A project the scanner could not classify is drawn as a plain asteroid:
+// no glow, no name, a smaller body. It stays selectable so the person can
+// still configure it by hand in the galaxy. Known types (including the
+// composite front/back/client kinds) keep the full star treatment.
+const isUnrecognized = (type: string): boolean => {
+  const t = String(type ?? "").toLowerCase();
+  return t === "" || t === "unknown";
+};
+
 interface Star {
   id: string; name: string; state: string; group: string; type: string; uses: number; score: number;
   color: "boot" | "tomcat" | "web" | "webroot" | "other";
+  unrecognized: boolean;
   radius: number; heat: number; arm: number; u: number; jitterA: number; jitterR: number; avoid: number;
   ring: number; perRing: number; phase: number; seq: number; target: "home" | "orbit";
   enabled: boolean;
@@ -108,8 +118,14 @@ function paletteOf(theme: string, dark: boolean): Palette {
 function layoutOf(stars: Star[], portrait: boolean): Layout {
   const total = stars.reduce((s, p) => s + p.uses, 0);
   const homeR = HOME_MIN + (HOME_MAX - HOME_MIN) * (1 - Math.exp(-total / GROWTH));
+  // Size the orbit for ALL projects, not just the ones currently running.
+  // Basing it on the live running count made a launch/recall grow the orbit →
+  // move both galaxy centers → change bounds → shift the whole camera, which
+  // read as the background shuddering. The project set is stable across a
+  // launch, so the geometry is now stable too; running stars still fly out to
+  // the (pre-sized) rings.
   let rings = 0;
-  for (let cap = 0; cap < stars.filter((s) => s.target === "orbit").length; rings++) cap += ORBIT_FIRST + ORBIT_STEP * rings;
+  for (let cap = 0; cap < stars.length; rings++) cap += ORBIT_FIRST + ORBIT_STEP * rings;
   const orbitR = Math.max(110, ORBIT_CORE + ORBIT_GAP * rings + 38);
   if (portrait) return { home: { x: 0, y: 300 }, orbit: { x: 0, y: -330 }, homeR, orbitR, arms: 2, twist: 2.6, squash: 0.78, homeTilt: -0.32, orbitTilt: 0.38, portrait };
   const span = homeR + orbitR + 300;
@@ -124,12 +140,23 @@ function boundsOf(L: Layout): Bounds {
   return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0 };
 }
 
+/** A deep copy so the displayed layout can ease toward the target layout
+ *  without mutating it. Launching/recalling a project changes the target
+ *  layout (orbit ring count → radius → both galaxy centers → bounds); easing
+ *  the displayed copy keeps the whole background from jumping. */
+function cloneLayout(L: Layout): Layout {
+  return { ...L, home: { ...L.home }, orbit: { ...L.orbit } };
+}
+
 class Engine {
   private stars = new Map<string, Star>();
   private order: Star[] = [];
   private waves: Wave[] = [];
   private layout: Layout = layoutOf([], false);
+  private layoutView: Layout = cloneLayout(this.layout);
   private bounds: Bounds = boundsOf(this.layout);
+  private boundsView: Bounds = boundsOf(this.layoutView);
+  private layoutInit = false;
   private time = 0;
   private zoom = 1;
   private zoomGoal = 1;
@@ -148,6 +175,10 @@ class Engine {
   private selected: string | null = null;
   private highlight: Set<string> | null = null;
   private dust: Dust[] = [];
+  // Pointer trail: short-lived glints left behind by the cursor, like a
+  // falling-star wake. Screen-space so they track the pointer exactly.
+  private pointerTrail: { x: number; y: number; age: number; life: number; size: number }[] = [];
+  private lastTrailAt = 0;
   private seq = 0;
   private lastView = -1;
   // Sprite / backdrop caches (the visual weight of the original engine).
@@ -200,7 +231,7 @@ class Engine {
       if (!s) {
         s = {
           id: p.id, name: p.name, state, group: p.group ?? "", type: p.type ?? "", uses, score,
-          color: "other", radius: 4, heat: 0.5, arm: 0, u: 0.5, jitterA: 0, jitterR: 0, avoid: 0,
+          color: "other", unrecognized: isUnrecognized(p.type), radius: 4, heat: 0.5, arm: 0, u: 0.5, jitterA: 0, jitterR: 0, avoid: 0,
           ring: 0, perRing: ORBIT_FIRST, phase: 0, seq: 0, target, enabled: p.enabled !== false,
           pos: { x: 0, y: 0 }, from: { x: 0, y: 0 }, ctrl: { x: 0, y: 0 }, dest: { x: 0, y: 0 },
           ft: 0, fdur: 1, flying: false, trail: [], flash: 0, appear: 0,
@@ -210,12 +241,21 @@ class Engine {
       }
       s.state = state; s.name = p.name; s.group = p.group ?? ""; s.type = p.type ?? "";
       s.uses = uses; s.score = score; s.enabled = p.enabled !== false;
+      s.unrecognized = isUnrecognized(p.type);
+      const kind = String(p.flavor || p.type || "").toLowerCase();
       const type = String(p.type ?? "").toLowerCase();
-      s.color = type === "boot" ? "boot" : type === "tomcat" ? "tomcat" : type === "web" ? "web" : type === "webroot" ? "webroot" : "other";
-      s.radius = clamp(3 + 1.2 * Math.log2(1 + uses), 3, 9.2);
+      s.color = kind === "backend" || kind === "boot" || kind === "tomcat" ? "boot"
+        : kind === "frontend" || kind === "uniapp" || type === "web" ? "web"
+        : type === "webroot" ? "webroot" : "other";
+      // Unrecognised projects are drawn as small asteroids: a smaller body,
+      // no glow, no label. They remain clickable so the person can still open
+      // their detail page and configure them by hand.
+      s.radius = s.unrecognized
+        ? clamp(1.8 + 0.7 * Math.log2(1 + uses), 1.8, 4.2)
+        : clamp(3 + 1.2 * Math.log2(1 + uses), 3, 9.2);
       s.heat = clamp(0.4 + score / 14, 0.4, 1);
-      s.jitterA = (hash(p.id, "a") - 0.5) * 0.42;
-      s.jitterR = (hash(p.id, "r") - 0.5) * 0.12;
+      s.jitterA = (hash(p.id, "a") - 0.5) * 0.66;
+      s.jitterR = (hash(p.id, "r") - 0.5) * 0.20;
       if (s.target !== target) {
         if (target === "orbit") s.seq = ++this.seq; else s.seq = 0;
         pendingFlights.push([s, target]);
@@ -237,6 +277,14 @@ class Engine {
     }
     this.layout = layoutOf([...this.stars.values()], this.w / this.h < 0.85);
     this.bounds = boundsOf(this.layout);
+    // First paint snaps to the target; later relayouts (launch/recall changing
+    // the ring count) ease the displayed copy in frame() so the background
+    // never jumps. Keep layoutView on its current values here.
+    if (!this.layoutInit) {
+      this.layoutView = cloneLayout(this.layout);
+      this.boundsView = boundsOf(this.layoutView);
+      this.layoutInit = true;
+    }
     const orbit = [...this.stars.values()].filter((s) => s.target === "orbit").sort((a, b) => a.seq - b.seq);
     let j = 0;
     for (let ring = 0; j < orbit.length; ring++) {
@@ -272,8 +320,8 @@ class Engine {
     this.zoomGoal = clamp(Math.max(this.zoomGoal, 1.5), ZOOM_MIN, ZOOM_MAX);
     if (this.reduced) this.zoom = this.zoomGoal;
     const k = this.k();
-    this.panX = (this.bounds.cx - s.pos.x) * k;
-    this.panY = (this.bounds.cy - s.pos.y) * k;
+    this.panX = (this.boundsView.cx - s.pos.x) * k;
+    this.panY = (this.boundsView.cy - s.pos.y) * k;
     this.invalidate();
   }
   zoomLevel() { return this.zoom; }
@@ -297,10 +345,10 @@ class Engine {
   }
   private kTrue(zoom: number) {
     const s = this.safe();
-    return Math.max(0.05, Math.min(2.6, Math.min(s.w / this.bounds.w, s.h / this.bounds.h)) * zoom);
+    return Math.max(0.05, Math.min(2.6, Math.min(s.w / this.boundsView.w, s.h / this.boundsView.h)) * zoom);
   }
   private k() { return this.kTrue(this.zoom); }
-  private origin() { const k = this.k(), s = this.safe(); return { x: s.cx + this.panX - this.bounds.cx * k, y: s.cy + this.panY - this.bounds.cy * k }; }
+  private origin() { const k = this.k(), s = this.safe(); return { x: s.cx + this.panX - this.boundsView.cx * k, y: s.cy + this.panY - this.boundsView.cy * k }; }
   private screen(v: Vec) { const o = this.origin(), k = this.k(); return { x: o.x + v.x * k, y: o.y + v.y * k }; }
   private hit(x: number, y: number): Star | null {
     let best: Star | null = null, bd = Infinity;
@@ -319,7 +367,7 @@ class Engine {
     }));
   }
   private slotOf(s: Star): Vec {
-    const L = this.layout;
+    const L = this.layoutView;
     if (s.target === "orbit") {
       const r = ORBIT_CORE + ORBIT_GAP * s.ring;
       const th = s.phase + this.time * 0.22 * Math.pow(ORBIT_CORE / r, 1.5);
@@ -327,7 +375,7 @@ class Engine {
       return { x: L.orbit.x + x * Math.cos(L.orbitTilt) - y * Math.sin(L.orbitTilt), y: L.orbit.y + x * Math.sin(L.orbitTilt) + y * Math.cos(L.orbitTilt) };
     }
     const th = (s.arm * TAU) / L.arms + L.twist * s.u + s.jitterA + this.time * 0.011;
-    const r = L.homeR * (0.2 + 0.72 * Math.pow(s.u, 0.9)) * (1 + s.jitterR + s.avoid);
+    const r = L.homeR * (0.32 + 0.64 * Math.pow(s.u, 0.9)) * (1 + s.jitterR + s.avoid);
     const x = Math.cos(th) * r, y = Math.sin(th) * r * L.squash;
     return { x: L.home.x + x * Math.cos(L.homeTilt) - y * Math.sin(L.homeTilt), y: L.home.y + x * Math.sin(L.homeTilt) + y * Math.cos(L.homeTilt) };
   }
@@ -369,6 +417,38 @@ class Engine {
         active = true;
       } else this.zoom = this.zoomGoal;
     } else this.zoom = this.zoomGoal;
+
+    // Ease the displayed layout toward the target. A launch/recall changes the
+    // orbit ring count → orbitR → both galaxy centers → bounds; easing these
+    // keeps the whole background from snapping. Snap when close so we don't
+    // redraw forever on a sub-pixel difference.
+    if (this.layoutInit) {
+      const V = this.layoutView, T = this.layout;
+      const blend = this.reduced ? 1 : Math.min(1, dt * 6);
+      const near = (a: number, b: number) => Math.abs(a - b) < 0.05;
+      if (near(V.home.x, T.home.x) && near(V.home.y, T.home.y) &&
+          near(V.orbit.x, T.orbit.x) && near(V.orbit.y, T.orbit.y) &&
+          near(V.homeR, T.homeR) && near(V.orbitR, T.orbitR)) {
+        V.home.x = T.home.x; V.home.y = T.home.y;
+        V.orbit.x = T.orbit.x; V.orbit.y = T.orbit.y;
+        V.homeR = T.homeR; V.orbitR = T.orbitR;
+        V.arms = T.arms; V.twist = T.twist; V.squash = T.squash;
+        V.orbitTilt = T.orbitTilt; V.homeTilt = T.homeTilt; V.portrait = T.portrait;
+        this.boundsView = this.bounds;
+      } else {
+        V.home.x += (T.home.x - V.home.x) * blend;
+        V.home.y += (T.home.y - V.home.y) * blend;
+        V.orbit.x += (T.orbit.x - V.orbit.x) * blend;
+        V.orbit.y += (T.orbit.y - V.orbit.y) * blend;
+        V.homeR += (T.homeR - V.homeR) * blend;
+        V.orbitR += (T.orbitR - V.orbitR) * blend;
+        V.arms = T.arms; V.twist = T.twist; V.squash = T.squash;
+        V.orbitTilt = T.orbitTilt; V.homeTilt = T.homeTilt; V.portrait = T.portrait;
+        this.boundsView = boundsOf(V);
+        active = true;
+      }
+    }
+
     for (const s of this.order) {
       if (s.flying) {
         if (this.reduced) { s.flying = false; s.pos = { ...s.dest }; s.trail = []; }
@@ -380,7 +460,13 @@ class Engine {
             x: u * u * s.from.x + 2 * u * t * s.ctrl.x + t * t * s.dest.x,
             y: u * u * s.from.y + 2 * u * t * s.ctrl.y + t * t * s.dest.y,
           };
-          if (s.ft >= s.fdur) { s.flying = false; s.pos = { ...s.dest }; this.wave(s.pos.x, s.pos.y, this.starColor(s)); }
+          if (s.ft >= s.fdur) {
+            s.flying = false;
+            // Land on the current slot, not the frozen dest: the displayed
+            // layout may have eased since launch, so this avoids a final hop.
+            s.pos = this.slotOf(s);
+            this.wave(s.pos.x, s.pos.y, this.starColor(s));
+          }
           else { s.trail.push({ ...s.pos }); if (s.trail.length > 24) s.trail.shift(); active = true; }
         }
       } else if (!this.reduced) {
@@ -392,6 +478,12 @@ class Engine {
     }
     for (const w of this.waves) { w.t += dt; if (w.t < w.dur) active = true; }
     this.waves = this.waves.filter((w) => w.t < w.dur);
+    for (const g of this.pointerTrail) {
+      g.age += dt;
+      g.y += dt * 14; // a gentle downward drift, like a falling star
+      if (g.age < g.life) active = true;
+    }
+    this.pointerTrail = this.pointerTrail.filter((g) => g.age < g.life);
     this.draw();
     if (Math.round(this.zoom * 100) !== this.lastView) { this.lastView = Math.round(this.zoom * 100); this.props.onView?.(this.zoom); }
     // The dust field and galaxy core keep breathing even with no projects.
@@ -485,6 +577,8 @@ class Engine {
   }
 
   private hazeSprite(which: "home" | "orbit"): HTMLCanvasElement {
+    // Texture uses the stable target layout so easing never rebuilds sprites
+    // mid-transition; drawGalaxy scales the finished texture by layoutView.
     const L = this.layout, P = this.palette;
     const boost = this.dark ? 1 : 1.8;
     const key = `${this.dark ? "d" : "l"}|${which}|${Math.round(which === "home" ? L.homeR : L.orbitR)}|${L.arms}|${P.arm}|${P.orbit}`;
@@ -539,8 +633,10 @@ class Engine {
     return c;
   }
   private orbitRings() {
+    // Match layoutOf: pre-size the ring count to the whole project set so a
+    // launch/recall never makes rings pop in or out of the background.
     let rings = 0;
-    for (let cap = 0; cap < this.order.filter((s) => s.target === "orbit").length; rings++) cap += ORBIT_FIRST + ORBIT_STEP * rings;
+    for (let cap = 0; cap < this.order.length; rings++) cap += ORBIT_FIRST + ORBIT_STEP * rings;
     return Math.max(1, rings);
   }
 
@@ -555,7 +651,7 @@ class Engine {
   }
 
   private drawGalaxy(which: "home" | "orbit") {
-    const c = this.ctx, P = this.palette, L = this.layout, k = this.k();
+    const c = this.ctx, P = this.palette, L = this.layoutView, k = this.k();
     const center = which === "home" ? L.home : L.orbit;
     const R = (which === "home" ? L.homeR : L.orbitR) * k;
     const squash = which === "home" ? L.squash : 0.86;
@@ -564,7 +660,8 @@ class Engine {
     c.save();
     c.translate(p.x, p.y); c.rotate(tilt); c.scale(R, R * squash);
     c.globalCompositeOperation = this.dark ? "lighter" : "multiply";
-    c.globalAlpha = which === "home" ? 1 : clamp(0.4 + this.order.filter((s) => s.target === "orbit").length * 0.2, 0.4, 1);
+    // Constant per project set — a launch/recall must not flash the orbit haze.
+    c.globalAlpha = which === "home" ? 1 : clamp(0.4 + this.order.length * 0.2, 0.4, 1);
     c.drawImage(this.hazeSprite(which), -1, -1, 2, 2);
     c.restore();
     c.globalAlpha = 1; c.globalCompositeOperation = "source-over";
@@ -596,9 +693,11 @@ class Engine {
         const x = o.x + s.pos.x * k, y = o.y + s.pos.y * k;
         const gs = Math.min(r * (2.8 + 3.2 * s.heat) * (1 + s.flash * 0.9) * k, Math.max(GLOW_MAX_PX, r * k * 3.2));
         if (x < -gs || x > this.w + gs || y < -gs || y > this.h + gs) continue;
-        c.globalCompositeOperation = this.dark ? "lighter" : "source-over";
-        c.globalAlpha = a * dim * (this.dark ? 0.24 + 0.46 * s.heat : 0.3 + 0.42 * s.heat);
-        c.drawImage(this.glowSprite(color), x - gs, y - gs, gs * 2, gs * 2);
+        if (!s.unrecognized) {
+          c.globalCompositeOperation = this.dark ? "lighter" : "source-over";
+          c.globalAlpha = a * dim * (this.dark ? 0.24 + 0.46 * s.heat : 0.3 + 0.42 * s.heat);
+          c.drawImage(this.glowSprite(color), x - gs, y - gs, gs * 2, gs * 2);
+        }
         c.globalCompositeOperation = "source-over";
         c.globalAlpha = a * dim;
         const orb = r * 1.18 * k;
@@ -648,10 +747,33 @@ class Engine {
       c.globalAlpha = 1; c.strokeStyle = P.text; c.lineWidth = 1.5;
       c.beginPath(); c.arc(x, y, r * 2.8, 0, TAU); c.stroke(); c.globalAlpha = 1;
     }
-    const label = s.name, ly = y - r - 8, fs = clamp(11 * k, 10, 14), dimmed = this.highlight && !this.highlight.has(s.id);
-    c.globalAlpha = dimmed ? 0.3 : 1; c.font = `${s.id === this.selected ? 700 : 600} ${fs}px ${FONT}`; c.textAlign = "center";
-    c.lineWidth = 3; c.lineJoin = "round"; c.strokeStyle = this.dark ? "rgba(3,6,18,0.92)" : "rgba(255,255,255,0.9)"; c.strokeText(label, x, ly);
-    c.fillStyle = this.dark ? "#f2f4ff" : "#1b2140"; c.fillText(label, x, ly); c.globalAlpha = 1;
+    // An unrecognised project is an unnamed asteroid: no label. It is still
+    // selectable (the ring above) so its detail page can be opened to configure
+    // it by hand — only its name is withheld until the scanner knows it.
+    if (!s.unrecognized) {
+      const label = s.name, ly = y - r - 8, fs = clamp(11 * k, 10, 14), dimmed = this.highlight && !this.highlight.has(s.id);
+      c.globalAlpha = dimmed ? 0.3 : 1; c.font = `${s.id === this.selected ? 700 : 600} ${fs}px ${FONT}`; c.textAlign = "center";
+      c.lineWidth = 3; c.lineJoin = "round"; c.strokeStyle = this.dark ? "rgba(3,6,18,0.92)" : "rgba(255,255,255,0.9)"; c.strokeText(label, x, ly);
+      c.fillStyle = this.dark ? "#f2f4ff" : "#1b2140"; c.fillText(label, x, ly); c.globalAlpha = 1;
+    }
+  }
+
+  private drawPointerTrail() {
+    if (this.pointerTrail.length === 0) return;
+    const c = this.ctx, P = this.palette;
+    c.globalCompositeOperation = this.dark ? "lighter" : "source-over";
+    for (const g of this.pointerTrail) {
+      const t = g.age / g.life;
+      const a = (1 - t) * (this.dark ? 0.7 : 0.5);
+      // A small glint with a soft halo, fading and drifting down.
+      const r = g.size * (1 + t * 0.6);
+      c.globalAlpha = a * 0.5;
+      c.drawImage(this.glowSprite(P.accent), g.x - r * 4, g.y - r * 4, r * 8, r * 8);
+      c.globalAlpha = a;
+      c.fillStyle = this.dark ? "#fff6da" : P.accent;
+      c.beginPath(); c.arc(g.x, g.y, r, 0, TAU); c.fill();
+    }
+    c.globalAlpha = 1; c.globalCompositeOperation = "source-over";
   }
 
   private draw() {
@@ -667,6 +789,7 @@ class Engine {
     this.drawGalaxy("home");
     this.drawGalaxy("orbit");
     this.drawStars();
+    this.drawPointerTrail();
     for (const w of this.waves) {
       const p = this.screen(w), k = this.k();
       c.globalAlpha = 1 - w.t / w.dur; c.strokeStyle = w.color; c.lineWidth = 1.5;
@@ -699,6 +822,15 @@ class Engine {
   };
   onMove = (e: PointerEvent) => {
     const p = this.local(e);
+    // Leave a short-lived glint behind the cursor — a falling-star wake.
+    // Throttled by time and capped so a fast sweep cannot flood the canvas.
+    const now = performance.now();
+    if (!this.reduced && now - this.lastTrailAt > 18) {
+      this.lastTrailAt = now;
+      this.pointerTrail.push({ x: p.x, y: p.y, age: 0, life: 0.55 + Math.random() * 0.35, size: 1.2 + Math.random() * 1.6 });
+      if (this.pointerTrail.length > 64) this.pointerTrail.shift();
+      this.invalidate();
+    }
     if (this.drag && this.drag.id === e.pointerId) {
       const dx = p.x - this.drag.x, dy = p.y - this.drag.y;
       if (Math.hypot(dx, dy) > 3) this.drag.moved = true;

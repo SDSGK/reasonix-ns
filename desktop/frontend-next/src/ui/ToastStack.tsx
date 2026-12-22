@@ -8,7 +8,7 @@ import { reportProblem } from "./reportproblem";
 import { useSizeAsk } from "./SizeAsk";
 import { ToastRow } from "./ToastRow";
 import { UpdateReady } from "./UpdateReady";
-import { DismissProgress, useAutoDismiss, useDismissSeconds } from "./useAutoDismiss";
+import { DismissProgress, ERROR_LIFETIME_MS, useAutoDismiss, useDismissSeconds } from "./useAutoDismiss";
 
 const MOST_SHOWN = 3;
 
@@ -83,38 +83,7 @@ export function ToastStack({
             <NoteToast key={toast.id} toast={toast} />
           )
         ) : (
-          <ToastRow
-            kind="error"
-            role="alert"
-            key={toast.id}
-            actions={
-              <>
-                {!FEEDBACK_RETIRED && (
-                  <button
-                    className="act ghost"
-                    data-action="toast.report"
-                    onClick={() => {
-                      reportProblem(toast.text);
-                      onFeedback();
-                      dismissToast(toast.id);
-                    }}
-                  >
-                    {t("app.report_this_problem")}
-                  </button>
-                )}
-                <button
-                  className="act ghost"
-                  data-action="toast.dismiss"
-                  data-target={String(toast.id)}
-                  onClick={() => dismissToast(toast.id)}
-                >
-                  {t("common.got_it")}
-                </button>
-              </>
-            }
-          >
-            {toast.text}
-          </ToastRow>
+          <ErrorToast key={toast.id} toast={toast} onFeedback={onFeedback} />
         ),
       )}
     </div>
@@ -151,6 +120,52 @@ function NoteToast({ toast }: { toast: Toast }) {
       }
     >
       <>{toast.text}<DismissProgress /></>
+    </ToastRow>
+  );
+}
+
+// A failure tells the reader something went wrong and offers a way to report
+// it. It stays longer than a plain note so the report button can be found, then
+// clears itself — leaving it in the corner forever only stacks up stale errors.
+// The countdown bar and number run on the same lifetime as the timer.
+function ErrorToast({ toast, onFeedback }: { toast: Toast; onFeedback: () => void }) {
+  const dismiss = () => dismissToast(toast.id);
+  useAutoDismiss(true, dismiss, ERROR_LIFETIME_MS);
+  const left = useDismissSeconds(true, ERROR_LIFETIME_MS);
+  return (
+    <ToastRow
+      kind="error"
+      role="alert"
+      actions={
+        <>
+          {!FEEDBACK_RETIRED && (
+            <button
+              className="act ghost"
+              data-action="toast.report"
+              onClick={() => {
+                reportProblem(toast.text);
+                onFeedback();
+                dismiss();
+              }}
+            >
+              {t("app.report_this_problem")}
+            </button>
+          )}
+          <span className="toast-countdown" data-action="toast.countdown" data-target={String(toast.id)}>
+            {left}s
+          </span>
+          <button
+            className="act ghost"
+            data-action="toast.dismiss"
+            data-target={String(toast.id)}
+            onClick={dismiss}
+          >
+            {t("common.got_it")}
+          </button>
+        </>
+      }
+    >
+      <>{toast.text}<DismissProgress ms={ERROR_LIFETIME_MS} /></>
     </ToastRow>
   );
 }

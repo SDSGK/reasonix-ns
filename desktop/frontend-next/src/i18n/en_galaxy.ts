@@ -221,4 +221,9 @@ export const EN_GALAXY: Record<string, string> = {
   "没有匹配的日志": "No matching logs",
   "等待日志输出…": "Waiting for log output…",
   "请选择一个日志源": "Select a log source",
+  "选择…": "Browse…",
+  "访问地址": "Access URL",
+  "复制地址": "Copy URL",
+  "点击复制连接地址": "Click to copy the connection address",
+  "还没有扫描文件夹。工作区里的项目会自动出现在星图；若要扫描更多工程，用下方按钮添加文件夹，或在「手动添加项目」里直接填目录。": "No scan folders yet. Workspace projects appear on the map automatically; to scan more, add a folder below or type a directory under “Add project”.",
 };

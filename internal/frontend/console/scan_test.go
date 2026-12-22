@@ -3,6 +3,7 @@ package console
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -262,5 +263,27 @@ func TestScanProjectsExtraProjectAndSlug(t *testing.T) {
 	}
 	if p.Type != TypeWebRoot || !p.Runnable {
 		t.Fatalf("extra project type = %q runnable=%v", p.Type, p.Runnable)
+	}
+}
+
+func TestScanWebRunScripts(t *testing.T) {
+	dir := t.TempDir()
+	pkg := `{"name":"app","scripts":{"dev":"vite","dev:test":"vite --mode test","dev:prod":"vite --mode production","build":"vite build","test":"vitest","preview":"vite preview"}}`
+	if err := os.WriteFile(filepath.Join(dir, "package.json"), []byte(pkg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "vite.config.ts"), []byte("export default {}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	web := scanParseWebConfig(dir)
+	if web == nil {
+		t.Fatal("scanParseWebConfig returned nil")
+	}
+	want := []string{"dev", "dev:prod", "dev:test"}
+	if !reflect.DeepEqual(web.RunScripts, want) {
+		t.Fatalf("RunScripts = %v, want %v", web.RunScripts, want)
+	}
+	if web.DevScript != "dev" {
+		t.Fatalf("DevScript = %q, want dev", web.DevScript)
 	}
 }

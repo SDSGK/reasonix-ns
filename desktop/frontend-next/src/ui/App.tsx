@@ -19,6 +19,7 @@ import { Nav } from "./Nav";
 import { GalaxyView } from "./galaxy/GalaxyView";
 import { swapping } from "./swap";
 import { SseConsolePort } from "../port/console";
+import { quickCommands } from "./projectQuickCommands";
 import { useTreeWindow, type TreePaging } from "./treewindow";
 import { useNavRail } from "./navrail";
 import { feedbackEntryTab } from "./feedbackentry";
@@ -159,6 +160,19 @@ export function App({ hub }: { hub: HubPort }) {
   const [galaxyRunning, setGalaxyRunning] = useState(0);
   const [galaxyFocusRequest, setGalaxyFocusRequest] = useState<{ id: string; nonce: number } | null>(null);
   const consolePort = useMemo(() => new SseConsolePort(), []);
+  // Mirror the browser-local quick commands into the console store so the
+  // model can read them (galaxy op=quick_list) as a hint for launching. The
+  // localStorage copy stays authoritative; sync failures are silent.
+  useEffect(() => {
+    const sync = () => void consolePort.syncQuickCommands(quickCommands.all() as unknown as Record<string, unknown>).catch(() => {});
+    sync();
+    return quickCommands.subscribe(sync);
+  }, [consolePort]);
+  // Sync the workspace roots so the model's galaxy op=list includes workspace
+  // stars (which are not in the console scan) alongside scanned projects.
+  useEffect(() => {
+    void consolePort.syncWorkspaceRoots(tree.map((w) => w.root)).catch(() => {});
+  }, [consolePort, tree]);
   const find = useFindAsk(settings, setSettings);
   const [feedback, setFeedback] = useState<FeedbackTab | null>(null);
   const [feedbackUnread, setFeedbackUnread] = useState(0);

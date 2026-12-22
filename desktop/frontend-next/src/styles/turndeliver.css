@@ -1,22 +1,29 @@
-/* The turn's own deliveries above the input box. While the turn is running it
-   is a floating card — lifted off the surface with a shadow, so it reads as a
-   companion to the input rather than a line inside it. The counts roll as
-   files change. When the turn ends this card lifts away and the same files
-   appear as a frozen delivery card in the transcript. */
+/* The turn's own deliveries, hovered above the input like the plan strip is.
+   It is position:absolute so it never grows the composer — the input box keeps
+   its height whether the card is collapsed or showing a diff. The card lifts
+   away when the turn ends, leaving the frozen delivery card in the transcript. */
 
 .turndeliver {
-  margin: 0 0 6px;
-  border: 1px solid var(--line);
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 9; /* above the plan strip (7) and its body (8) */
+  margin: 0;
+  border: 1px solid var(--border);
   border-radius: var(--r-md);
-  overflow: hidden;
-}
-
-.turndeliver[data-live] {
-  border-color: var(--border);
   background: var(--float);
   box-shadow: var(--shadow-float);
-  margin: 0 6px 8px;
   animation: turndeliver-lift var(--m-card) var(--ease-out) both;
+  max-height: min(60vh, 520px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* With a plan strip in the same slot, hover one tier above it. The summary bar
+   is 32px tall at +8px, so +8px more clears it. */
+.pane[data-plan] .turndeliver {
+  bottom: calc(100% + 48px);
 }
 
 @keyframes turndeliver-lift {
@@ -68,8 +75,6 @@
   margin: 0;
   padding: 4px 0;
   border-top: 1px solid var(--line);
-  max-height: 40vh;
-  overflow: auto;
 }
 
 .turndeliver-list li {
@@ -107,8 +112,37 @@ button.turndeliver-file[data-active] {
   font-size: var(--fs-micro);
 }
 
+/* The diff flies out as its own hovered surface, to the side of the file list,
+   instead of expanding in place and covering everything above the input. */
 .turndeliver-diff {
   border-top: 1px solid var(--line);
-  max-height: 50vh;
+  max-height: min(50vh, 420px);
   overflow: auto;
+  position: relative;
+}
+
+.turndeliver-diff-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  background: var(--raised);
+  border-bottom: 1px solid var(--line);
+}
+
+.turndeliver-diff-bar span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font: var(--w-med) var(--fs-micro)/1.4 var(--mono);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .turndeliver { animation: none }
 }

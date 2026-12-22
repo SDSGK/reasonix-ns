@@ -137,6 +137,70 @@ type consoleConfigPort interface {
 	SaveProjectConfig(id string, cfg console.ProjectConfig) error
 }
 
+// consoleQuickCommandsPort exposes the quick-command mirror the desktop syncs
+// here so the model can read them as launch reference.
+type consoleQuickCommandsPort interface {
+	SaveQuickCommands(cmds map[string][]console.QuickCommand) error
+}
+
+// consoleWorkspaceRootsPort exposes the workspace list the desktop syncs so
+// the model's galaxy op=list can include workspace stars (not just scanned
+// console projects).
+type consoleWorkspaceRootsPort interface {
+	SaveWorkspaceRoots(roots []string) error
+}
+
+// putWorkspaceRoots receives the desktop's workspace roots. Window-only write.
+func (c *ConsoleRoutes) putWorkspaceRoots(w http.ResponseWriter, r *http.Request) {
+	if !c.requireRuntime(w) {
+		return
+	}
+	port, ok := c.runtime.(consoleWorkspaceRootsPort)
+	if !ok || consoleAccessOf(r).DeviceID != "" {
+		refuse(w, http.StatusNotFound, codeDeviceHostOnly, "workspace roots are window-only", nil)
+		return
+	}
+	defer r.Body.Close()
+	var roots []string
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&roots); err != nil {
+		badBody(w)
+		return
+	}
+	if err := port.SaveWorkspaceRoots(roots); err != nil {
+		refuse(w, http.StatusBadRequest, codeConsoleActionFail, err.Error(), nil)
+		return
+	}
+	writeJSON(w, struct {
+		OK bool `json:"ok"`
+	}{OK: true})
+}
+
+// putQuickCommands receives the browser's quick-command table (keyed by
+// workspace root) and stores it read-only for the model. Window-only write.
+func (c *ConsoleRoutes) putQuickCommands(w http.ResponseWriter, r *http.Request) {
+	if !c.requireRuntime(w) {
+		return
+	}
+	port, ok := c.runtime.(consoleQuickCommandsPort)
+	if !ok || consoleAccessOf(r).DeviceID != "" {
+		refuse(w, http.StatusNotFound, codeDeviceHostOnly, "quick commands are window-only", nil)
+		return
+	}
+	defer r.Body.Close()
+	var cmds map[string][]console.QuickCommand
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&cmds); err != nil {
+		badBody(w)
+		return
+	}
+	if err := port.SaveQuickCommands(cmds); err != nil {
+		refuse(w, http.StatusBadRequest, codeConsoleActionFail, err.Error(), nil)
+		return
+	}
+	writeJSON(w, struct {
+		OK bool `json:"ok"`
+	}{OK: true})
+}
+
 // putProjectConfig saves one project's run overrides. Window-only.
 func (c *ConsoleRoutes) putProjectConfig(w http.ResponseWriter, r *http.Request) {
 	if !c.requireRuntime(w) {

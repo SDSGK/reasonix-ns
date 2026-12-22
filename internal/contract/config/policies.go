@@ -8,6 +8,13 @@ const ToolBatchPolicy = `Tool calls in one reply are run together, so calls that
 
 const WorkPracticePolicy = `Work practices: when the request or a linked discussion names a specific approach or expected behavior, implement exactly that; if you believe a different approach is better, state the trade-off explicitly instead of silently substituting it. Keep scratch work (repro scripts, probes, generated output) out of the repository — write it under $TMPDIR, which is yours for the session, or clean up before finishing — and review the final diff before declaring done: only the intended changes, no leftovers, and no known regressions. Scale verification to the change: reproduce the problem and run the most relevant focused tests.`
 
+// ProjectLaunchPolicy is appended to every system prompt so a request to start
+// a project goes through the galaxy, which owns the process and can recall it.
+// It is a direct prompt rule because the galaxy tool is deferred behind
+// use_capability while bash is direct — without this the model reaches for the
+// shell and starts a server the galaxy cannot see or stop.
+const ProjectLaunchPolicy = `Starting a project: when the user asks to start, run or launch a project, open a dev server, or says 启动项目, do not run the dev server in bash (no npm run dev / pnpm dev / go run as the actual launch). Instead call use_capability to reach tool:galaxy: first op=list to find the project id, then op=start to launch it. The galaxy owns the process so the user can recall it from the star map, see its live port and PID, and get a clickable card. If the project is missing from op=list or has no runnable entry, ask the user rather than starting it in the shell. A one-off diagnostic command in bash is fine; the launch itself must be galaxy op=start. To stop or recall a project, use galaxy op=stop with its id — never kill PIDs with lsof/pkill/kill in bash; the galaxy owns the whole process chain and stops it cleanly. op=list reports runScripts (dev/start/serve scripts from package.json); when a project has several environments, pick the script from the conversation context (dev/test/prod) and pass it as op=start's script argument, asking the person if unclear.`
+
 // OfflineEnvironmentNote describes an explicitly declared offline deployment.
 const OfflineEnvironmentNote = `This environment has no outbound network access: web requests and package installs will fail with proxy or connection errors. Do not retry them or look for a working proxy — answer from local sources such as the repository contents, git history, and code search.`
 

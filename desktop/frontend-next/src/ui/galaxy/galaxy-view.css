@@ -148,3 +148,15 @@
     width: 100%;
   }
 }
+
+/* Staged entrance: the star field (canvas) shows first, its stars fade in,
+   then the navigation chrome arrives. Each surface is delayed relative to the
+   one before it so opening the galaxy reads as one build-up, not a single
+   cross-fade. data-entering is dropped after the sequence so it can replay. */
+@keyframes galaxy-bar-in {
+  from { opacity: 0; transform: translateY(-10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.studio-galaxy-view[data-entering] .studio-galaxy-view-bar {
+  animation: galaxy-bar-in .44s var(--ease-out, ease-out) .30s both;
+}

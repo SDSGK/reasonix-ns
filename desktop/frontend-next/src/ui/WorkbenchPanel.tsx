@@ -198,7 +198,9 @@ export function WorkbenchPanel({
     if (!askedRun || !shown || ranNonce.current === askedRun.nonce) return;
     ranNonce.current = askedRun.nonce;
     void terminals.open(askedRun.shell || undefined).then((info) => {
-      if (info) void port.terminalInput(info.id, askedRun.code.endsWith("\n") ? askedRun.code : `${askedRun.code}\n`).catch((e) => setFailed(reason(e)));
+      // A PTY submits a command on \r (what xterm's Enter sends), not \n —
+      // a trailing \n only moves the cursor and leaves the command unrun.
+      if (info) void port.terminalInput(info.id, `${askedRun.code.replace(/[\r\n]+$/, "")}\r`).catch((e) => setFailed(reason(e)));
     });
   }, [askedRun?.nonce, shown]); // eslint-disable-line react-hooks/exhaustive-deps
   // Showing a file where it lives needs a shell on the kernel's own machine.

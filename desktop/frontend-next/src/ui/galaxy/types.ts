@@ -4,7 +4,7 @@
 
 export type ProjectSource = "console" | "workspace";
 export type ProjectState = "stopped" | "starting" | "running" | "conflict";
-export type ProjectType = "boot" | "tomcat" | "lib" | "aggregate" | "unknown" | "web" | "webroot";
+export type ProjectType = "boot" | "tomcat" | "lib" | "aggregate" | "unknown" | "web" | "webroot" | "frontend" | "backend" | "client" | "uniapp" | "electron";
 export type ProjectMode = "tomcat" | "boot" | "web" | "webroot";
 export type JobAction = "start" | "stop" | "restart" | "build" | "quick";
 export type JobStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled";
@@ -71,6 +71,8 @@ export interface GalaxyWebInfo {
   devScript: string;
   buildScript: string;
   name: string;
+  /** package.json dev/start/serve scripts — one project may have several environments. */
+  runScripts?: string[];
 }
 
 export interface GalaxyLegacyInfo {
@@ -105,6 +107,8 @@ export interface GalaxyProject {
   name: string;
   dir: string;
   type: ProjectType | string;
+  /** Finer classification for composite workspaces (frontend/backend/client/uniapp/electron). */
+  flavor?: ProjectType | string;
   enabled: boolean;
   runnable: boolean;
   mode?: ProjectMode | string;
