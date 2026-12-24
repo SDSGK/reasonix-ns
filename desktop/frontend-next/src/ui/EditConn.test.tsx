@@ -49,6 +49,48 @@ it("keeps vision capability discovered while refreshing a saved source", async (
   expect(editProvider).toHaveBeenCalledWith(expect.objectContaining({ vision: [visionModel] }));
 });
 
+it("unlocks image buttons for newly discovered models before the first save", async () => {
+  const discovered = "MiniMax-M2.5";
+  const editProvider = vi.fn(async () => {});
+  const port = {
+    checkProvider: vi.fn(async () => ({
+      ok: true,
+      models: [discovered],
+      vision: [],
+      visionSettable: [discovered],
+    })),
+    editProvider,
+  } as unknown as Port;
+  const entry: ProviderEntry = {
+    name: "minimax",
+    kind: "openai",
+    baseUrl: "https://api.minimaxi.com/v1",
+    models: ["MiniMax-M3.1-Flash"],
+    default: "MiniMax-M3.1-Flash",
+    hasKey: true,
+    inUse: false,
+    preset: false,
+    canSetVision: true,
+    visionModels: [],
+    visionSettable: ["MiniMax-M3.1-Flash"],
+  };
+
+  render(<EditConn entry={entry} port={port} busy="" setBusy={() => {}} onDone={() => {}} onRevert={() => {}} />);
+  await userEvent.click(screen.getByRole("button", { name: "从服务商读取可用模型" }));
+
+  const modelName = await screen.findByText(discovered);
+  const row = modelName.closest(".mline") as HTMLElement;
+  await userEvent.click(within(row).getByRole("checkbox"));
+  const vision = within(row).getByRole("button", { name: `${discovered} 的图片输入` });
+  expect((vision as HTMLButtonElement).disabled).toBe(false);
+  await userEvent.click(vision);
+  expect(vision.getAttribute("aria-pressed")).toBe("true");
+
+  await userEvent.click(screen.getByRole("button", { name: "保存" }));
+  await waitFor(() => expect(editProvider).toHaveBeenCalled());
+  expect(editProvider).toHaveBeenCalledWith(expect.objectContaining({ vision: [discovered] }));
+});
+
 it("keeps an exact unlisted model id and verifies it independently of the catalog", async () => {
   const hidden = "deepseek-preview-private-202609";
   const editProvider = vi.fn(async () => {});

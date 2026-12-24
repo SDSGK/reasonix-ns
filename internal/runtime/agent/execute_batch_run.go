@@ -27,6 +27,8 @@ type batchRun struct {
 	startedAt []int64
 
 	surfaceWriters []bool
+	// Project files changed by bash calls (scripts included), by call index.
+	bashFiles [][]delivery.File
 
 	completedStepInBatch bool
 	cancelled            bool
@@ -51,7 +53,28 @@ func (r *batchRun) executeCall(i int) {
 		r.results[i] = output
 		return
 	}
+	// Bash can run a script that edits project files; diff git's working tree
+	// around the call so those files reach the delivery card.
+	isBash := r.calls[i].ResolvedName == "bash" || r.calls[i].Name == "bash"
+	var bashBefore gitStatusSnapshot
+	if isBash && r.agent.svc.changes != nil {
+		bashBefore = snapshotGitStatus(r.ctx, r.agent.svc.changes.root)
+		r.agent.svc.changes.captureBaseline(bashBefore.paths())
+	}
 	r.outcomes[i] = r.agent.executeOne(r.ctx, r.turn, r.calls[i])
+	var bashFiles []delivery.File
+	if isBash && r.outcomes[i].errMsg == "" && bashBefore != nil {
+		after := snapshotGitStatus(r.ctx, r.agent.svc.changes.root)
+		touched := changedGitPaths(bashBefore, after)
+		bashFiles = bashDeliveries(r.agent.svc.changes, bashBefore, touched)
+		if len(bashFiles) > 0 {
+			if len(r.bashFiles) == 0 {
+				r.bashFiles = make([][]delivery.File, len(r.calls))
+			}
+			r.bashFiles[i] = bashFiles
+			r.agent.svc.changes.publish(r.agent.svc.sink)
+		}
+	}
 	if p := r.outcomes[i].preview; p != nil {
 		r.calls[i].Diff, r.calls[i].Added, r.calls[i].Removed = p.Diff, p.Added, p.Removed
 	}
@@ -222,6 +245,9 @@ func (r *batchRun) emitCards(ctx context.Context) {
 			manifest = o.rawOutput
 		}
 		tr.Deliveries = delivery.Decode(c.ResolvedName, c.CapabilityID, o.errMsg != "" || !o.executed || o.blocked, manifest)
+		if i < len(r.bashFiles) {
+			tr.Deliveries = append(tr.Deliveries, r.bashFiles[i]...)
+		}
 		// The conversation's own net of changes rides with the delivery, so a
 		// card can say what it changed without asking the filesystem what it
 		// looks like now.

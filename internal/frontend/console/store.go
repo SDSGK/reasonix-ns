@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"reasonix/internal/base/fileutil"
@@ -56,7 +57,11 @@ type Settings struct {
 	ExtraProjects     []string          `json:"extraProjects"`
 	TomcatHome        string            `json:"tomcatHome"`
 	MavenHome         string            `json:"mavenHome"`
+	// MavenHomes / NodeHomes list every installation on this machine; the
+	// singular fields above say which one is currently selected.
+	MavenHomes        []string          `json:"mavenHomes,omitempty"`
 	NodeHome          string            `json:"nodeHome"`
+	NodeHomes         []string          `json:"nodeHomes,omitempty"`
 	JDKs              map[string]string `json:"jdks"`
 	DefaultJDK        string            `json:"defaultJdk"`
 	DefaultVMArgs     string            `json:"defaultVmArgs"`
@@ -123,7 +128,9 @@ func DefaultSettings() Settings {
 		ExtraProjects:     []string{},
 		TomcatHome:        "",
 		MavenHome:         "",
+		MavenHomes:        []string{},
 		NodeHome:          "",
+		NodeHomes:         []string{},
 		JDKs:              map[string]string{},
 		DefaultJDK:        defaultJdk,
 		DefaultVMArgs:     defaultVMArgs,
@@ -222,6 +229,20 @@ func (s *Store) LoadSettings() (Settings, error) {
 	}
 	if set.JDKs == nil {
 		set.JDKs = map[string]string{}
+	}
+	if set.MavenHomes == nil {
+		set.MavenHomes = []string{}
+	}
+	if set.NodeHomes == nil {
+		set.NodeHomes = []string{}
+	}
+	// A hand-edited file may name a current home but not list it; keep the two
+	// in sync so the picker always shows the active installation.
+	if set.MavenHome != "" && !slices.Contains(set.MavenHomes, set.MavenHome) {
+		set.MavenHomes = append([]string{set.MavenHome}, set.MavenHomes...)
+	}
+	if set.NodeHome != "" && !slices.Contains(set.NodeHomes, set.NodeHome) {
+		set.NodeHomes = append([]string{set.NodeHome}, set.NodeHomes...)
 	}
 	return set, nil
 }

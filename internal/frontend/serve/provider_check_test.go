@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -588,5 +589,18 @@ func TestCheckProviderRefusesAnUnsupportedDraftKind(t *testing.T) {
 	_ = json.NewDecoder(resp.Body).Decode(&reason)
 	if resp.StatusCode != http.StatusBadRequest || reason.Code != "provider.kind_unsupported" {
 		t.Fatalf("status %d code %q, want 400 provider.kind_unsupported", resp.StatusCode, reason.Code)
+	}
+}
+
+func TestVisionSettableForCheckFollowsTheDraftEndpoint(t *testing.T) {
+	models := []string{"MiniMax-M2.5", "MiniMax-M3.1-Flash"}
+	got := visionSettableForCheck("https://api.minimaxi.com/v1", models)
+	if !slices.Equal(got, models) {
+		t.Fatalf("custom endpoint settable = %v, want all %v", got, models)
+	}
+	// DeepSeek refuses image input for its ordinary chat models, so the check
+	// must not unlock a manual image flag for them.
+	if got := visionSettableForCheck("https://api.deepseek.com", []string{"deepseek-chat", "deepseek-reasoner"}); len(got) != 0 {
+		t.Fatalf("deepseek chat settable = %v, want none", got)
 	}
 }

@@ -175,7 +175,7 @@ export function ToolCard({
   // Showing that count is the difference between a card that is visibly filling
   // and one that sits blank until the whole file arrives at once.
   const streaming = running && !tool.args && (tool.argChars ?? 0) > 0;
-  const arg = tool.name === "todo_write" ? "" : streaming ? `${tokens(tool.argChars!)} 字符` : shortArgs(tool.args ?? "");
+  const arg = tool.name === "todo_write" ? "" : streaming ? t("chat.tool_streaming_args", { n: tokens(tool.argChars!) }) : shortArgs(tool.args ?? "");
   // The command the call ran, in full: the row beside it shows a fragment of
   // it, and the clipboard is where the whole line belongs.
   const command = categoryOf(shown) === "bash" || tool.execution?.kind === "shell" ? commandOf(tool.args) : "";

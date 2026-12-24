@@ -26,42 +26,51 @@ func InspectProject(dir, runtimeRoot string) (Project, error) {
 		return p, err
 	}
 	rd := filepath.Join(runtimeRoot, "runtime", filepath.FromSlash(p.ID))
+	// Prefer the port the app really bound, then recorded, then configured.
+	// This also recognises an external service: no process.json, but a socket.
+	port := 0
+	if real, ok := parseRuntimePort(filepath.Join(rd, "console.log")); ok {
+		port = real
+	}
 	info, err := procReadProcess(rd)
+	if err == nil && info != nil {
+		if info.Port > 0 {
+			port = info.Port
+		}
+	}
+	if port == 0 && p.Port != nil {
+		port = *p.Port
+	}
+	alive, showPID := false, 0
+	since := ""
 	if err == nil && info != nil {
 		// An npm leader exits after forking vite; the process group may still
 		// be alive. Treat a live group as running, not a live leader pid.
-		alive := procAlive(info.PID) || !groupDead(info.PID)
-		port := info.Port
-		if real, ok := parseRuntimePort(filepath.Join(rd, "console.log")); ok {
-			port = real // what Vite really bound after any port conflict
-		} else if port == 0 && p.Port != nil {
-			port = *p.Port
+		alive = procAlive(info.PID) || !groupDead(info.PID)
+		showPID = info.PID
+		since = info.StartedAt
+	}
+	// A dead leader can still leave a child on the port; a service started
+	// externally has no process.json at all. Both are reported by the socket.
+	if !alive && port > 0 {
+		if owners, oerr := PortOwners(port); oerr == nil && len(owners) > 0 {
+			showPID = owners[0]
+			alive = true
+			// An externally started service has no recorded start time; the
+			// detail page shows "—" for since, which is honest here.
 		}
-		state := StateStopped
-		if alive {
-			state = StateRunning
+	}
+	if alive {
+		p.Status = Status{State: StateRunning, Listening: port > 0, Since: since}
+		p.Status.PID = &showPID
+		if m, merr := SampleMetrics(showPID, p.Type); merr == nil {
+			p.Metrics = m
 		}
-		showPID := info.PID
-		if !alive && port > 0 {
-			// The leader is dead but a child owns the port: report the real pid.
-			if owners, oerr := PortOwners(port); oerr == nil && len(owners) > 0 {
-				showPID = owners[0]
-				alive = true
-				state = StateRunning
-			}
-		}
-		p.Status = Status{State: state, Listening: alive && port > 0, Since: info.StartedAt}
-		if alive {
-			p.Status.PID = &showPID
-		}
-		if port > 0 {
-			p.Port = &port
-		}
-		if state == StateRunning {
-			if m, merr := SampleMetrics(showPID, p.Type); merr == nil {
-				p.Metrics = m
-			}
-		}
+	} else {
+		p.Status = Status{State: StateStopped}
+	}
+	if port > 0 {
+		p.Port = &port
 	}
 	return p, nil
 }

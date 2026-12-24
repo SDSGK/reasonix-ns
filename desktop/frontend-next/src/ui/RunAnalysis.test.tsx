@@ -59,6 +59,18 @@ describe("RunAnalysis by user turn", () => {
     expect(exported.rows.map((row: { seq: number }) => row.seq)).toEqual([1, 2, 3, 4, 5, 6]);
   });
 
+  it("exports one turn's own rows on demand", async () => {
+    const save = vi.fn(async (_name: string, _content: string) => null);
+    render(<RunAnalysis rows={rows} availability="complete" onSave={save} onBack={() => {}} />);
+    const buttons = screen.getAllByRole("button", { name: "导出本轮运行记录" });
+    expect(buttons).toHaveLength(2);
+    fireEvent.click(buttons[1]);
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    const [name, content] = save.mock.calls[0];
+    expect(name).toMatch(/^trajectory-turn-2-.*\.json$/);
+    expect(JSON.parse(content).rows.map((row: { seq: number }) => row.seq)).toEqual([5, 6]);
+  });
+
   it("renders one time-distribution bar split into a segment per turn", () => {
     const { container } = renderAnalysis();
     const bars = [...container.querySelectorAll<HTMLElement>(".run-budget-turns .run-budget-turns-bar")];

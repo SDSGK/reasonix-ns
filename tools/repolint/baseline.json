@@ -7,13 +7,13 @@
     "commented-code": 0,
     "complexity": 516,
     "css-important": 132,
-    "css-size": 9025,
+    "css-size": 9026,
     "doc-language": 0,
     "doc-owner": 0,
     "doc-prose": 1436,
     "error-text": 9,
     "essay": 2525,
-    "file-size": 18271,
+    "file-size": 18679,
     "flat-view": 0,
     "frontend-parity": 13,
     "function-size": 1730,
@@ -65,6 +65,12 @@
     "desktop/frontend-next/perf/README.md": {
       "doc-prose": 21
     },
+    "desktop/frontend-next/src/actions.ts": {
+      "file-size": 5
+    },
+    "desktop/frontend-next/src/port/hub.ts": {
+      "file-size": 5
+    },
     "desktop/frontend-next/src/port/mock.ts": {
       "file-size": 1
     },
@@ -86,10 +92,10 @@
     },
     "desktop/frontend-next/src/styles/studio.css": {
       "css-important": 103,
-      "css-size": 3735
+      "css-size": 3736
     },
     "desktop/frontend-next/src/ui/App.tsx": {
-      "file-size": 127
+      "file-size": 130
     },
     "desktop/frontend-next/src/ui/Composer.tsx": {
       "file-size": 117
@@ -98,13 +104,13 @@
       "file-size": 105
     },
     "desktop/frontend-next/src/ui/WorkbenchPanel.tsx": {
-      "file-size": 128
+      "file-size": 143
     },
     "desktop/frontend-next/src/ui/Workspaces.tsx": {
-      "file-size": 3
+      "file-size": 15
     },
     "desktop/frontend-next/src/ui/galaxy/GalaxyCanvas.tsx": {
-      "file-size": 130
+      "file-size": 412
     },
     "desktop/internal/winuninstall/registry_windows.go": {
       "essay": 1
@@ -778,6 +784,9 @@
     },
     "internal/frontend/console/port_sync.go": {
       "essay": 1
+    },
+    "internal/frontend/console/process.go": {
+      "file-size": 86
     },
     "internal/frontend/console/quick_commands.go": {
       "essay": 2

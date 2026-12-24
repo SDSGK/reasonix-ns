@@ -41,6 +41,23 @@ describe("deliveriesOf", () => {
     expect(deliveriesOf(items).map((d) => d.path)).toEqual(["a.go", "b.ts"]);
   });
 
+  it("leaves scratch temp files out of the current changes", () => {
+    const items = [
+      user(),
+      editTool("$TMPDIR/probe.js", "@@ -0,0 +1 @@\n+probe", 1, 0),
+      editTool("/var/folders/xx/T/reasonix-session-tmp-123/check.py", "@@ -0,0 +1 @@\n+check", 1, 0),
+      writerTool("C:\\Users\\me\\AppData\\Local\\Temp\\gen.js", "diff-temp"),
+      editTool("src/api/keep.js", "@@ -0,0 +1 @@\n+keep", 1, 0),
+    ];
+    expect(deliveriesOf(items).map((d) => d.path)).toEqual(["src/api/keep.js"]);
+  });
+
+  it("renders a frozen card bound to a finished turn", () => {
+    const view = render(<TurnDeliveries items={[user(), editTool("src/a.js", "@@ -0,0 +1 @@\n+a", 1, 0)]} frozen />);
+    expect(view.container.querySelector(".turndeliver[data-frozen]")).not.toBeNull();
+    expect(view.container.textContent).toContain("src/a.js");
+  });
+
   it("is empty for a turn with no deliveries", () => {
     expect(deliveriesOf([user(), say("done")])).toEqual([]);
     expect(deliveriesOf([])).toEqual([]);
@@ -90,9 +107,12 @@ describe("the floating turn deliveries card above the input box", () => {
     const items = [user(), writerTool("a.go", "diff-a", 5, 2)];
     const { container } = render(<TurnDeliveries items={items} running />);
     expect(container.querySelector(".turndeliver-head")!.textContent).toContain("1 个文件");
+    // The body stays mounted so the fold can animate; data-open is the gate.
+    expect(container.querySelector(".turndeliver-body")!.hasAttribute("data-open")).toBe(false);
     expect(container.querySelector(".turndeliver-diff")).toBeNull();
 
     fireEvent.click(container.querySelector('[data-action="deliveries.toggle"]')!);
+    expect(container.querySelector(".turndeliver-body")!.hasAttribute("data-open")).toBe(true);
     const file = container.querySelector<HTMLButtonElement>('[data-action="deliveries.view"]')!;
     expect(file?.textContent).toBe("a.go");
     expect(container.textContent).toContain("+5");
@@ -101,7 +121,28 @@ describe("the floating turn deliveries card above the input box", () => {
     expect(container.querySelector(".turndeliver-diff")).toBeTruthy();
 
     fireEvent.click(container.querySelector('[data-action="deliveries.toggle"]')!);
-    expect(container.querySelector(".turndeliver-diff")).toBeNull();
+    expect(container.querySelector(".turndeliver-body")!.hasAttribute("data-open")).toBe(false);
+  });
+
+  it("collapses on a click outside the card", () => {
+    const items = [user(), writerTool("a.go", "diff-a", 5, 2)];
+    const { container } = render(<TurnDeliveries items={items} running />);
+    fireEvent.click(container.querySelector('[data-action="deliveries.toggle"]')!);
+    expect(container.querySelector(".turndeliver-body")!.hasAttribute("data-open")).toBe(true);
+
+    // A pointer down on anything outside the card folds it away.
+    fireEvent.pointerDown(document.body);
+    expect(container.querySelector(".turndeliver-body")!.hasAttribute("data-open")).toBe(false);
+  });
+
+  it("shows the diff above the file list so the next change stays one click away", () => {
+    const items = [user(), writerTool("a.go", "diff-a"), writerTool("b.go", "diff-b")];
+    const { container } = render(<TurnDeliveries items={items} running />);
+    fireEvent.click(container.querySelector('[data-action="deliveries.toggle"]')!);
+    fireEvent.click(container.querySelectorAll('[data-action="deliveries.view"]')[0]);
+    const inner = container.querySelector(".turndeliver-body-inner")!;
+    expect(inner.firstElementChild!.classList.contains("turndeliver-diff")).toBe(true);
+    expect(inner.children[1]!.classList.contains("turndeliver-list")).toBe(true);
   });
 
   it("renders nothing when the turn changed no files", () => {

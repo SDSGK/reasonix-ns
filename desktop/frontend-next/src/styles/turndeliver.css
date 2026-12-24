@@ -5,13 +5,18 @@
 
 .turndeliver {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: calc(100% + 8px);
+  /* Match the composer's content width so the change card, plan strip and
+     input box read as one column rather than three different widths. */
+  left: 15px;
+  right: 15px;
+  /* Sit flush on the input box: no gap, and the card's lower corners blend
+     into the composer's upper ones below. */
+  bottom: 100%;
   z-index: 9; /* above the plan strip (7) and its body (8) */
   margin: 0;
   border: 1px solid var(--border);
-  border-radius: var(--r-md);
+  border-bottom: 0;
+  border-radius: var(--r-md) var(--r-md) 0 0;
   background: var(--float);
   box-shadow: var(--shadow-float);
   animation: turndeliver-lift var(--m-card) var(--ease-out) both;
@@ -20,10 +25,23 @@
   overscroll-behavior: contain;
 }
 
-/* With a plan strip in the same slot, hover one tier above it. The summary bar
-   is 32px tall at +8px, so +8px more clears it. */
-.pane[data-plan] .turndeliver {
-  bottom: calc(100% + 48px);
+/* Only the strip's actual presence decides the offset — not the pane's
+   data-plan flag, which stays set while the strip yields to a visible plan
+   card or a pending question. Without this, the change card hangs in mid-air
+   once the strip disappears. */
+.compose:has(> .studio-todo) .turndeliver {
+  bottom: calc(100% + 41px);
+}
+
+/* The two cards read as one stack: the upper one drops its lower corners and
+   the lower one drops its upper corners, so the seam is a single straight line
+   rather than two rounded cards with a gap between them. */
+.compose:has(> .turndeliver) .studio-todo {
+  border-radius: 0 0 var(--r-md) var(--r-md);
+  border-top: 0;
+}
+.compose:has(> .turndeliver):not(:has(> .studio-todo)) {
+  border-radius: 0 0 var(--r-lg) var(--r-lg);
 }
 
 @keyframes turndeliver-lift {
@@ -34,7 +52,7 @@
 .turndeliver-head .rollnum { display: inline-flex; vertical-align: baseline; }
 /* The count tracks files changing right now: a shorter roll keeps it in step
    with the file rows instead of lagging behind them. */
-.turndeliver-head .rollnum-strip { transition-duration: 260ms; }
+.turndeliver-head .rollnum-strip { transition-duration: 600ms; }
 
 .turndeliver-head {
   display: flex;
@@ -72,6 +90,17 @@
   margin-left: auto;
   color: var(--muted);
 }
+
+/* The body folds with a grid-rows transition: 0fr hides it, 1fr reveals it,
+   and the browser animates the height without a hardcoded pixel value. */
+.turndeliver-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 240ms var(--ease-out, ease-out), opacity 200ms var(--ease-out, ease-out);
+  opacity: 0;
+}
+.turndeliver-body[data-open] { grid-template-rows: 1fr; opacity: 1; }
+.turndeliver-body-inner { min-height: 0; overflow: hidden; }
 
 .turndeliver-list {
   list-style: none;
@@ -135,11 +164,24 @@ button.turndeliver-file[data-active] {
 /* The diff flies out as its own hovered surface, to the side of the file list,
    instead of expanding in place and covering everything above the input. */
 .turndeliver-diff {
-  border-top: 1px solid var(--line);
-  max-height: min(50vh, 420px);
+  border-bottom: 1px solid var(--line);
+  max-height: min(38vh, 320px);
   overflow: auto;
   position: relative;
 }
+.turndeliver-diff-close {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--fs-lead);
+  line-height: 1;
+  cursor: pointer;
+}
+.turndeliver-diff-close:hover { background: var(--overlay); color: var(--text); }
 
 .turndeliver-diff-bar {
   position: sticky;
@@ -161,6 +203,32 @@ button.turndeliver-file[data-active] {
   white-space: nowrap;
   color: var(--muted);
   font: var(--w-med) var(--fs-micro)/1.4 var(--mono);
+}
+
+/* A finished turn's card sits inline under its reply, not floating above the
+   input: same information and interactions, bound to that conversation. */
+.turndeliver[data-frozen] {
+  position: static;
+  left: auto;
+  right: auto;
+  bottom: auto;
+  margin: 8px 0 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--float);
+  box-shadow: none;
+  animation: none;
+  max-height: none;
+  overflow: visible;
+}
+
+.turndeliver[data-frozen] .turndeliver-list,
+.turndeliver[data-frozen] .turndeliver-diff {
+  max-height: min(42vh, 380px);
+}
+
+.turndeliver[data-frozen] .turndeliver-list li:not(.turndeliver-hint) {
+  animation: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

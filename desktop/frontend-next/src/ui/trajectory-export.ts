@@ -26,5 +26,5 @@ export function serialiseTrajectory(rows: TrajRow[], availability?: TrajectoryAv
   );
 }
 
-export const trajectoryFileName = () =>
-  `trajectory-${new Date().toISOString().slice(0, 19).replace("T", "-").replace(/:/g, "")}.json`;
+export const trajectoryFileName = (turn?: number) =>
+  `trajectory-${turn ? `turn-${turn}-` : ""}${new Date().toISOString().slice(0, 19).replace("T", "-").replace(/:/g, "")}.json`;

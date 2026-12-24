@@ -1,6 +1,7 @@
 import { t } from "../../i18n";
 import { useEffect, useState } from "react";
 import { host } from "../../port/host";
+import { GALAXY_PALETTES, type GalaxyPaletteId } from "./palette";
 import "./galaxy-pages.css";
 
 export interface GalaxyFolder {
@@ -16,7 +17,9 @@ export interface GalaxySettingsView {
   extraProjects?: string[];
   tomcatHome?: string;
   mavenHome?: string;
+  mavenHomes?: string[];
   nodeHome?: string;
+  nodeHomes?: string[];
   jdks?: Record<string, string>;
   defaultJdk?: string;
   defaultVmArgs?: string;
@@ -25,26 +28,48 @@ export interface GalaxySettingsView {
   defaultBuildArgs?: string;
 }
 export interface GalaxyToolchain {
-  tomcat?: boolean;
-  maven?: boolean;
-  node?: boolean;
-  jdks?: Record<string, boolean>;
+  tomcat?: string;
+  maven?: string;
+  mavenHomes?: string[];
+  node?: string;
+  nodeHomes?: string[];
+  jdks?: Record<string, string>;
 }
 export interface GalaxySettingsProps {
   settings: GalaxySettingsView;
   toolchain?: GalaxyToolchain;
+  palette?: GalaxyPaletteId;
+  onPalette?: (id: GalaxyPaletteId) => void;
   onSave: (settings: GalaxySettingsView) => void;
+  /** Persist a toolchain path immediately when picked, so the selection sticks
+   *  even if a settings refresh later resets the local draft. */
+  onSaveSettings?: (settings: GalaxySettingsView) => void;
   /** Optional live folder preview; E wires this to the console port. */
   onPreviewFolder?: (path: string) => void;
 }
 
 const newFolder = (): GalaxyFolder => ({ id: "", name: "", path: "", enabled: true });
+// One definition for the status word, so a copy pass moves the comparison too.
+const TOOL_FOUND = "已找到";
 
-export function GalaxySettings({ settings, toolchain, onSave, onPreviewFolder }: GalaxySettingsProps) {
+export function GalaxySettings({ settings, toolchain, palette = "nebula", onPalette, onSave, onSaveSettings, onPreviewFolder }: GalaxySettingsProps) {
   const [draft, setDraft] = useState<GalaxySettingsView>(settings);
   useEffect(() => setDraft(settings), [settings]);
+  const [hintOpen, setHintOpen] = useState(true);
+  useEffect(() => {
+    if (!hintOpen) return;
+    const timer = setTimeout(() => setHintOpen(false), 8000);
+    return () => clearTimeout(timer);
+  }, [hintOpen]);
 
   const patch = (key: keyof GalaxySettingsView, value: unknown) => setDraft((d) => ({ ...d, [key]: value }));
+  // Toolchain paths are environment settings for the galaxy module: persist
+  // them the moment they are picked so a later settings refresh cannot undo
+  // the selection. The caller decides whether to reload the rest of the form.
+  const commitToolchain = (next: GalaxySettingsView) => {
+    setDraft(next);
+    onSaveSettings?.(next);
+  };
   const patchFolder = (index: number, next: Partial<GalaxyFolder>) =>
     setDraft((d) => ({ ...d, folders: (d.folders ?? []).map((f, i) => i === index ? { ...f, ...next } : f) }));
   const removeFolder = (index: number) => setDraft((d) => ({ ...d, folders: (d.folders ?? []).filter((_, i) => i !== index) }));
@@ -58,8 +83,15 @@ export function GalaxySettings({ settings, toolchain, onSave, onPreviewFolder }:
       return { ...d, jdks };
     });
 
-  const tool = (key: keyof GalaxyToolchain): string =>
-    toolchain?.[key] === undefined ? "未检测" : toolchain[key] ? "已找到" : "缺失";
+  // A path typed or picked in this form is the strongest signal: show it as
+  // found immediately rather than waiting for a save and a fresh probe.
+  const draftPath = (key: "tomcatHome" | "mavenHome" | "nodeHome") => (draft[key] ?? "").trim();
+  const tool = (key: keyof GalaxyToolchain): string => {
+    const field = key === "tomcat" ? "tomcatHome" : key === "maven" ? "mavenHome" : key === "node" ? "nodeHome" : "";
+    if (field && draftPath(field as "tomcatHome" | "mavenHome" | "nodeHome")) return TOOL_FOUND;
+    const found = toolchain?.[key];
+    return found === undefined ? "未检测" : found ? TOOL_FOUND : "缺失";
+  };
 
   // Pick a directory from the native folder chooser; the field stays editable
   // so a path can also be typed or pasted by hand.
@@ -103,9 +135,10 @@ export function GalaxySettings({ settings, toolchain, onSave, onPreviewFolder }:
               <button className="studio-galaxy-btn" data-small="true" data-tone="danger" onClick={() => removeFolder(i)}>{t("移除")}</button>
             </div>
           ))}
-          {(draft.folders ?? []).length === 0 && (
-            <div className="studio-galaxy-empty">
-              {t("还没有扫描文件夹。工作区里的项目会自动出现在星图；若要扫描更多工程，用下方按钮添加文件夹，或在「手动添加项目」里直接填目录。")}
+          {(draft.folders ?? []).length === 0 && hintOpen && (
+            <div className="studio-galaxy-empty note" role="status">
+              <span>{t("还没有扫描文件夹。工作区里的项目会自动出现在星图；若要扫描更多工程，用下方按钮添加文件夹，或在「手动添加项目」里直接填目录。")}</span>
+              <button type="button" className="studio-galaxy-empty-close" aria-label={t("common.close")} onClick={() => setHintOpen(false)}>×</button>
             </div>
           )}
           <button className="studio-galaxy-btn" style={{ marginTop: "var(--sp-5)" }} onClick={addFolder}>{t("+ 添加文件夹")}</button>
@@ -128,24 +161,50 @@ export function GalaxySettings({ settings, toolchain, onSave, onPreviewFolder }:
 
         <section className="studio-galaxy-panel">
           <div className="studio-galaxy-section-heading">
+            <div><h2>{t("星图配色")}</h2><p>{t("三套内置配色，切换后立即生效。")}</p></div>
+          </div>
+          <div className="studio-galaxy-palette-grid">
+            {GALAXY_PALETTES.map((p) => (
+              <button key={p.id} type="button" className="studio-galaxy-palette-card" data-id={p.id} data-on={palette === p.id || undefined}
+                aria-pressed={palette === p.id} onClick={() => onPalette?.(p.id)}>
+                <span className="studio-galaxy-palette-swatch" aria-hidden="true">
+                  <i data-part="arm" /> <i data-part="orbit" /> <i data-part="nebula" />
+                </span>
+                <strong>{t(p.name)}</strong>
+                <span>{t(p.hint)}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section className="studio-galaxy-panel">
+          <div className="studio-galaxy-section-heading">
             <div><h2>{t("工具链路径")}</h2><p>{t("JDK / Maven / Tomcat / Node 的位置，改动后保存即可生效。")}</p></div>
           </div>
           <div className="studio-galaxy-fields">
             <label className="studio-galaxy-field">
-              <span>{t("Tomcat 目录")} <span className="studio-galaxy-tool-status" data-ok={toolchain?.tomcat === true}>{tool("tomcat")}</span></span>
+              <span>{t("Tomcat 目录")} <span className="studio-galaxy-tool-status" data-ok={tool("tomcat") === TOOL_FOUND}>{tool("tomcat")}</span></span>
               <span className="studio-galaxy-field-row"><input className="studio-galaxy-input" value={draft.tomcatHome ?? ""} placeholder="Tomcat home"
                 onChange={(e) => patch("tomcatHome", e.target.value)} /><PathPickBtn onPick={() => void pickInto("tomcatHome")()} /></span>
             </label>
-            <label className="studio-galaxy-field">
-              <span>{t("Maven 目录")} <span className="studio-galaxy-tool-status" data-ok={toolchain?.maven === true}>{tool("maven")}</span></span>
-              <span className="studio-galaxy-field-row"><input className="studio-galaxy-input" value={draft.mavenHome ?? ""} placeholder="Maven home"
-                onChange={(e) => patch("mavenHome", e.target.value)} /><PathPickBtn onPick={() => void pickInto("mavenHome")()} /></span>
-            </label>
-            <label className="studio-galaxy-field">
-              <span>{t("Node 目录")} <span className="studio-galaxy-tool-status" data-ok={toolchain?.node === true}>{tool("node")}</span></span>
-              <span className="studio-galaxy-field-row"><input className="studio-galaxy-input" value={draft.nodeHome ?? ""} placeholder="Node home"
-                onChange={(e) => patch("nodeHome", e.target.value)} /><PathPickBtn onPick={() => void pickInto("nodeHome")()} /></span>
-            </label>
+            <MultiPathField label={t("session.galaxy_maven_dir")} toolKey="maven"
+              homes={[...new Set([...(draft.mavenHomes ?? []), ...(toolchain?.mavenHomes ?? []), ...(draft.mavenHome ? [draft.mavenHome] : [])])]}
+              current={draft.mavenHome ?? ""} status={tool("maven")}
+              onPick={() => host().pickFolder(draft.mavenHome ?? "")}
+              onSelect={(path) => commitToolchain({ ...draft, mavenHome: path })}
+              onAdd={(path) => {
+                const homes = [...new Set([...(draft.mavenHomes ?? (draft.mavenHome ? [draft.mavenHome] : [])), path])];
+                commitToolchain({ ...draft, mavenHomes: homes, mavenHome: path });
+              }} />
+            <MultiPathField label={t("session.galaxy_node_dir")} toolKey="node"
+              homes={[...new Set([...(draft.nodeHomes ?? []), ...(toolchain?.nodeHomes ?? []), ...(draft.nodeHome ? [draft.nodeHome] : [])])]}
+              current={draft.nodeHome ?? ""} status={tool("node")}
+              onPick={() => host().pickFolder(draft.nodeHome ?? "")}
+              onSelect={(path) => commitToolchain({ ...draft, nodeHome: path })}
+              onAdd={(path) => {
+                const homes = [...new Set([...(draft.nodeHomes ?? (draft.nodeHome ? [draft.nodeHome] : [])), path])];
+                commitToolchain({ ...draft, nodeHomes: homes, nodeHome: path });
+              }} />
             <label className="studio-galaxy-field"><span>{t("默认 JDK")}</span>
               <select className="studio-galaxy-select" value={draft.defaultJdk ?? ""} onChange={(e) => patch("defaultJdk", e.target.value)}>
                 <option value="">{t("未指定")}</option>
@@ -160,7 +219,9 @@ export function GalaxySettings({ settings, toolchain, onSave, onPreviewFolder }:
               <input className="studio-galaxy-input" type="text" aria-label={t("{p0} 路径", { p0: (name) })} value={path}
                 onChange={(e) => patchJdk(name, e.target.value)} />
               <PathPickBtn onPick={() => void pickJdk(name)()} />
-              <span className="studio-galaxy-tool-status" data-ok={toolchain?.jdks?.[name] === true}>{toolchain?.jdks?.[name] === undefined ? t("未检测") : toolchain.jdks?.[name] ? t("已找到") : t("缺失")}</span>
+              <span className="studio-galaxy-tool-status" data-ok={(path ?? "").trim() !== "" || !!toolchain?.jdks?.[name]}>
+                {(path ?? "").trim() !== "" ? t("已找到") : toolchain?.jdks?.[name] === undefined ? t("未检测") : toolchain.jdks?.[name] ? t("已找到") : t("缺失")}
+              </span>
               <button className="studio-galaxy-btn" data-small="true" data-tone="danger" onClick={() => removeJdk(name)}>{t("移除")}</button>
             </div>
           ))}
@@ -182,6 +243,46 @@ export function GalaxySettings({ settings, toolchain, onSave, onPreviewFolder }:
         </section>
       </div>
     </section>
+  );
+}
+
+/** One toolchain with several installations: a dropdown picks the active one,
+ *  and the folder picker adds another to the list. */
+function MultiPathField({ label, toolKey, homes, current, status, onPick, onSelect, onAdd }: {
+  label: string;
+  toolKey: "maven" | "node";
+  homes: string[];
+  current: string;
+  status: string;
+  onPick: () => Promise<string | null>;
+  onSelect: (path: string) => void;
+  onAdd: (path: string) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const add = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const chosen = await onPick();
+      if (chosen) onAdd(chosen);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <label className="studio-galaxy-field">
+      <span>{t(label)} <span className="studio-galaxy-tool-status" data-ok={status === TOOL_FOUND}>{status}</span></span>
+      <span className="studio-galaxy-field-row">
+        <select className="studio-galaxy-select" value={current} data-action="galaxy.toolchain" data-target={toolKey}
+          onChange={(e) => onSelect(e.target.value)}>
+          <option value="">{t("未指定")}</option>
+          {homes.map((path) => <option key={path} value={path}>{path}</option>)}
+        </select>
+        <button type="button" className="studio-galaxy-btn" data-small="true" data-action="galaxy.toolchain-add" data-target={toolKey}
+          disabled={busy} title={t("添加目录")} onClick={() => void add()}>{t("+ 添加")}</button>
+      </span>
+      {current && <small className="studio-galaxy-tool-path" title={current}>{current}</small>}
+    </label>
   );
 }
 

@@ -20,15 +20,16 @@
 
 .run-turns { margin-top: 14px; padding: 14px 15px; border: 1px solid var(--hair); border-radius: var(--r-md); background: color-mix(in srgb, var(--raised) 82%, transparent); }
 .run-turns ol { list-style: none; margin: 0; padding: 0; }
-.run-turn { border-bottom: 1px solid var(--hair); overflow-anchor: none; }
+.run-turn { position: relative; border-bottom: 1px solid var(--hair); overflow-anchor: none; }
 .run-turn:last-child { border-bottom: 0; }
+.run-turn-export { position: absolute; right: 8px; top: 9px; }
 .run-turn-summary {
   display: grid;
   grid-template-columns: 92px 190px minmax(0, 1fr);
   align-items: baseline;
   gap: 14px;
   width: 100%;
-  padding: 11px 8px;
+  padding: 11px 88px 11px 8px;
   border: 0;
   border-radius: var(--r-sm);
   background: transparent;

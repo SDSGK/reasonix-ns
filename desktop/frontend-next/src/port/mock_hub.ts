@@ -15,6 +15,7 @@ export class MockHub implements HubPort {
   private readonly views: RuntimeView[];
   private readonly seeded: TreeSession[];
   private readonly roots = ["~/projects/DeepSeek-Reasonix", "~/projects/my-website"];
+  private extraRoots: string[] = [];
   private seq: number;
   private readonly flags = new Map<string, Pick<TreeSession, "pinned" | "archived" | "unread">>();
 
@@ -232,6 +233,12 @@ export class MockHub implements HubPort {
   addWorkspace(path: string) {
     if (!this.roots.includes(path)) this.roots.push(path);
     return Promise.resolve<TreeWorkspace>({ root: path, name: path.split("/").pop() ?? path, remembered: true, sessions: [] });
+  }
+
+  editProjectExtraRoots(_root: string, add: string[], remove: string[]) {
+    const extra = [...new Set([...add, ...(this.extraRoots ?? []).filter((d) => !remove.includes(d))])];
+    this.extraRoots = extra;
+    return Promise.resolve({ extraRoots: extra });
   }
 
   async revealWorkspace() {}

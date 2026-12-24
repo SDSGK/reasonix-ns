@@ -2,7 +2,8 @@
 .addp .mc-group { margin-top: 14px }
 .addp .mc-list { max-height: none }
 .addp .mc-row { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--hair) }
-.addp .mc-name .me-name { font: var(--w-semi) var(--fs-ui) var(--mono); color: var(--text) }
+.addp .mc-name { min-width: 0 }
+.addp .mc-name .me-name { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--w-semi) var(--fs-ui) var(--mono); color: var(--text) }
 /* 基本设置：两列均分、占满整行，每列 = 标签 + (输入框 单位 转换后大小)。 */
 .addp .mc-section { display: grid; gap: 8px 16px }
 .addp .mc-basic { grid-template-columns: repeat(2, minmax(0, 1fr)) }

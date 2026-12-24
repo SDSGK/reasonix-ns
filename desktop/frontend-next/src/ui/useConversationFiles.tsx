@@ -9,14 +9,19 @@ import { WorkbenchFileMenu, absoluteWorkspacePath, type FileMenu } from "./Workb
 export function useConversationFiles(port: AgentPort, root: string, remote: boolean, shown: boolean, reveal: () => void, fail: (e: unknown) => void) {
   const [request, setRequest] = useState<{ path: string; diff?: string; port: AgentPort; root: string; consumed: () => void }>();
   const [menu, setMenu] = useState<(FileMenu & { id: number; port: AgentPort; root: string }) | null>(null);
+  const [granted, setGranted] = useState<string[]>([]);
   const menuID = useRef(0);
   // A link opens its file once: the workbench reports it taken, so a later press
   // on Files, or anything else that re-renders it, finds nothing to replay.
+  // Delivery cards can carry an absolute disk path in a granted folder; map it
+  // to the same keyed path the file tree uses so the kernel can read it.
   const ask = useCallback((path: string, diff?: string) => {
-    const req = { path, diff, port, root, consumed: () => setRequest((now) => (now === req ? undefined : now)) };
+    const keyed = path.startsWith(`${GRANTED_FILE}/`) ? path
+      : conversationFile(root, path) ?? (isLocalPathShape(path) ? grantedFileKey(granted, path) : null) ?? path;
+    const req = { path: keyed, diff, port, root, consumed: () => setRequest((now) => (now === req ? undefined : now)) };
     setRequest(req);
     reveal();
-  }, [port, root, reveal]);
+  }, [port, root, granted, reveal]);
   // A change the conversation recorded, opened against the record itself: the
   // worktree's state now is not what the delivery is about.
   const openDiff = useCallback((path: string, diff: string) => ask(path, diff), [ask]);
@@ -25,7 +30,6 @@ export function useConversationFiles(port: AgentPort, root: string, remote: bool
   const close = useCallback(() => setMenu(null), []);
   // The folders the user granted this workspace: a picture in one is served by
   // the same controlled channel, named by the folder it lives in.
-  const [granted, setGranted] = useState<string[]>([]);
   useEffect(() => {
     let live = true;
     setGranted([]);

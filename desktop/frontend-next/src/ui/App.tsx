@@ -171,7 +171,10 @@ export function App({ hub }: { hub: HubPort }) {
   // Sync the workspace roots so the model's galaxy op=list includes workspace
   // stars (which are not in the console scan) alongside scanned projects.
   useEffect(() => {
-    void consolePort.syncWorkspaceRoots(tree.map((w) => w.root)).catch(() => {});
+    // A workspace can span several granted folders (a frontend plus its
+    // backend): root is the primary, workspaceRoots carries the extras. The
+    // galaxy needs all of them so a multi-root session shows every project.
+    void consolePort.syncWorkspaceRoots([...new Set(tree.flatMap((w) => [w.root, ...(w.workspaceRoots ?? [])]))]).catch(() => {});
   }, [consolePort, tree]);
   const find = useFindAsk(settings, setSettings);
   const [feedback, setFeedback] = useState<FeedbackTab | null>(null);
@@ -904,7 +907,7 @@ export function App({ hub }: { hub: HubPort }) {
       {galaxyOpen && (
         <GalaxyView
           port={consolePort}
-          workspaces={tree.map((w) => ({ root: w.root, name: w.name }))}
+          workspaces={tree.map((w) => ({ root: w.root, name: w.name, workspaceRoots: w.workspaceRoots, extraRoots: w.extraRoots }))}
           onClose={closeGalaxy}
           onCountChange={setGalaxyRunning}
           focusRequest={galaxyFocusRequest}

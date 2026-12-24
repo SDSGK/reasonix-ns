@@ -5,12 +5,20 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import { listenAction } from "../listen";
 import type { GalaxyProject } from "./types";
 import { gauss, mix, mulberry32, rgba } from "./canvasMath";
+import { ORBIT_FIRST, ORBIT_STEP, allocateHomeSlots, allocateOrbitSlots, angleDelta, planStarLabels } from "./galaxy-slots";
 
 export interface GalaxyCanvasHandle {
   zoomBy: (factor: number) => void;
   resetView: () => void;
   focus: (id: string) => void;
   zoomLevel: () => number;
+  /** Signal the start of a launch/recall: the star spins up in its current
+   *  system before the 8-shaped transfer begins. */
+  beginSpin: (id: string, target: "home" | "orbit") => void;
+  /** Keep a spin-up alive while a slow stop is still in progress. */
+  holdSpin: (id: string) => void;
+  /** Release camera follow without changing the selection. */
+  unfollow: () => void;
 }
 
 export interface GalaxyCanvasProps {
@@ -41,10 +49,8 @@ const ZOOM_MAX = 6;
 const HOME_MIN = 260;
 const HOME_MAX = 640;
 const GROWTH = 700;
-const ORBIT_CORE = 104;
-const ORBIT_GAP = 72;
-const ORBIT_FIRST = 6;
-const ORBIT_STEP = 4;
+const ORBIT_CORE = 180;
+const ORBIT_GAP = 110;
 const GLOW_MAX_PX = 84;
 const WEB_STAR = "#4d9fec";
 const WEBROOT_STAR = "#d9a24a";
@@ -88,15 +94,21 @@ interface Star {
   color: "boot" | "tomcat" | "web" | "webroot" | "other";
   unrecognized: boolean;
   radius: number; heat: number; arm: number; u: number; jitterA: number; jitterR: number; avoid: number;
-  ring: number; perRing: number; phase: number; seq: number; target: "home" | "orbit";
+  homeAngle: number; homeU: number; homeAngleGoal: number; homeUGoal: number; homeSlotAssigned: boolean;
+  ring: number; ringGoal: number; phase: number; phaseGoal: number; slotAssigned: boolean; seq: number; target: "home" | "orbit";
   enabled: boolean;
-  pos: Vec; from: Vec; ctrl: Vec; dest: Vec; ft: number; fdur: number; flying: boolean;
+  pos: Vec; from: Vec; ctrl: Vec; dest: Vec; dest0: Vec; origin: Vec; tangentPt: Vec;
+  ft: number; fdur: number; spin: number; swing: number; retreat: number; flying: boolean;
+  // Lifecycle phase of a launch/recall: spin up in the current system, then a
+  // figure-eight transfer to the other one; a failed start spins back home.
+  flightPhase: "idle" | "spinning" | "transfer" | "failed";
+  spinAngle: number; spinFrom: Vec; spinTarget: "home" | "orbit"; spinHome: "home" | "orbit";
   trail: Vec[]; flash: number; appear: number;
 }
 interface Wave { x: number; y: number; t: number; dur: number; r: number; color: string }
 interface Layout { home: Vec; orbit: Vec; homeR: number; orbitR: number; arms: number; twist: number; squash: number; orbitTilt: number; homeTilt: number; portrait: boolean }
 interface Bounds { cx: number; cy: number; w: number; h: number }
-interface Dust { x: number; y: number; r: number; a: number; sp: number; ph: number }
+interface Dust { x: number; y: number; r: number; a: number; sp: number; ph: number; layer: number }
 
 function paletteOf(theme: string, dark: boolean): Palette {
   const key = theme === "mint" || theme === "sunset" ? theme : "nebula";
@@ -127,8 +139,11 @@ function layoutOf(stars: Star[], portrait: boolean): Layout {
   let rings = 0;
   for (let cap = 0; cap < stars.length; rings++) cap += ORBIT_FIRST + ORBIT_STEP * rings;
   const orbitR = Math.max(110, ORBIT_CORE + ORBIT_GAP * rings + 38);
-  if (portrait) return { home: { x: 0, y: 300 }, orbit: { x: 0, y: -330 }, homeR, orbitR, arms: 2, twist: 2.6, squash: 0.78, homeTilt: -0.32, orbitTilt: 0.38, portrait };
-  const span = homeR + orbitR + 300;
+  if (portrait) return { home: { x: 0, y: 420 }, orbit: { x: 0, y: -460 }, homeR, orbitR, arms: 2, twist: 2.6, squash: 0.78, homeTilt: -0.32, orbitTilt: 0.38, portrait };
+  // Leave a clear gulf between the two systems: with only 300px they read as
+  // one crowded cluster and a launched star barely appears to travel.
+  const gulf = Math.max(620, homeR + orbitR + 140);
+  const span = homeR + orbitR + gulf;
   return { home: { x: -span / 2 + homeR, y: 80 }, orbit: { x: span / 2 - orbitR, y: -90 }, homeR, orbitR, arms: 2, twist: 2.6, squash: 0.78, homeTilt: -0.32, orbitTilt: 0.38, portrait };
 }
 
@@ -162,11 +177,18 @@ class Engine {
   private zoomGoal = 1;
   private panX = 0;
   private panY = 0;
+  // While focused on one star, the camera follows it as it orbits or flies,
+  // until the selection is cleared or the person pans manually.
+  private followId: string | null = null;
   private w = 1;
   private h = 1;
   private dpr = 1;
   private last = 0;
   private raf = 0;
+  // Cap canvas repaints to ~30fps: the orbits are slow and continuous, so
+  // halving the paint rate removes the stutter on dense star maps without
+  // making motion look choppy.
+  private paintAccum = 0;
   private alive = true;
   private drag: { id: number; x: number; y: number; px: number; py: number; moved: boolean } | null = null;
   private palette: Palette;
@@ -213,7 +235,12 @@ class Engine {
     this.invalidate();
   }
   setReduced(v: boolean) { this.reduced = v; if (v) { this.zoomGoal = this.zoom; this.invalidate(); } }
-  setSelected(id: string | null) { this.selected = id; this.invalidate(); }
+  setSelected(id: string | null) {
+    this.selected = id;
+    // Clearing the selection also releases the camera follow.
+    if (!id) this.unfollow();
+    this.invalidate();
+  }
   setHighlight(ids: string[] | null | undefined) {
     this.highlight = ids && ids.length ? new Set(ids) : null;
     this.invalidate();
@@ -232,9 +259,14 @@ class Engine {
         s = {
           id: p.id, name: p.name, state, group: p.group ?? "", type: p.type ?? "", uses, score,
           color: "other", unrecognized: isUnrecognized(p.type), radius: 4, heat: 0.5, arm: 0, u: 0.5, jitterA: 0, jitterR: 0, avoid: 0,
-          ring: 0, perRing: ORBIT_FIRST, phase: 0, seq: 0, target, enabled: p.enabled !== false,
+          homeAngle: 0, homeU: 0.5, homeAngleGoal: 0, homeUGoal: 0.5, homeSlotAssigned: false,
+          ring: 0, ringGoal: 0, phase: 0, phaseGoal: 0, slotAssigned: false, seq: 0, target, enabled: p.enabled !== false,
           pos: { x: 0, y: 0 }, from: { x: 0, y: 0 }, ctrl: { x: 0, y: 0 }, dest: { x: 0, y: 0 },
-          ft: 0, fdur: 1, flying: false, trail: [], flash: 0, appear: 0,
+          dest0: { x: 0, y: 0 }, origin: { x: 0, y: 0 }, tangentPt: { x: 0, y: 0 },
+          ft: 0, fdur: 1, spin: 0, swing: 0, retreat: 0, flying: false,
+          flightPhase: "idle", spinAngle: 0, spinFrom: { x: 0, y: 0 },
+          spinTarget: "home", spinHome: "home",
+          trail: [], flash: 0, appear: 0,
         };
         this.stars.set(p.id, s);
         fresh.push(s);
@@ -256,7 +288,18 @@ class Engine {
       s.heat = clamp(0.4 + score / 14, 0.4, 1);
       s.jitterA = (hash(p.id, "a") - 0.5) * 0.66;
       s.jitterR = (hash(p.id, "r") - 0.5) * 0.20;
-      if (s.target !== target) {
+      // A star already crossing between systems owns its flight: a state
+      // refresh that reports the new target must not re-launch it mid-air,
+      // which reads as a snap back to the origin. The in-flight target is set
+      // at launch time, so a genuine opposite command still arrives as a
+      // different target and is handled by the interrupted path.
+      // A spin-up already set s.target to the destination. When the state
+      // confirms that target, promote the spin to the transfer — otherwise
+      // the spin times out and the star teleports into the slot on the next
+      // idle frame.
+      if (s.flightPhase === "spinning" && s.spinTarget === target) {
+        pendingFlights.push([s, target]);
+      } else if (s.target !== target && !s.flying) {
         if (target === "orbit") s.seq = ++this.seq; else s.seq = 0;
         pendingFlights.push([s, target]);
       }
@@ -285,16 +328,28 @@ class Engine {
       this.boundsView = boundsOf(this.layoutView);
       this.layoutInit = true;
     }
-    const orbit = [...this.stars.values()].filter((s) => s.target === "orbit").sort((a, b) => a.seq - b.seq);
-    let j = 0;
-    for (let ring = 0; j < orbit.length; ring++) {
-      const cap = ORBIT_FIRST + ORBIT_STEP * ring;
-      for (let i = 0; i < cap && j < orbit.length; i++, j++) {
-        orbit[j].ring = ring; orbit[j].perRing = cap; orbit[j].phase = (i / cap) * TAU + ring * 0.7;
-      }
+    // Reserve the destination slot BEFORE computing a flight path: a launch
+    // aims at its final ring/phase from the first frame, and a poll arriving
+    // mid-flight never reassigns the slot under it.
+    const desired = new Map(pendingFlights);
+    const wantOf = (s: Star) => desired.get(s) ?? s.target;
+    for (const s of this.stars.values()) {
+      // Release the system we are leaving; the destination gets its slot in
+      // the allocator below only if it does not already own one.
+      if (wantOf(s) === "home") s.slotAssigned = false;
+      else s.homeSlotAssigned = false;
     }
-    for (const s of fresh) { const p = this.slotOf(s); s.pos = p; s.from = { ...p }; s.dest = { ...p }; }
-    for (const [s, target] of pendingFlights) { s.target = target; this.launch(s, target); }
+    const orbitStars = [...this.stars.values()].filter((s) => wantOf(s) === "orbit");
+    const homeStars = [...this.stars.values()].filter((s) => wantOf(s) === "home");
+    allocateOrbitSlots(orbitStars);
+    // Resolve home slots against the target layout so two groups sharing an arm
+    // never hide behind each other.
+    allocateHomeSlots(homeStars, this.layout);
+    for (const s of fresh) {
+      const p = this.slotOf(s);
+      s.pos = p; s.from = { ...p }; s.dest = { ...p }; s.dest0 = { ...p }; s.origin = { ...p };
+    }
+    for (const [s, target] of pendingFlights) this.launch(s, target);
     for (const s of [...this.stars.values()].filter((s) => s.target === "home").sort((a, b) => b.radius - a.radius)) {
       s.avoid = 0;
       if (s.flying) continue;
@@ -311,12 +366,15 @@ class Engine {
     this.invalidate();
   }
   resetView() {
+    this.unfollow();
     this.zoomGoal = 1; this.zoom = this.reduced ? 1 : this.zoom; this.panX = 0; this.panY = 0;
     this.invalidate();
   }
   focus(id: string) {
     const s = this.stars.get(id);
     if (!s) return;
+    this.followId = id;
+    this.canvas.dataset.follow = id;
     this.zoomGoal = clamp(Math.max(this.zoomGoal, 1.5), ZOOM_MIN, ZOOM_MAX);
     if (this.reduced) this.zoom = this.zoomGoal;
     const k = this.k();
@@ -324,6 +382,8 @@ class Engine {
     this.panY = (this.boundsView.cy - s.pos.y) * k;
     this.invalidate();
   }
+  /** Stop following the focused star (called when selection is cleared). */
+  unfollow() { this.followId = null; this.canvas.dataset.follow = ""; }
   zoomLevel() { return this.zoom; }
   destroy() {
     this.alive = false;
@@ -361,36 +421,131 @@ class Engine {
   }
   private seedDust() {
     const rnd = mulberry32(20261218);
-    this.dust = Array.from({ length: 460 }, () => ({
+    this.dust = Array.from({ length: 460 }, (_, i) => ({
       x: rnd(), y: rnd(), r: 0.4 + rnd() * 1.3, a: 0.18 + rnd() * 0.55,
-      sp: 0.4 + rnd() * 1.6, ph: rnd() * TAU,
+      sp: 0.4 + rnd() * 1.6, ph: rnd() * TAU, layer: i % 4 === 0 ? 1 : 0,
     }));
   }
-  private slotOf(s: Star): Vec {
+  /** lead > 0 aims upstream of the live slot: the star lands where the orbit
+   *  is coming from and then rides the rotation, instead of arriving at the
+   *  far side and appearing to reverse. */
+  private slotOf(s: Star, lead = 0): Vec {
     const L = this.layoutView;
     if (s.target === "orbit") {
       const r = ORBIT_CORE + ORBIT_GAP * s.ring;
-      const th = s.phase + this.time * 0.22 * Math.pow(ORBIT_CORE / r, 1.5);
+      const speed = 0.22 * Math.pow(ORBIT_CORE / r, 1.5);
+      const th = s.phase + this.time * speed - lead * speed;
       const x = Math.cos(th) * r, y = Math.sin(th) * r * 0.86;
       return { x: L.orbit.x + x * Math.cos(L.orbitTilt) - y * Math.sin(L.orbitTilt), y: L.orbit.y + x * Math.sin(L.orbitTilt) + y * Math.cos(L.orbitTilt) };
     }
-    const th = (s.arm * TAU) / L.arms + L.twist * s.u + s.jitterA + this.time * 0.011;
-    const r = L.homeR * (0.32 + 0.64 * Math.pow(s.u, 0.9)) * (1 + s.jitterR + s.avoid);
+    const th = s.homeAngle + this.time * 0.011 - lead * 0.011;
+    const r = L.homeR * s.homeU * (1 + s.avoid);
     const x = Math.cos(th) * r, y = Math.sin(th) * r * L.squash;
     return { x: L.home.x + x * Math.cos(L.homeTilt) - y * Math.sin(L.homeTilt), y: L.home.y + x * Math.sin(L.homeTilt) + y * Math.cos(L.homeTilt) };
   }
+  /** Clockwise tangent (unit vector) of a system at a given point. Both
+   *  systems rotate with increasing phase; on screen (y down) that reads as
+   *  clockwise. A launch should first accelerate along this tangent, then
+   *  break away — flying straight at the target looks like a sudden reverse. */
+  private tangentAt(center: Vec, pos: Vec): Vec {
+    const rx = pos.x - center.x, ry = pos.y - center.y;
+    const len = Math.hypot(rx, ry) || 1;
+    // Clockwise tangent in screen coords (y down) is the radial vector rotated
+    // +90°: (x,y) -> (-y,x).
+    return { x: -ry / len, y: rx / len };
+  }
+  /** Start the spin-up phase: the star accelerates around its own system's
+   *  orbit. A later sync that reports the new state promotes this to the
+   *  figure-eight transfer; if the start fails, the spin simply unwinds. */
+  beginSpin(id: string, target: "home" | "orbit") {
+    const s = this.stars.get(id);
+    if (!s || s.flying || this.reduced) return;
+    s.flightPhase = "spinning";
+    s.spinFrom = { ...s.pos };
+    s.spinAngle = 0;
+    s.flying = true;
+    s.ft = 0;
+    s.fdur = 2.6; // one unhurried lap before the transfer is confirmed
+    s.trail = [{ ...s.pos }];
+    s.spinTarget = target; // desired destination; s.target stays the home system until promoted
+    s.spinHome = s.target;
+    // Pending target is remembered for the promotion in launch().
+    s.dest = { ...s.pos };
+    s.dest0 = { ...s.pos };
+    s.origin = { ...s.pos };
+    this.invalidate();
+  }
+  /** A backend shutdown can take 20s; keep the spin running until the kernel
+   *  confirms it instead of unwinding and flying back out in the meantime. */
+  holdSpin(id: string) {
+    const s = this.stars.get(id);
+    if (!s || s.flightPhase !== "spinning") return;
+    if (s.fdur - s.ft < 2) s.fdur = s.ft + 2.6;
+    this.invalidate();
+  }
+
   private launch(s: Star, target: "home" | "orbit") {
-    const from = { ...s.pos };
+    // A spin that was started optimistically is now confirmed: promote it to
+    // the figure-eight transfer instead of restarting from scratch.
+    if (s.flightPhase === "spinning") {
+      s.flightPhase = "transfer";
+      s.ft = 0;
+      s.fdur = this.reduced ? 0 : clamp(4.2 + Math.abs(this.layoutView.orbit.x - this.layoutView.home.x) / 320, 5.2, 7.2);
+      s.from = { ...s.pos };
+      s.target = target;
+      s.dest = this.slotOf(s, s.fdur);
+      s.trail = [{ ...s.pos }];
+      return;
+    }
+    const interrupted = s.flying;
+    // Capture the tangent of the system the star is leaving BEFORE switching
+    // target: s.target still names the current system at this point.
+    const L = this.layoutView;
+    const leavingCenter = s.target === "orbit" ? L.orbit : L.home;
+    const tangent = this.tangentAt(leavingCenter, s.pos);
     s.target = target;
-    s.dest = this.slotOf(s);
+    if (interrupted) {
+      // A launch/recall that failed mid-flight must not snap into a reverse
+      // arc: keep the current spiral turning and ease the landing back to the
+      // star's own origin, giving the operation room to settle. A tiny nonzero
+      // retreat makes frame() blend toward that origin instead of the live
+      // slot (which would yank the star to the opposite system instantly).
+      s.dest0 = { ...s.pos };
+      s.dest = { ...s.origin };
+      s.ctrl = { x: (s.pos.x + s.origin.x) / 2, y: (s.pos.y + s.origin.y) / 2 };
+      s.tangentPt = { ...s.pos };
+      s.retreat = 0.001;
+      s.fdur = Math.max(s.fdur, s.ft + 1.8);
+      s.flying = true;
+      return;
+    }
+    const from = { ...s.pos };
+    s.origin = from;
+    s.ft = 0;
+    s.spin = 0;
+    s.retreat = 0;
+    s.fdur = this.reduced ? 0 : clamp(2.8 + Math.hypot((this.slotOf(s, 5).x - from.x), (this.slotOf(s, 5).y - from.y)) / 340, 3.4, 5.2);
+    // Aim at the destination system's position when we land: for the orbit
+    // that is the upstream point so the star rolls into the rotation; for home
+    // it is the spiral arm's coming position.
+    s.dest = this.slotOf(s, s.fdur);
+    s.dest0 = { ...s.dest };
     const dx = s.dest.x - from.x, dy = s.dest.y - from.y;
     const dist = Math.hypot(dx, dy) || 1;
-    let nx = -dy / dist, ny = dx / dist;
-    if (ny > 0 || (Math.abs(ny) < 1e-3 && nx < 0)) { nx = -nx; ny = -ny; }
-    const lift = dist * 0.28;
-    s.from = from; s.ctrl = { x: (from.x + s.dest.x) / 2 + nx * lift, y: (from.y + s.dest.y) / 2 + ny * lift };
-    s.ft = 0;
-    s.fdur = this.reduced ? 0 : clamp(1.1 + dist / 620, 1.4, 3);
+    // First accelerate ALONG the clockwise tangent of the system being left,
+    // then break away. This is the gravity feel: the star speeds up in its
+    // current orbit before it can escape, rather than reversing direction.
+    const boost = clamp(dist * 0.3, 70, 190);
+    s.tangentPt = { x: from.x + tangent.x * boost, y: from.y + tangent.y * boost };
+    // The curve leaves along the tangent: put control 1 on the tangent ray and
+    // control 2 near the destination, offset toward the tangent side so the
+    // whole arc keeps flowing clockwise instead of cutting straight across.
+    s.from = from;
+    s.ctrl = {
+      x: s.tangentPt.x + (s.dest.x - s.tangentPt.x) * 0.35,
+      y: s.tangentPt.y + (s.dest.y - s.tangentPt.y) * 0.35,
+    };
+    s.swing = clamp(dist * 0.16, 24, 80);
     s.flying = true;
     s.trail = [{ ...from }];
     if (target === "orbit") s.flash = 1;
@@ -449,32 +604,131 @@ class Engine {
       }
     }
 
+    // Ease reserved slots toward their goals so any rebalance glides into
+    // place instead of snapping a star mid-flight.
+    const slotBlend = this.reduced ? 1 : Math.min(1, dt * 3.2);
+    for (const s of this.order) {
+      const dPhase = angleDelta(s.phase, s.phaseGoal);
+      const dRing = s.ringGoal - s.ring;
+      const dHome = angleDelta(s.homeAngle, s.homeAngleGoal);
+      const dU = s.homeUGoal - s.homeU;
+      if (Math.abs(dPhase) > 1e-4 || Math.abs(dRing) > 1e-4 || Math.abs(dHome) > 1e-4 || Math.abs(dU) > 1e-4) {
+        s.phase += dPhase * slotBlend;
+        s.ring += dRing * slotBlend;
+        s.homeAngle += dHome * slotBlend;
+        s.homeU += dU * slotBlend;
+        active = true;
+      }
+    }
+
     for (const s of this.order) {
       if (s.flying) {
         if (this.reduced) { s.flying = false; s.pos = { ...s.dest }; s.trail = []; }
         else {
           s.ft += dt;
-          const t = ease(clamp(s.ft / s.fdur, 0, 1));
+          const raw = clamp(s.ft / s.fdur, 0, 1);
+          if (s.flightPhase === "spinning") {
+            // Start-up: one slow, even lap around the current system's centre.
+            // Constant angular speed and constant radius — predictable, no
+            // acceleration, and it ends exactly where it began.
+            const L = this.layoutView;
+            const dh = Math.hypot(s.spinFrom.x - L.home.x, s.spinFrom.y - L.home.y);
+            const do_ = Math.hypot(s.spinFrom.x - L.orbit.x, s.spinFrom.y - L.orbit.y);
+            const center = dh <= do_ ? L.home : L.orbit;
+            const dx = s.spinFrom.x - center.x, dy = s.spinFrom.y - center.y;
+            const r = Math.hypot(dx, dy) || 1;
+            const base = Math.atan2(dy, dx);
+            const angle = base + raw * TAU;
+            s.pos = { x: center.x + Math.cos(angle) * r, y: center.y + Math.sin(angle) * r };
+            s.spin = angle;
+            s.trail.push({ ...s.pos }); if (s.trail.length > 40) s.trail.shift();
+            if (s.ft >= s.fdur) {
+              // No success confirmation: unwind to the starting slot.
+              s.flightPhase = "failed";
+              s.ft = 0;
+              s.fdur = 0.7;
+              s.spinFrom = { ...s.pos };
+            }
+            active = true;
+          } else if (s.flightPhase === "failed") {
+            const t = ease(raw);
+            s.pos = { x: s.spinFrom.x + (s.origin.x - s.spinFrom.x) * t, y: s.spinFrom.y + (s.origin.y - s.spinFrom.y) * t };
+            s.spin = raw * Math.PI;
+            s.trail.push({ ...s.pos }); if (s.trail.length > 40) s.trail.shift();
+            if (s.ft >= s.fdur) { s.flying = false; s.flightPhase = "idle"; s.spin = 0; s.pos = this.slotOf(s); }
+            active = true;
+          } else {
+          // One continuous, monotone flight. No phase switching and no
+          // oscillating sin() on x — that was the unpredictable left-right
+          // flicker. A single cubic Bezier carries the star from the spin-up
+          // point to the destination's live slot; a small spiral is folded
+          // into the curve's first 25% so the star visibly accelerates around
+          // its own system before breaking away.
+          const t = raw;
           const u = 1 - t;
-          s.pos = {
-            x: u * u * s.from.x + 2 * u * t * s.ctrl.x + t * t * s.dest.x,
-            y: u * u * s.from.y + 2 * u * t * s.ctrl.y + t * t * s.dest.y,
-          };
+          const dest = this.slotOf(s, Math.max(0, s.fdur - s.ft));
+          // Control points: leave along the clockwise tangent (P1), approach
+          // the destination along its incoming tangent (P2). Both are fixed
+          // relative to the live endpoints, so the path is smooth and stable.
+          const p0 = s.from;
+          const p3 = dest;
+          const dx = p3.x - p0.x, dy = p3.y - p0.y;
+          const dist = Math.hypot(dx, dy) || 1;
+          const nx = -dy / dist, ny = dx / dist;
+          const lift = Math.min(dist * 0.38, 240);
+          const p1 = { x: p0.x + dx * 0.22 + nx * lift, y: p0.y + dy * 0.22 + ny * lift };
+          const p2 = { x: p0.x + dx * 0.78 + nx * lift * 0.7, y: p0.y + dy * 0.78 + ny * lift * 0.7 };
+          const uu = u * u, tt = t * t;
+          let x = uu * u * p0.x + 3 * uu * t * p1.x + 3 * u * tt * p2.x + tt * t * p3.x;
+          let y = uu * u * p0.y + 3 * uu * t * p1.y + 3 * u * tt * p2.y + tt * t * p3.y;
+          // A gentle spiral around the departure point during the first 30%.
+          // Its envelope is zero at both ends, so it cannot cause a jump.
+          if (s.swing > 0) {
+            const env = Math.sin(Math.PI * Math.min(1, t / 0.3)) * (1 - t);
+            const a = t * TAU * 1.15;
+            x += Math.cos(a) * s.swing * env;
+            y += Math.sin(a) * s.swing * env * 0.7;
+          }
+          s.pos = { x, y };
+          // Visual self-spin only; it never moves the star off the path.
+          s.spin = t * TAU;
+          s.trail.push({ ...s.pos }); if (s.trail.length > 40) s.trail.shift();
           if (s.ft >= s.fdur) {
             s.flying = false;
-            // Land on the current slot, not the frozen dest: the displayed
-            // layout may have eased since launch, so this avoids a final hop.
+            s.flightPhase = "idle";
+            s.spin = 0;
+            // The Bezier already ends at the reserved live slot; land exactly
+            // on it so the hand-off to the orbit rotation has no jump.
             s.pos = this.slotOf(s);
             this.wave(s.pos.x, s.pos.y, this.starColor(s));
           }
-          else { s.trail.push({ ...s.pos }); if (s.trail.length > 24) s.trail.shift(); active = true; }
+          active = true;
         }
-      } else if (!this.reduced) {
+      }
+      }
+      if (!s.flying && !this.reduced) {
         s.pos = this.slotOf(s);
         active = true;
       }
       if (s.flash > 0) { s.flash = Math.max(0, s.flash - dt * 1.6); active = active || s.flash > 0; }
       if (s.appear < 1) { s.appear = Math.min(1, s.appear + dt * 3); active = active || s.appear < 1; }
+    }
+    // Camera follow: keep the focused star centred while it orbits or flies.
+    // Smooth it so the view glides with the star rather than jittering on its
+    // per-frame position. Cleared on deselect, reset, or manual panning.
+    if (this.followId) {
+      const f = this.stars.get(this.followId);
+      if (f) {
+        const k = this.k();
+        const tx = (this.boundsView.cx - f.pos.x) * k;
+        const ty = (this.boundsView.cy - f.pos.y) * k;
+        const blend = this.reduced ? 1 : Math.min(1, dt * 10);
+        this.panX += (tx - this.panX) * blend;
+        this.panY += (ty - this.panY) * blend;
+        active = true;
+      } else {
+        this.unfollow();
+      }
     }
     for (const w of this.waves) { w.t += dt; if (w.t < w.dur) active = true; }
     this.waves = this.waves.filter((w) => w.t < w.dur);
@@ -484,7 +738,11 @@ class Engine {
       if (g.age < g.life) active = true;
     }
     this.pointerTrail = this.pointerTrail.filter((g) => g.age < g.life);
-    this.draw();
+    this.paintAccum += dt;
+    if (this.paintAccum >= 1 / 30 || this.reduced) {
+      this.paintAccum = 0;
+      this.draw();
+    }
     if (Math.round(this.zoom * 100) !== this.lastView) { this.lastView = Math.round(this.zoom * 100); this.props.onView?.(this.zoom); }
     // The dust field and galaxy core keep breathing even with no projects.
     if (!this.reduced && !document.hidden) this.invalidate();
@@ -493,21 +751,28 @@ class Engine {
 
   // ---- drawing pipeline (ported from project-console's galaxy engine) ----
 
+  private backdropMargin() {
+    return Math.max(140, Math.round(Math.max(this.w, this.h) * 0.24));
+  }
+
   private bakeBackdrop() {
-    const key = `${this.w}x${this.h}|${this.dark}|${this.palette.bg0}|${this.palette.nebula.join(",")}`;
+    const margin = this.backdropMargin();
+    const key = `${this.w}x${this.h}|${margin}|${this.dark}|${this.palette.bg0}|${this.palette.nebula.join(",")}`;
     if (this.backdrop && key === this.backdropKey) return;
     this.backdropKey = key;
-    const W = Math.max(1, Math.ceil(this.w / 2)), H = Math.max(1, Math.ceil(this.h / 2));
+    // Bake with a margin around the viewport so the nebula can pan with the
+    // camera instead of staying glued to the screen during a launch/recall.
+    const W = Math.max(1, Math.ceil((this.w + margin * 2) / 2)), H = Math.max(1, Math.ceil((this.h + margin * 2) / 2));
     const c = document.createElement("canvas");
     c.width = W; c.height = H;
     const g = c.getContext("2d");
     if (!g) return;
-    const P = this.palette;
-    const bg = g.createRadialGradient(W * 0.5, H * 0.42, 0, W * 0.5, H * 0.5, Math.max(W, H) * 0.78);
+    const P = this.palette, M = margin / 2, VW = this.w / 2, VH = this.h / 2;
+    const bg = g.createRadialGradient(M + VW * 0.5, M + VH * 0.42, 0, M + VW * 0.5, M + VH * 0.5, Math.max(W, H) * 0.78);
     bg.addColorStop(0, P.bg2); bg.addColorStop(0.5, P.bg1); bg.addColorStop(1, P.bg0);
     g.fillStyle = bg; g.fillRect(0, 0, W, H);
     const col = (c: number, lighten: number) => this.dark ? P.nebula[c] : mix(P.nebula[c], "#ffffff", lighten);
-    // Clouds are placed in screen-normalised space so they always sit inside
+    // Clouds are placed in viewport-normalised space so they always sit inside
     // the viewport, even with no projects (small bounds → large zoom k).
     const clouds = [
       { x: 0.28, y: 0.34, r: 0.62, c: 0, a: 0.72 }, { x: 0.74, y: 0.58, r: 0.7, c: 1, a: 0.62 },
@@ -516,7 +781,7 @@ class Engine {
     ];
     g.globalCompositeOperation = this.dark ? "lighter" : "multiply";
     for (const cl of clouds) {
-      const cx = cl.x * W, cy = cl.y * H, r = cl.r * Math.max(W, H);
+      const cx = M + cl.x * VW, cy = M + cl.y * VH, r = cl.r * Math.max(VW, VH);
       const base = col(cl.c, 0.35);
       const a = this.dark ? cl.a : Math.min(0.42, cl.a * 0.5);
       const grd = g.createRadialGradient(cx, cy, 0, cx, cy, r);
@@ -528,14 +793,18 @@ class Engine {
 
   private drawField() {
     const c = this.ctx, P = this.palette, t = this.time;
-    const ox = this.panX * 0.15, oy = this.panY * 0.15;
     c.fillStyle = P.dust;
     for (const d of this.dust) {
+      // Two depths: near dust tracks the camera more closely than far dust,
+      // so following a flying star gives the starfield real parallax instead
+      // of a wallpaper sliding behind the galaxy.
+      const factor = d.layer ? 0.55 : 0.28;
+      const ox = this.panX * factor, oy = this.panY * factor;
       const x = (((d.x * this.w - ox) % this.w) + this.w) % this.w;
       const y = (((d.y * this.h - oy) % this.h) + this.h) % this.h;
       const twinkle = this.reduced ? d.a : d.a * (0.68 + 0.32 * Math.sin(t * d.sp + d.ph));
-      c.globalAlpha = this.dark ? twinkle : twinkle * 0.55;
-      const s = d.r * 2;
+      c.globalAlpha = (this.dark ? twinkle : twinkle * 0.55) * (d.layer ? 1 : 0.85);
+      const s = d.r * (d.layer ? 2.4 : 2);
       c.fillRect(x - d.r, y - d.r, s, s);
     }
     c.globalAlpha = 1;
@@ -682,6 +951,7 @@ class Engine {
 
   private drawStars() {
     const c = this.ctx, t = this.time, o = this.origin(), k = this.k();
+    const labels = planStarLabels(this.order, o, k, { w: this.w, h: this.h, selected: this.selected });
     for (let pass = 0; pass < 2; pass++) {
       for (const s of this.order) {
         if ((s.flying ? 1 : 0) !== pass) continue;
@@ -703,19 +973,23 @@ class Engine {
         const orb = r * 1.18 * k;
         c.drawImage(this.orbSprite(color), x - orb, y - orb, orb * 2, orb * 2);
         c.globalAlpha = a;
-        if (fade === 1) this.drawDecor(s, x, y, Math.max(2, r * k), k, t, color);
+        if (fade === 1) this.drawDecor(s, x, y, Math.max(2, r * k), k, t, color, labels);
       }
     }
     c.globalAlpha = 1; c.globalCompositeOperation = "source-over";
   }
 
-  private drawDecor(s: Star, x: number, y: number, r: number, k: number, t: number, color: string) {
+  private drawDecor(s: Star, x: number, y: number, r: number, k: number, t: number, color: string, labels: Map<string, Vec>) {
     const c = this.ctx, P = this.palette, lw = 1 / k, st = s.state;
     if (s.flying) {
       c.strokeStyle = color; c.lineWidth = Math.max(1, r * 0.4); c.globalAlpha *= 0.5;
       c.beginPath();
       s.trail.forEach((v, i) => { const q = this.screen(v); if (i === 0) c.moveTo(q.x, q.y); else c.lineTo(q.x, q.y); });
       c.stroke(); c.globalAlpha /= 0.5;
+      // A spinning arc makes the full turn visible while the star swings.
+      c.strokeStyle = color; c.lineWidth = Math.max(1, r * 0.3); c.globalAlpha *= 0.7;
+      c.beginPath(); c.arc(x, y, r * 2.4, s.spin, s.spin + TAU * 0.62); c.stroke();
+      c.globalAlpha /= 0.7;
     }
     if (st === "running") {
       const rot = -0.4, rx = r * 2.2, ry = r * 2.2 * 0.62;
@@ -751,10 +1025,11 @@ class Engine {
     // selectable (the ring above) so its detail page can be opened to configure
     // it by hand — only its name is withheld until the scanner knows it.
     if (!s.unrecognized) {
-      const label = s.name, ly = y - r - 8, fs = clamp(11 * k, 10, 14), dimmed = this.highlight && !this.highlight.has(s.id);
+      const label = s.name, fs = clamp(11 * k, 10, 14), dimmed = this.highlight && !this.highlight.has(s.id);
+      const place = labels.get(s.id) ?? { x, y: y - r - 8 };
       c.globalAlpha = dimmed ? 0.3 : 1; c.font = `${s.id === this.selected ? 700 : 600} ${fs}px ${FONT}`; c.textAlign = "center";
-      c.lineWidth = 3; c.lineJoin = "round"; c.strokeStyle = this.dark ? "rgba(3,6,18,0.92)" : "rgba(255,255,255,0.9)"; c.strokeText(label, x, ly);
-      c.fillStyle = this.dark ? "#f2f4ff" : "#1b2140"; c.fillText(label, x, ly); c.globalAlpha = 1;
+      c.lineWidth = 3; c.lineJoin = "round"; c.strokeStyle = this.dark ? "rgba(3,6,18,0.92)" : "rgba(255,255,255,0.9)"; c.strokeText(label, place.x, place.y);
+      c.fillStyle = this.dark ? "#f2f4ff" : "#1b2140"; c.fillText(label, place.x, place.y); c.globalAlpha = 1;
     }
   }
 
@@ -782,8 +1057,11 @@ class Engine {
     c.clearRect(0, 0, this.w, this.h);
     this.bakeBackdrop();
     if (this.backdrop) {
+      const M = this.backdropMargin();
       const dx = this.reduced ? 0 : Math.sin(this.time * 0.05) * 14, dy = this.reduced ? 0 : Math.cos(this.time * 0.037) * 10;
-      c.drawImage(this.backdrop, dx - 18, dy - 14, this.w + 36, this.h + 28);
+      const px = clamp(-this.panX * 0.22, -M * 0.6, M * 0.6);
+      const py = clamp(-this.panY * 0.22, -M * 0.6, M * 0.6);
+      c.drawImage(this.backdrop, px + dx - M, py + dy - M, this.w + M * 2, this.h + M * 2);
     }
     this.drawField();
     this.drawGalaxy("home");
@@ -834,7 +1112,8 @@ class Engine {
     if (this.drag && this.drag.id === e.pointerId) {
       const dx = p.x - this.drag.x, dy = p.y - this.drag.y;
       if (Math.hypot(dx, dy) > 3) this.drag.moved = true;
-      if (this.drag.moved) { this.panX = this.drag.px + dx; this.panY = this.drag.py + dy; this.invalidate(); }
+      // Dragging the map by hand releases the focused-star follow.
+      if (this.drag.moved) { this.unfollow(); this.panX = this.drag.px + dx; this.panY = this.drag.py + dy; this.invalidate(); }
     } else this.props.onHover?.(this.hit(p.x, p.y)?.id ?? null);
   };
   onUp = (e: PointerEvent) => {
@@ -875,6 +1154,9 @@ export const GalaxyCanvas = forwardRef<GalaxyCanvasHandle, GalaxyCanvasProps>(fu
     resetView: () => engine.current?.resetView(),
     focus: (id) => engine.current?.focus(id),
     zoomLevel: () => engine.current?.zoomLevel() ?? 1,
+    beginSpin: (id, target) => engine.current?.beginSpin(id, target),
+    holdSpin: (id) => engine.current?.holdSpin(id),
+    unfollow: () => engine.current?.unfollow(),
   }), []);
 
   useEffect(() => {

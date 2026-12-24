@@ -18,7 +18,7 @@ beforeEach(() => { installDrops(); resetSidebarFileTree(); resetOpenedFoldersFor
 afterEach(() => { cleanup(); vi.restoreAllMocks(); localStorage.clear(); resetSidebarFileTree(); resetOpenedFoldersForTest(); });
 
 const alpha: TreeWorkspace = {
-  root: "/work/alpha", name: "alpha", remembered: true, workspaceRoots: ["/work/alpha-extra"],
+  root: "/work/alpha", name: "alpha", remembered: true, extraRoots: ["/work/alpha-extra"],
   sessions: [{ path: "/work/alpha/a.jsonl", name: "a", title: "first" }],
 };
 const beta: TreeWorkspace = {
@@ -40,12 +40,17 @@ function transfer() {
   };
 }
 
-function listing(root: string): AgentPort["workspaceFiles"] {
-  if (root === alpha.root) return async (path = "") => path === ""
-    ? { files: ["README.md", "docs/guide.md"], directories: ["docs"] }
-    : path === "docs" ? { files: ["docs/guide.md"], directories: [] } : { files: [], directories: [] };
-  if (root === "/work/alpha-extra") return async () => ({ files: ["extra.txt"], directories: [] });
-  return async () => ({ files: ["beta-main.txt"], directories: [] });
+function listing(defaultRoot: string): AgentPort["workspaceFiles"] {
+  // The port resolves the requested root per call (the machine port is only
+  // settings), so a local runtime's port can also list another project's tree.
+  return async (path = "", _query = "", _hidden = false, root = defaultRoot) => {
+    const at = root || defaultRoot;
+    if (at === alpha.root) return path === ""
+      ? { files: ["README.md", "docs/guide.md"], directories: ["docs"] }
+      : path === "docs" ? { files: ["docs/guide.md"], directories: [] } : { files: [], directories: [] };
+    if (at === "/work/alpha-extra") return { files: ["extra.txt"], directories: [] };
+    return { files: ["beta-main.txt"], directories: [] };
+  };
 }
 
 function draw(opts: { onView?: (view: string) => void; workbench?: boolean; tree?: TreeWorkspace[] } = {}) {
@@ -105,18 +110,17 @@ it("adds a third tab and swaps the header icons and filter by tab", async () => 
 it("asks for each project's tree with that project's root, not the session's", async () => {
   const { hub } = draw();
   const alphaPort = hub.portFor(runtimes[0]);
-  const machine = hub.machinePort();
   await userEvent.click(filesTab());
   // Alpha's pane port lists its own root.
   await waitFor(() => expect(alphaPort.workspaceFiles).toHaveBeenCalled());
   const alphaCall = (alphaPort.workspaceFiles as ReturnType<typeof vi.fn>).mock.calls[0];
   expect(alphaCall[3]).toBe(alpha.root);
   // Beta has no pane and stays folded until opened; its tree is then read
-  // through the machine port with beta's own root.
+  // through a local runtime's port with beta's own root.
   await userEvent.click(rail().getByRole("treeitem", { name: /beta/ }));
   await waitFor(() => expect(railFile("beta-main.txt")).toBeTruthy());
-  const betaCall = (machine.workspaceFiles as ReturnType<typeof vi.fn>).mock.calls[0];
-  expect(betaCall[3]).toBe(beta.root);
+  expect((alphaPort.workspaceFiles as ReturnType<typeof vi.fn>).mock.calls
+    .some((call) => call[3] === beta.root)).toBe(true);
 });
 
 it("renders only the outer layer until a folder is opened, and keeps other projects lazy", async () => {
@@ -127,7 +131,8 @@ it("renders only the outer layer until a folder is opened, and keeps other proje
   // the click that needs them. Nothing deeper is fetched up front.
   expect(rail().getByRole("button", { name: "docs" })).toBeTruthy();
   expect(rail().queryByRole("button", { name: "guide.md" })).toBeNull();
-  expect(rail().getByText("alpha-extra")).toBeTruthy();
+  expect(rail().getByText("alpha（主）")).toBeTruthy();
+  expect(rail().getByText("alpha（辅）")).toBeTruthy();
   expect(railFile("extra.txt")).toBeTruthy();
   expect(rail().queryByRole("button", { name: "beta-main.txt" })).toBeNull();
 
@@ -284,4 +289,17 @@ it("creates a file by typing its name and suffix in the files tab", async () => 
   expect(screen.getByText(/Markdown/)).toBeTruthy();
   await userEvent.click(screen.getByRole("button", { name: "创建文件" }));
   await waitFor(() => expect(railFile("notes.md")).toBeTruthy());
+});
+
+it("opens a granted extra-root file through its keyed read-only path", async () => {
+  const { onView, machine } = draw({ workbench: true });
+  const file = vi.spyOn(machine, "workspaceFile").mockResolvedValue({
+    path: "extra.txt", content: "extra body", revision: "r2", observedVersion: "v2",
+  } as never);
+  await userEvent.click(filesTab());
+  await userEvent.click(await waitFor(() => railFile("extra.txt")));
+  expect(onView).toHaveBeenCalledWith("browser");
+  await waitFor(() => expect(file).toHaveBeenCalledWith("extra.txt", "/work/alpha-extra"));
+  expect(document.querySelector('.workbench-tab[data-key="file:.granted-file/%2Fwork%2Falpha-extra/extra.txt"]')).toBeTruthy();
+  expect(document.querySelector(".workbench-error")).toBeNull();
 });

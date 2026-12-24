@@ -393,6 +393,11 @@ func buildMakePlan(p Project, settings Settings, opts BuildOptions, runtimeDir s
 	}
 	mavenHome := strings.TrimSpace(settings.MavenHome)
 	if mavenHome == "" {
+		// Any saved installation can drive a build; otherwise fall back to a
+		// system probe plus a scan of the user's work directories.
+		mavenHome = platformFirstExisting(settings.MavenHomes, os.Stat)
+	}
+	if mavenHome == "" {
 		mavenHome = FindMavenHome()
 	}
 	if mavenHome == "" {

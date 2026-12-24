@@ -169,6 +169,7 @@ body { background: var(--page); }
 
 /* Composer */
 .compose {
+  position: relative; /* the floating change card and plan strip anchor here, so all three share one width */
   width: min(var(--column), calc(100% - var(--srail-w) - 42px));
   max-width: none;
   margin: 0 auto 14px;
@@ -1775,7 +1776,7 @@ button, input, textarea { font-size: var(--fs-ui); }
    about. One row until asked: the composer already carries the run line, the
    outbox and a toolbar, and a plan opened over all of them pushes the box a
    person types in off a laptop screen. */
-.studio-todo { position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); margin: 0; z-index: 7; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--raised); box-shadow: 0 1px 2px rgb(0 0 0 / .05), 0 10px 26px -20px rgb(0 0 0 / .35); animation: m-card var(--m-card) var(--ease-out) both; } .pane[data-plan] .flow { padding-bottom: 62px; } .pane[data-plan] .scrolljump > div { bottom: 52px; } .studio-todo-head { display: flex; align-items: center; gap: 8px; margin: -2px 0 8px; color: var(--muted); font: var(--w-reg) var(--fs-meta)/1.4 var(--ui); cursor: pointer; } .studio-todo-head b { font: var(--w-med) var(--fs-micro)/1 var(--ui); letter-spacing: var(--track-cap); text-transform: uppercase; color: var(--faint); } .studio-todo-head > span { flex: 1; min-width: 0; } .studio-todo-close { width: 24px; height: 24px; flex: none; display: grid; place-items: center; border: 0; border-radius: var(--r-sm); background: none; color: var(--muted); cursor: pointer; } .studio-todo-close:hover { background: var(--overlay); color: var(--text); } .studio-todo-close .studio-icon { width: 14px; height: 14px; }
+.studio-todo { position: absolute; left: 15px; right: 15px; bottom: calc(100% + 8px); margin: 0; z-index: 7; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--raised); box-shadow: 0 1px 2px rgb(0 0 0 / .05), 0 10px 26px -20px rgb(0 0 0 / .35); animation: m-card var(--m-card) var(--ease-out) both; } .pane[data-plan] .flow { padding-bottom: 62px; } .pane[data-plan] .scrolljump > div { bottom: 52px; } .studio-todo-head { display: flex; align-items: center; gap: 8px; margin: -2px 0 8px; color: var(--muted); font: var(--w-reg) var(--fs-meta)/1.4 var(--ui); cursor: pointer; } .studio-todo-head b { font: var(--w-med) var(--fs-micro)/1 var(--ui); letter-spacing: var(--track-cap); text-transform: uppercase; color: var(--faint); } .studio-todo-head > span { flex: 1; min-width: 0; } .studio-todo-close { width: 24px; height: 24px; flex: none; display: grid; place-items: center; border: 0; border-radius: var(--r-sm); background: none; color: var(--muted); cursor: pointer; } .studio-todo-close:hover { background: var(--overlay); color: var(--text); } .studio-todo-close .studio-icon { width: 14px; height: 14px; }
 .studio-todo-sum {
   width: 100%; min-height: 32px; display: flex; align-items: center; gap: 7px;
   padding: 0 12px; border: 0; border-radius: var(--r-sm); background: none;
@@ -1790,7 +1791,7 @@ button, input, textarea { font-size: var(--fs-ui); }
 .studio-todo-fold { transition: transform var(--m-line) }
 .studio-todo[data-open] .studio-todo-fold { transform: rotate(180deg) } .studio-todo-progress { padding: 0 12px 8px; }
 .studio-todo-body {
-  position: absolute; left: -1px; right: -1px; bottom: calc(100% + 6px); z-index: 8; max-height: min(46vh, 380px); overflow-y: auto; overscroll-behavior: contain;
+  position: absolute; left: -1px; right: -1px; bottom: calc(100% + 6px); z-index: 10; max-height: min(46vh, 380px); overflow-y: auto; overscroll-behavior: contain;
   padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); box-shadow: var(--shadow-float); animation: m-card var(--m-card) var(--ease-out) both;
 }
 .view-action { position: relative; }

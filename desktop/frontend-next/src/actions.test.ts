@@ -71,8 +71,9 @@ const undeclared = census.roots.filter((r) => !r.actions.length);
 // canvas gestures, table sorting/filtering, log viewers and settings fields
 // that never leave the window. The canvas gestures are certified through
 // listenAction under galaxy.canvas.interact; the rest are local controls.
-// Measured 324 (223 existing + 101 galaxy), so the ceiling tracks it.
-const UNDECLARED_CEILING = 324;
+// 12-23: the galaxy settings multi-path pickers, edit-project dialog and
+// run-analysis per-turn export added four local-only controls. Measured 328.
+const UNDECLARED_CEILING = 328;
 
 /** One file, for holding the discovery rules themselves. */
 const only = (src: string) => certifyRoots(new Map([["src/ui/X.tsx", src]]), { resolve });

@@ -6,6 +6,18 @@ import { fileKind } from "./fileKind";
 import { StudioIcon } from "./StudioIcon";
 import type { TreeRow } from "./workbench_tree";
 
+/** Granted folders are keyed as .granted-file/<encoded folder>/<rel>. Show the
+ *  folder's real name at the top level so the tree reads as two roots. */
+function displayName(row: TreeRow): string {
+  const parts = row.path.split("/");
+  if (parts[0] !== ".granted-file") return row.name;
+  if (parts.length === 2) {
+    try { return decodeURIComponent(parts[1]).replace(/[\\/]+$/, "").split(/[\\/]/).at(-1) || parts[1]; }
+    catch { return parts[1]; }
+  }
+  return row.name;
+}
+
 /** The workspace's files as a tree, each changed one marked with its git status. */
 export function WorkbenchFileTree({ rows, collapsed, workspaceRoot, changes, current, onFolder, onFile, onMenu, onNewFile }: {
   rows: TreeRow[];
@@ -53,7 +65,7 @@ export function WorkbenchFileTree({ rows, collapsed, workspaceRoot, changes, cur
           >
             <StudioIcon name="chevron" className="tree-chevron" />
             <StudioIcon name="folder" />
-            <span>{row.name}</span>
+            <span>{displayName(row)}</span>
           </button>
         ) : (
           <button
@@ -71,7 +83,7 @@ export function WorkbenchFileTree({ rows, collapsed, workspaceRoot, changes, cur
           >
             <span />
             <StudioIcon name="file" data-kind={fileKind(row.path) || undefined} />
-            <span>{row.name}</span>
+            <span>{displayName(row)}</span>
             {status.has(row.path) && <em>{status.get(row.path) || "M"}</em>}
           </button>
         ),

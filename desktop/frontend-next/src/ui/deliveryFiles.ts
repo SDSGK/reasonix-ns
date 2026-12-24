@@ -36,11 +36,21 @@ export function writeCounts(tool: Tool): { added?: number; removed?: number } {
   return { added, removed };
 }
 
+/** Scratch files live under $TMPDIR / the system temp dir and are deleted when
+ *  the session ends. They are not part of the current changes, so they never
+ *  belong in a delivery card's file list. */
+export function isScratchPath(path: string): boolean {
+  const p = path.trim().replace(/\\/g, "/");
+  if (/^(?:\$(?:\{?(?:TMPDIR|TMP|TEMP)\}?)|%(?:TMPDIR|TMP|TEMP)%)(?:\/|$)/i.test(p)) return true;
+  if (/(?:^|\/)reasonix-session-tmp-[^/]+(?:\/|$)/i.test(p)) return true;
+  return /(?:^|\/)(?:tmp|temp)(?:\/|$)/i.test(p);
+}
+
 /** The DeliveredFile records a single tool item represents. present_files can
  *  name several files; an edit/write names one through its args. */
 export function filesOfTool(tool: Tool): DeliveredFile[] {
   if (tool.deliveries?.length) {
-    return tool.deliveries.map((d) => ({
+    return tool.deliveries.filter((d) => !isScratchPath(d.path)).map((d) => ({
       ...d,
       added: tool.added ?? d.added,
       removed: tool.removed ?? d.removed,
@@ -49,7 +59,7 @@ export function filesOfTool(tool: Tool): DeliveredFile[] {
   }
   if (tool.readOnly || (!tool.diff && tool.added === undefined && tool.removed === undefined)) return [];
   const path = writtenPath(tool);
-  if (!path) return [];
+  if (!path || isScratchPath(path)) return [];
   const counts = writeCounts(tool);
   return [{ path, ...counts, diff: tool.diff }];
 }

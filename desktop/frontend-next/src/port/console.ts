@@ -31,6 +31,7 @@ export interface ConsolePort {
   syncHot(id: string): Promise<void>;
   previewFolder(path: string): Promise<{ path: string; count: number; projects: { name: string; rel: string; type: string }[] }>;
   inspectPaths(paths: string[]): Promise<{ projects: GalaxyProject[] }>;
+  externalServices(): Promise<{ services: { dir: string; pid: number; port: number }[] }>;
   getSettings(): Promise<GalaxySettings>;
   saveSettings(settings: GalaxySettings): Promise<void>;
   saveProjectConfig(id: string, config: Record<string, unknown>): Promise<void>;
@@ -170,6 +171,10 @@ export class SseConsolePort implements ConsolePort {
 
   async inspectPaths(paths: string[]): Promise<{ projects: GalaxyProject[] }> {
     return this.postJSON(`${this.base}/inspect`, { paths });
+  }
+
+  async externalServices(): Promise<{ services: { dir: string; pid: number; port: number }[] }> {
+    return this.get(`${this.base}/external`);
   }
 
   async getSettings(): Promise<GalaxySettings> {

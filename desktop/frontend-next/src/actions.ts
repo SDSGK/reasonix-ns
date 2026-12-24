@@ -396,6 +396,7 @@ export const ACTIONS: UIAction[] = [
   { id: "analysis.signal", kind: "view", target: "entity", proof: "interaction" }, { id: "analysis.row", kind: "view", target: "entity", proof: "interaction" },
   { id: "analysis.turn", kind: "view", target: "entity", proof: "interaction" }, { id: "analysis.turn-bar", kind: "view", target: "entity", proof: "interaction" }, { id: "analysis.copy", kind: "shell-native", target: "none", proof: "interaction" },
   { id: "analysis.raw-row", kind: "view", target: "entity", proof: "interaction" },
+  { id: "analysis.export-turn", kind: "shell-native", target: "entity", proof: "interaction" },
   // The agent's browser as a person watches it: which of its pages is drawn,
   // and the controls a person has over the page on screen. They reach the
   // window's view of the page, never the kernel.
@@ -464,6 +465,11 @@ export const ACTIONS: UIAction[] = [
   { id: "workspace.add", kind: "kernel-mutation", target: "none", proof: "authority-effect" }, { id: "workspace.add-name", kind: "view", target: "none", proof: "interaction" },
   { id: "workspace.add-source", kind: "view", target: "none", proof: "interaction" },
   { id: "workspace.add-source-remove", kind: "view", target: "none", proof: "interaction" },
+  { id: "workspace.add-source-edit", kind: "view", target: "none", proof: "interaction" },
+  { id: "workspace.edit-info", kind: "view", target: "none", proof: "interaction" },
+  { id: "galaxy.toolchain", kind: "view", target: "none", proof: "interaction" },
+  { id: "galaxy.toolchain-add", kind: "view", target: "none", proof: "interaction" },
+  { id: "galaxy.notice-dismiss", kind: "view", target: "none", proof: "interaction" },
   { id: "workspace.add-icon", kind: "view", target: "none", proof: "interaction" },
   { id: "workspace.add-color", kind: "view", target: "none", proof: "interaction" },
   { id: "hero.suggest", kind: "view", target: "none", proof: "interaction" },

@@ -43,6 +43,7 @@ import { projectColorCss, useProjectIcons } from "./projectIcon";
 import { useProjectAliases } from "./projectAlias";
 import { ProjectIconPanel } from "./workspaces_projecticon";
 import { ProjectAliasPanel } from "./workspaces_projectalias";
+import { useEditProject } from "./useEditProject";
 
 const parentOf = (root: string) => root.replace(/[/\\]+$/, "").split(/[/\\]/).slice(-2, -1)[0] ?? "";
 
@@ -115,10 +116,14 @@ function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active
   const marks = useProjectIcons();
   // Display aliases, keyed by the same root; an alias is never the disk name.
   const aliases = useProjectAliases();
+  const editProject = useEditProject(hub, reload, onError);
   const label = (ws: TreeWorkspace) => aliases[ws.root] || ws.name;
-  // A root's own runtime lists it; otherwise the machine port is the reader.
+  // A root's own runtime lists it; otherwise any local runtime's port reads
+  // granted folders via ?root=. The machine port only serves settings routes,
+  // so using it for files answers 404.
   const portOf = useCallback((root: string) => {
-    const held = runtimes.find((rt) => !rt.host && rt.root === root);
+    const held = runtimes.find((rt) => !rt.host && rt.root === root)
+      ?? runtimes.find((rt) => !rt.host);
     return held ? hub.portFor(held) : hub.machinePort();
   }, [hub, runtimes]);
   useEffect(() => { setSelection((current) => current === null ? null : new Set()); }, [needle, scope]);
@@ -524,6 +529,12 @@ function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active
                           hub={hub} reload={reload} dismiss={dismissMenu} onError={onError} />}
                         <ProjectMenuExtras canSelect={displayed.length > 0} selecting={selection !== null} onSelect={() => { selectFrom.current = ws.root; setSelection(new Set()); }} dismiss={dismissMenu} />
                         <ProjectWikiAction ws={ws} hub={hub} dismiss={dismissMenu} onError={onError} />
+                        <div className="session-pop-group">
+                          <button role="menuitem" data-action="workspace.edit-info" data-target={ws.root}
+                            onClick={() => { dismissMenu(); void editProject.openFor(ws, aliases[ws.root], marks[ws.root]); }}>
+                            <StudioIcon name="edit" /><span>{t("session.edit_project_info")}</span>
+                          </button>
+                        </div>
                         {ws.remembered && <ProjectAliasPanel root={ws.root} folderName={ws.name} alias={aliases[ws.root]} />}
                         <ProjectIconPanel root={ws.root} mark={mark} iconPanel={iconPanel} setIconPanel={setIconPanel} />
                         <div className="session-pop-group">
@@ -782,6 +793,7 @@ function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active
         </div>
       </div>
       )}
+      {editProject.dialog}
     </>
   );
 }

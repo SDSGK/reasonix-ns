@@ -41,6 +41,12 @@ describe("合并的模型配置列表", () => {
     expect(onPrices).toHaveBeenCalledWith({ "minimax-m4": expect.objectContaining({ inp: "1.5" }) });
   });
 
+  it("shows the full model name when it fits instead of truncating by character count", () => {
+    const full = "MiniMax-M2.1-Flash-Long-20261222";
+    const { container } = setup({ models: [full] });
+    expect(container.querySelector(".mc-name .me-name")!.textContent).toBe(full);
+  });
+
   it("多个模型各自成行，名字不重复成两个列表", () => {
     const { container } = setup({ models: ["minimax-m4", "deepseek-v4"] });
     expect(container.querySelectorAll(".mc-row")).toHaveLength(2);

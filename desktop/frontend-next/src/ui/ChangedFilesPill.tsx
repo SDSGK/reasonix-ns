@@ -62,13 +62,14 @@ export function ChangedFilesPill({ changes, onOpen, session }: {
 
   return (
     <div className="changedpill-row" data-source={fromSession ? "session" : "workspace"}
-      onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
+      onMouseLeave={() => setHover(false)}>
       <button
         className="changedpill"
         data-action="changes.open"
         aria-label={aria}
         title={t("composer.view_file_changes")}
         onClick={onOpen}
+        onMouseEnter={() => setHover(true)}
         onFocus={() => setHover(true)}
       >
         <span>{label}</span>

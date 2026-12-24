@@ -211,8 +211,58 @@
   background: var(--overlay); overflow: hidden;
 }
 .studio-galaxy-track > i { display: block; height: 100%; background: var(--net); border-radius: inherit; }
-.studio-galaxy-empty { padding: var(--sp-8); text-align: center; color: var(--faint); }
+.studio-galaxy-empty { padding: var(--sp-3, 8px) 0; text-align: start; color: var(--faint); font-size: var(--fs-meta); line-height: 1.5; }
 .studio-galaxy-empty strong { display: block; color: var(--text); }
+/* A dismissible inline hint: lighter than a modal, with a close button on the
+   right so it never blocks the form it explains. */
+.studio-galaxy-empty.note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-sm, 7px);
+  background: var(--overlay);
+}
+.studio-galaxy-empty.note > span { flex: 1; min-width: 0; }
+.studio-galaxy-empty-close {
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  padding: 2px 6px;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+.studio-galaxy-empty-close:hover { background: var(--float-hi); color: var(--text); }
+
+.studio-galaxy-field-row .studio-galaxy-select { flex: 1; min-width: 0 }
+.studio-galaxy-tool-path { display: block; margin-top: 4px; color: var(--faint); font: var(--w-reg) var(--fs-micro)/1.4 var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+
+/* ---- Galaxy palette picker (three built-in skies) ---- */
+.studio-galaxy-palette-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px }
+.studio-galaxy-palette-card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 5px;
+  padding: 12px; border: 1px solid var(--hair); border-radius: var(--r-md, 8px);
+  background: var(--surface, transparent); color: var(--text); text-align: start; cursor: pointer;
+}
+.studio-galaxy-palette-card:hover { background: var(--overlay); }
+.studio-galaxy-palette-card[data-on] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset }
+.studio-galaxy-palette-card strong { font-size: var(--fs-ui); }
+.studio-galaxy-palette-card > span:last-child { font-size: var(--fs-meta); color: var(--faint) }
+.studio-galaxy-palette-swatch { display: inline-flex; gap: 3px; width: 100%; height: 22px; border-radius: var(--r-sm); overflow: hidden }
+.studio-galaxy-palette-swatch i { flex: 1 }
+.studio-galaxy-palette-card[data-id="nebula"] .studio-galaxy-palette-swatch i[data-part="arm"] { background: #7f8cff }
+.studio-galaxy-palette-card[data-id="nebula"] .studio-galaxy-palette-swatch i[data-part="orbit"] { background: #b49bff }
+.studio-galaxy-palette-card[data-id="nebula"] .studio-galaxy-palette-swatch i[data-part="nebula"] { background: #3b2a8c }
+.studio-galaxy-palette-card[data-id="mint"] .studio-galaxy-palette-swatch i[data-part="arm"] { background: #4fe0b0 }
+.studio-galaxy-palette-card[data-id="mint"] .studio-galaxy-palette-swatch i[data-part="orbit"] { background: #6ad0ff }
+.studio-galaxy-palette-card[data-id="mint"] .studio-galaxy-palette-swatch i[data-part="nebula"] { background: #0d5a4a }
+.studio-galaxy-palette-card[data-id="sunset"] .studio-galaxy-palette-swatch i[data-part="arm"] { background: #ff9a6b }
+.studio-galaxy-palette-card[data-id="sunset"] .studio-galaxy-palette-swatch i[data-part="orbit"] { background: #ff86b4 }
+.studio-galaxy-palette-card[data-id="sunset"] .studio-galaxy-palette-swatch i[data-part="nebula"] { background: #7a2350 }
 
 /* ---- Detail cockpit ---- */
 .studio-galaxy-detail-actions { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }

@@ -45,6 +45,18 @@ func (c *ConsoleRoutes) logSources(w http.ResponseWriter, r *http.Request) {
 	}{Sources: srcs})
 }
 
+// externalServices lists processes listening on TCP from inside a project
+// directory. They were started outside the console, so the galaxy discovers
+// them here rather than through process.json.
+func (c *ConsoleRoutes) externalServices(w http.ResponseWriter, r *http.Request) {
+	if !c.requireRuntime(w) {
+		return
+	}
+	writeJSON(w, struct {
+		Services []console.ExternalService `json:"services"`
+	}{Services: console.DiscoverExternalServices()})
+}
+
 func (c *ConsoleRoutes) logTail(w http.ResponseWriter, r *http.Request) {
 	if !c.requireRuntime(w) {
 		return

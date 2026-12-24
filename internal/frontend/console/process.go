@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"runtime"
 	"slices"
 	"sort"
@@ -153,6 +154,120 @@ func procTomcatScript() string {
 	return "catalina.sh"
 }
 
+// envWithOverride sets a key in an os.Environ-style slice, replacing any
+// existing (case-sensitive) entry so the caller's value always wins.
+func envWithOverride(env []string, key, value string) []string {
+	out := make([]string, 0, len(env)+1)
+	replaced := false
+	for _, item := range env {
+		if k, _, ok := strings.Cut(item, "="); ok && k == key {
+			out = append(out, key+"="+value)
+			replaced = true
+		} else {
+			out = append(out, item)
+		}
+	}
+	if !replaced {
+		out = append(out, key+"="+value)
+	}
+	return out
+}
+
+// tomcatHTTPPortRE matches the stock server.xml HTTP connector opening tag.
+var tomcatHTTPPortRE = regexp.MustCompile(`<Connector port="\d+" protocol="HTTP/1\.1"`)
+
+// prepareTomcatBase gives a project its own catalina.base so the configured
+// port takes effect: stock server.xml hard-codes 8080 and a bind failure still
+// reports "started". Only conf/server.xml is copied with the port rewritten;
+// runtime dirs link back to the real installation.
+func prepareTomcatBase(tomcatHome, runtimeDir string, port int, projectDir, contextPath string) error {
+	if tomcatHome == "" || port <= 0 {
+		return nil
+	}
+	base := filepath.Join(runtimeDir, "tomcat-base")
+	conf := filepath.Join(base, "conf")
+	if err := os.MkdirAll(conf, 0o755); err != nil {
+		return err
+	}
+	src := filepath.Join(tomcatHome, "conf", "server.xml")
+	body, err := os.ReadFile(src)
+	if err != nil {
+		return fmt.Errorf("console tomcat: read server.xml: %w", err)
+	}
+	// Rewrite only the first HTTP connector's port. The stock file has
+	// <Connector port="8080" protocol="HTTP/1.1" ...>; other connectors (AJP,
+	// HTTPS) are left alone.
+	xml := tomcatHTTPPortRE.ReplaceAllString(string(body), fmt.Sprintf(`<Connector port="%d" protocol="HTTP/1.1"`, port))
+	if err := fileutil.AtomicWriteFile(filepath.Join(conf, "server.xml"), []byte(xml), configFilePerm); err != nil {
+		return fmt.Errorf("console tomcat: write server.xml: %w", err)
+	}
+	// conf also needs web.xml, catalina.policy and logging.properties.
+	for _, name := range []string{"web.xml", "catalina.policy", "logging.properties", "context.xml", "tomcat-users.xml"} {
+		src := filepath.Join(tomcatHome, "conf", name)
+		if _, err := os.Stat(src); err == nil {
+			_ = os.Symlink(src, filepath.Join(conf, name))
+		}
+	}
+	// Keep the binaries and libraries shared, but give each project its own
+	// webapps so the project's war is actually deployed instead of only the
+	// stock Tomcat ROOT/docs apps.
+	for _, name := range []string{"bin", "lib", "temp", "work", "logs", "endorsed"} {
+		src := filepath.Join(tomcatHome, name)
+		if _, err := os.Stat(src); err == nil {
+			_ = os.Symlink(src, filepath.Join(base, name))
+		}
+	}
+	webapps := filepath.Join(base, "webapps")
+	if err := os.MkdirAll(webapps, 0o755); err != nil {
+		return err
+	}
+	// Point Tomcat at the project's build output. Prefer an exploded webapp
+	// directory (faster to iterate) and fall back to the war file.
+	name := strings.Trim(contextPath, "/")
+	if name == "" || name == "ROOT" {
+		name = "ROOT"
+	}
+	target := filepath.Join(webapps, name)
+	if exploded := findTomcatWebapp(projectDir); exploded != "" {
+		_ = os.Symlink(exploded, target)
+	} else if war := findTomcatWar(projectDir); war != "" {
+		_ = os.Symlink(war, target+".war")
+	}
+	return nil
+}
+
+// findTomcatWar returns the freshest war in a Maven project's target dir.
+func findTomcatWar(projectDir string) string {
+	matches, _ := filepath.Glob(filepath.Join(projectDir, "target", "*.war"))
+	var best string
+	var bestMod time.Time
+	for _, m := range matches {
+		if strings.HasSuffix(m, ".war.original") {
+			continue
+		}
+		if st, err := os.Stat(m); err == nil && st.ModTime().After(bestMod) {
+			best, bestMod = m, st.ModTime()
+		}
+	}
+	return best
+}
+
+// findTomcatWebapp returns an exploded webapp directory in target/ (e.g.
+// target/zhjg-1.0) that contains WEB-INF, so edits are picked up without a
+// rebuild.
+func findTomcatWebapp(projectDir string) string {
+	matches, _ := filepath.Glob(filepath.Join(projectDir, "target", "*"))
+	for _, m := range matches {
+		st, err := os.Stat(m)
+		if err == nil && st.IsDir() {
+			if _, err := os.Stat(filepath.Join(m, "WEB-INF")); err == nil {
+				return m
+			}
+		}
+	}
+	return ""
+}
+
 func procJDKHome(p Project, settings Settings) string {
 	if p.JDKHome != "" {
 		return p.JDKHome
@@ -238,9 +353,16 @@ func procBuildLaunchArgs(p Project, settings Settings) procLaunch {
 		args = append(args, procTokenize(p.ProgramArgs)...)
 		l.Cmd, l.Args = java, args
 	case ModeTomcat, ModeWebRoot:
+		// A GUI host has a clean PATH with no bin/catalina.sh. Resolve the
+		// installation from settings, then a system/scan probe, before falling
+		// back to the bare script name.
+		home := strings.TrimSpace(settings.TomcatHome)
+		if home == "" {
+			home = findPlatformTomcatHome()
+		}
 		cat := procTomcatScript()
-		if settings.TomcatHome != "" {
-			cat = filepath.Join(settings.TomcatHome, "bin", procTomcatScript())
+		if home != "" {
+			cat = filepath.Join(home, "bin", procTomcatScript())
 		}
 		l.Cmd, l.Args = cat, []string{"run"}
 	case ModeWeb:
@@ -688,6 +810,19 @@ func StartProject(p Project, settings Settings, runtimeDir string) (StartResult,
 	port := 0
 	if p.Port != nil {
 		port = *p.Port
+	}
+	// Tomcat's stock 8080 connector is often bound and a bind failure still
+	// reports success, so point it at a per-project base with the port set.
+	if (p.Mode == ModeTomcat || p.Mode == ModeWebRoot) && port > 0 {
+		home := strings.TrimSpace(settings.TomcatHome)
+		if home == "" {
+			home = findPlatformTomcatHome()
+		}
+		if err := prepareTomcatBase(home, runtimeDir, port, p.Dir, p.ContextPath); err != nil {
+			return res, fmt.Errorf("console: prepare tomcat base: %w", err)
+		}
+		base := filepath.Join(runtimeDir, "tomcat-base")
+		launch.Env = envWithOverride(launch.Env, "CATALINA_BASE", base)
 	}
 	if port > 0 {
 		owners, err := PortOwners(port)

@@ -150,4 +150,14 @@ describe("the selected star's actions", () => {
     select("warming");
     expect(screen.queryByTestId("galaxy-connect")).toBeNull();
   });
+
+  it("follows the star when launched from the quick bar", () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ setTransform: () => {} } as unknown as CanvasRenderingContext2D);
+    const { onLaunch } = setup([stopped]);
+    const button = document.querySelector(".studio-galaxy-dock-quick button") as HTMLButtonElement;
+    expect(button).not.toBeNull();
+    fireEvent.click(button);
+    expect(onLaunch).toHaveBeenCalledWith("alpha");
+    expect(screen.getByTestId("galaxy-canvas").getAttribute("data-follow")).toBe("alpha");
+  });
 });

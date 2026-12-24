@@ -7,7 +7,10 @@ export interface LimitText {
 }
 
 // Long ids often differ only at the end, so the middle is what gives way.
-export const shortId = (id: string) => (id.length > 16 ? `${id.slice(0, 8)}…${id.slice(-7)}` : id);
+// The model name has room to read in full here; CSS ellipsis handles the rare
+// case where a very long id actually overflows its column. Truncating by
+// character count hid names that fit comfortably on screen.
+export const shortId = (id: string) => id;
 
 export const digits = (s: string) => s.replace(/\D/g, "");
 

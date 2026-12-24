@@ -6,12 +6,16 @@ import "./galaxy.css";
 
 export interface GalaxyHomeProps {
   projects: GalaxyProject[];
+  /** False until the first project API answers; suppresses "no projects". */
+  loaded?: boolean;
   onLaunch: (id: string) => void;
   onRecall: (id: string) => void;
   onOpenDetail: (id: string) => void;
   onOpenLogs: (id: string) => void;
   /** A conversation card asked us to focus this star; nonce allows repeat clicks. */
   focusRequest?: { id: string; nonce: number } | null;
+  /** Projects whose stop is still in progress; their spin-up is held. */
+  holdingStops?: string[];
   theme?: "nebula" | "mint" | "sunset";
 }
 
@@ -71,7 +75,7 @@ async function copyText(text: string): Promise<void> {
 /** The galaxy home: a star chart with a quick rail, HUD and flight ticker.
  *  Self-contained: all data and callbacks arrive through props. */
 export function GalaxyHome(props: GalaxyHomeProps) {
-  const { projects, onLaunch, onRecall, onOpenDetail, onOpenLogs, focusRequest, theme = "nebula" } = props;
+  const { projects, loaded = true, onLaunch, onRecall, onOpenDetail, onOpenLogs, focusRequest, holdingStops = [], theme = "nebula" } = props;
   const canvas = useRef<GalaxyCanvasHandle>(null);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
@@ -79,16 +83,34 @@ export function GalaxyHome(props: GalaxyHomeProps) {
   const [flight, setFlight] = useState<{ kind: FlightKind; name: string } | null>(null);
   const [dockOpen, setDockOpen] = useState(true);
   const [copiedConn, setCopiedConn] = useState(false);
+  const [emptyHintOpen, setEmptyHintOpen] = useState(true);
+  useEffect(() => {
+    if (projects.length > 0 || !emptyHintOpen) return;
+    const timer = setTimeout(() => setEmptyHintOpen(false), 8000);
+    return () => clearTimeout(timer);
+  }, [projects.length, emptyHintOpen]);
+  // A backend stop may take up to 20s. Keep its recall spin alive so the star
+  // waits in place instead of unwinding and flying back out mid-shutdown.
+  useEffect(() => {
+    if (holdingStops.length === 0) return;
+    const hold = () => holdingStops.forEach((id) => canvas.current?.holdSpin(id));
+    hold();
+    const timer = window.setInterval(hold, 800);
+    return () => window.clearInterval(timer);
+  }, [holdingStops]);
 
   const home = projects.filter((p) => !isOrbit(p));
   const orbit = projects.filter(isOrbit);
   const totalUses = projects.reduce((n, p) => n + (p.usage?.count ?? 0), 0);
-  const frequent = useMemo(
-    () => [...projects].filter((p) => (p.usage?.count ?? 0) > 0)
-      .sort((a, b) => (b.usage?.score ?? b.usage?.count ?? 0) - (a.usage?.score ?? a.usage?.count ?? 0)).slice(0, 6),
+  // No separate "frequent" list: everything is ordered by when it last ran,
+  // so the services a person actually reaches for are always at the top.
+  const allServices = useMemo(
+    () => [...projects].sort((a, b) => {
+      const at = (p: GalaxyProject) => Date.parse(p.usage?.lastAt ?? "") || 0;
+      return at(b) - at(a) || a.name.localeCompare(b.name);
+    }),
     [projects],
   );
-  const allServices = useMemo(() => [...projects].sort((a, b) => a.name.localeCompare(b.name)), [projects]);
 
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -132,10 +154,14 @@ export function GalaxyHome(props: GalaxyHomeProps) {
     canvas.current?.focus(target.id);
   }, [focusRequest, projects]);
   const launch = (p: GalaxyProject) => {
+    // Spin up in the home system first; the transfer only starts once the
+    // start result arrives and sync promotes the star.
+    canvas.current?.beginSpin(p.id, "orbit");
     onLaunch(p.id);
     setFlight({ kind: "launch", name: p.name });
   };
   const recall = (p: GalaxyProject) => {
+    canvas.current?.beginSpin(p.id, "home");
     onRecall(p.id);
     setFlight({ kind: "recall", name: p.name });
   };
@@ -143,6 +169,7 @@ export function GalaxyHome(props: GalaxyHomeProps) {
     const p = projects.find((item) => item.id === id);
     if (!p) return;
     setSelected(id);
+    canvas.current?.focus(id);
     if (isOrbit(p)) recall(p); else launch(p);
   };
 
@@ -178,7 +205,10 @@ export function GalaxyHome(props: GalaxyHomeProps) {
         selectedId={selected}
         highlightIds={highlight}
         theme={theme}
-        onSelect={setSelected}
+        onSelect={(id) => {
+          setSelected(id);
+          if (id) canvas.current?.focus(id); else canvas.current?.unfollow();
+        }}
         onOpenDetail={(id) => { setSelected(id); onOpenDetail(id); }}
         onQuick={quick}
         onView={setZoom}
@@ -201,12 +231,6 @@ export function GalaxyHome(props: GalaxyHomeProps) {
                 <div className="studio-galaxy-dock-label"><span>{t("在轨")}</span><span>{orbit.length}</span></div>
                 <div className="studio-galaxy-dock-list">
                   {orbit.length === 0 ? <div className="studio-galaxy-dock-empty">{t("没有项目在轨")}</div> : orbit.map((p, i) => row(p, i))}
-                </div>
-              </section>
-              <section className="studio-galaxy-dock-section">
-                <div className="studio-galaxy-dock-label"><span>{t("常用")}</span><span>{frequent.length}</span></div>
-                <div className="studio-galaxy-dock-list">
-                  {frequent.length === 0 ? <div className="studio-galaxy-dock-empty">{t("还没有使用记录")}</div> : frequent.map((p) => row(p))}
                 </div>
               </section>
               <section className="studio-galaxy-dock-section grow">
@@ -306,7 +330,7 @@ export function GalaxyHome(props: GalaxyHomeProps) {
             )}
             <button type="button" data-testid="galaxy-detail" onClick={() => onOpenDetail(chosen.id)}>{t("档案")}</button>
             <button type="button" data-testid="galaxy-logs" onClick={() => onOpenLogs(chosen.id)}>{t("日志")}</button>
-            <button type="button" data-testid="galaxy-clear" onClick={() => setSelected(null)} aria-label="Clear selection">×</button>
+            <button type="button" data-testid="galaxy-clear" onClick={() => { setSelected(null); canvas.current?.unfollow(); }} aria-label="Clear selection">×</button>
           </div>
         </aside>
       )}
@@ -314,8 +338,11 @@ export function GalaxyHome(props: GalaxyHomeProps) {
       {query.trim() && matches.length === 0 && (
         <div className="studio-galaxy-empty" data-testid="galaxy-empty" role="status">{t("没有匹配的恒星")}</div>
       )}
-      {projects.length === 0 && (
-        <div className="studio-galaxy-empty" data-testid="galaxy-no-projects" role="status">{t("星图里还没有项目")}</div>
+      {loaded && projects.length === 0 && emptyHintOpen && (
+        <div className="studio-galaxy-empty" data-testid="galaxy-no-projects" role="status">
+          <span>{t("星图里还没有项目")}</span>
+          <button type="button" className="studio-galaxy-empty-close" aria-label={t("common.close")} onClick={() => setEmptyHintOpen(false)}>×</button>
+        </div>
       )}
 
       <footer className="studio-galaxy-hud studio-galaxy-hud-bottom">

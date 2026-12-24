@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -22,7 +23,9 @@ import (
 type Toolchain struct {
 	JavaHome   string            `json:"javaHome"`
 	MavenHome  string            `json:"mavenHome"`
+	MavenHomes []string          `json:"mavenHomes,omitempty"`
 	NodeBin    string            `json:"nodeBin"`
+	NodeHomes  []string          `json:"nodeHomes,omitempty"`
 	TomcatHome string            `json:"tomcatHome"`
 	JDKs       map[string]string `json:"jdks"`
 }
@@ -46,13 +49,122 @@ func DetectToolchain() Toolchain {
 			}
 		}
 	}
+	// Scan the machine for every installation, not just the one on PATH: a
+	// developer commonly keeps several Maven/Node versions under a work
+	// directory. The singular fields stay the best single suggestion.
+	mavenHomes, nodeHomes := scanToolchainInstallations()
+	mavenHome := FindMavenHome()
+	if mavenHome == "" && len(mavenHomes) > 0 {
+		mavenHome = mavenHomes[0]
+	}
+	nodeBin := FindNodeBin()
+	if nodeBin == "" && len(nodeHomes) > 0 {
+		nodeBin = nodeHomes[0]
+	}
 	return Toolchain{
 		JavaHome:   javaHome,
-		MavenHome:  FindMavenHome(),
-		NodeBin:    FindNodeBin(),
+		MavenHome:  mavenHome,
+		MavenHomes: mavenHomes,
+		NodeBin:    nodeBin,
+		NodeHomes:  nodeHomes,
 		TomcatHome: findPlatformTomcatHome(),
 		JDKs:       jdks,
 	}
+}
+
+// scanToolchainInstallations walks common development roots one or two levels
+// deep and picks up directories whose names look like tool installations.
+// Best effort: anything unreadable is skipped, results are de-duplicated and
+// ordered by path so the list is stable between probes.
+func scanToolchainInstallations() ([]string, []string) {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return nil, nil
+	}
+	roots := []string{}
+	for _, name := range []string{"work", "work.nosync", "projects", "dev", "tools", "opt", ".sdkman/candidates", ".nvm/versions/node"} {
+		roots = append(roots, filepath.Join(home, name))
+	}
+	// Many people keep toolchains on the Desktop, one level below the home
+	// roots above. Include those too so e.g. Desktop/work.nosync/maven is found.
+	for _, name := range []string{"work", "work.nosync", "projects", "dev", "tools"} {
+		roots = append(roots, filepath.Join(home, "Desktop", name))
+	}
+	var maven, node []string
+	seenM, seenN := map[string]bool{}, map[string]bool{}
+	add := func(path string, isMaven bool) {
+		info, err := os.Stat(path)
+		if err != nil || !info.IsDir() {
+			return
+		}
+		if isMaven {
+			if _, err := os.Stat(filepath.Join(path, "bin", platformCmdName("mvn"))); err != nil {
+				return
+			}
+			if !seenM[path] {
+				seenM[path] = true
+				maven = append(maven, path)
+			}
+		} else {
+			if _, err := os.Stat(filepath.Join(path, "bin", platformCmdName("node"))); err != nil {
+				return
+			}
+			if !seenN[path] {
+				seenN[path] = true
+				node = append(node, path)
+			}
+		}
+	}
+	for _, root := range roots {
+		entries, err := os.ReadDir(root)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			if !e.IsDir() {
+				continue
+			}
+			p := filepath.Join(root, e.Name())
+			name := strings.ToLower(e.Name())
+			// Maven: apache-maven-*, maven-*, or a directory containing bin/mvn.
+			if strings.Contains(name, "maven") {
+				add(p, true)
+			}
+			// Node: node-v*, node-*, or a version dir under nvm.
+			if strings.Contains(name, "node") {
+				add(p, false)
+			}
+			// One more level: work/maven/apache-maven-*, tools/node/node-v*.
+			sub, err := os.ReadDir(p)
+			if err != nil {
+				continue
+			}
+			for _, se := range sub {
+				if !se.IsDir() {
+					continue
+				}
+				sp := filepath.Join(p, se.Name())
+				sn := strings.ToLower(se.Name())
+				if strings.Contains(sn, "maven") {
+					add(sp, true)
+				}
+				if strings.Contains(sn, "node") {
+					add(sp, false)
+				}
+			}
+		}
+	}
+	sort.Strings(maven)
+	sort.Strings(node)
+	return maven, node
+}
+
+// platformCmdName mirrors the OS-specific executable name for a tool.
+func platformCmdName(name string) string {
+	if runtime.GOOS == "windows" {
+		return name + ".exe"
+	}
+	return name
 }
 
 // FindJavaHome suggests a JAVA_HOME: an explicit environment variable first,
@@ -66,9 +178,17 @@ func FindJavaHome() string {
 	return platformJavaHomeFor("")
 }
 
-// FindMavenHome suggests a Maven installation directory.
+// FindMavenHome suggests a Maven installation directory. It falls back to a
+// scan of the user's work directories so a GUI-launched host (clean PATH, no
+// brew) still finds Maven installed under e.g. Desktop/work.nosync/maven.
 func FindMavenHome() string {
-	return platformFirstExisting(platformMavenCandidates(), os.Stat)
+	if home := platformFirstExisting(platformMavenCandidates(), os.Stat); home != "" {
+		return home
+	}
+	if scanned, _ := scanToolchainInstallations(); len(scanned) > 0 {
+		return scanned[0]
+	}
+	return ""
 }
 
 // FindNodeBin suggests a directory containing node/npm (Settings.NodeHome).
@@ -149,6 +269,19 @@ func platformAppendUnique(dst []string, candidates ...string) []string {
 		dst = append(dst, p)
 	}
 	return dst
+}
+
+var (
+	platformJDKsOnce sync.Once
+	platformJDKs     map[string]string
+)
+
+// CachedPlatformJDKs resolves the machine's JDK homes once per process. The
+// console uses it to give a saved defaultJdk (e.g. "jdk8") a concrete home
+// even when settings.json has never saved a JDKs map.
+func CachedPlatformJDKs() map[string]string {
+	platformJDKsOnce.Do(func() { platformJDKs = detectPlatformJDKs() })
+	return platformJDKs
 }
 
 // detectPlatformJDKs fills jdk8/jdk11/jdk17 from /usr/libexec/java_home (macOS),
@@ -349,7 +482,60 @@ func findPlatformTomcatHome() string {
 	} else {
 		candidates = append(candidates, platformBrewPrefix("tomcat"), "/usr/share/tomcat", "/opt/tomcat")
 	}
-	return platformFirstExisting(platformAppendUnique(nil, candidates...), os.Stat)
+	if found := platformFirstExisting(platformAppendUnique(nil, candidates...), os.Stat); found != "" {
+		return found
+	}
+	// A GUI-launched host has no CATALINA_HOME and no brew on PATH. Scan the
+	// user's library and work directories for a Tomcat with bin/catalina.sh.
+	return scanTomcatHomes()
+}
+
+// scanTomcatHomes finds Tomcat installations outside system prefixes: the
+// macOS per-user ~/Library/Tomcat, plus work/nosync roots one or two levels
+// deep. Only directories actually containing bin/catalina.sh are returned.
+func scanTomcatHomes() string {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return ""
+	}
+	roots := []string{filepath.Join(home, "Library", "Tomcat")}
+	for _, name := range []string{"work", "work.nosync", "projects", "dev", "tools"} {
+		roots = append(roots, filepath.Join(home, name), filepath.Join(home, "Desktop", name))
+	}
+	script := "catalina.sh"
+	if runtime.GOOS == "windows" {
+		script = "catalina.bat"
+	}
+	check := func(p string) string {
+		info, err := os.Stat(p)
+		if err == nil && info.IsDir() {
+			if _, err := os.Stat(filepath.Join(p, "bin", script)); err == nil {
+				return p
+			}
+		}
+		return ""
+	}
+	if found := check(roots[0]); found != "" {
+		return found
+	}
+	for _, root := range roots[1:] {
+		if found := check(root); found != "" {
+			return found
+		}
+		entries, err := os.ReadDir(root)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			if !e.IsDir() || !strings.Contains(strings.ToLower(e.Name()), "tomcat") {
+				continue
+			}
+			if found := check(filepath.Join(root, e.Name())); found != "" {
+				return found
+			}
+		}
+	}
+	return ""
 }
 
 // platformBinParent maps an executable path from `where`/`command -v` to its
@@ -386,6 +572,16 @@ func platformBrewPrefix(formula string) string {
 		}
 		platformBrewRoot = platformRun("brew", "--prefix")
 	})
+	if platformBrewRoot == "" {
+		// A GUI-launched host has no brew on PATH. Try the standard prefixes
+		// directly before giving up on a Homebrew-installed toolchain.
+		for _, root := range []string{"/opt/homebrew", "/usr/local"} {
+			if _, err := os.Stat(filepath.Join(root, "opt", formula)); err == nil {
+				platformBrewRoot = root
+				break
+			}
+		}
+	}
 	if platformBrewRoot == "" {
 		return ""
 	}

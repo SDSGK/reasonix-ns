@@ -155,7 +155,16 @@ export function EditConn({
         return [...new Set([...found, ...current])];
       });
       setVision((current) => [...new Set([...current, ...readers])]);
-      setVisionSettable((current) => current ? [...new Set([...current, ...readers])] : current);
+      // The kernel answers which newly discovered models can take a manual
+      // image flag using this draft's address. Unlock them now so the person
+      // can tick images in the same pass instead of saving and reopening.
+      if (refreshed.visionSettable) {
+        setVisionSettable((current) => current
+          ? [...new Set([...current, ...refreshed.visionSettable!, ...readers])]
+          : [...new Set([...refreshed.visionSettable!, ...readers])]);
+      } else {
+        setVisionSettable((current) => current ? [...new Set([...current, ...readers])] : current);
+      }
     } catch (e) {
       setRefreshFail(reason(e));
     } finally {

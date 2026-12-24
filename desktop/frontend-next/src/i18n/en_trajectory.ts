@@ -6,6 +6,8 @@ export const EN_TRAJECTORY: Record<string, string> = {
   "本轮 · 基于真实记录": "This turn · from recorded events",
   "{n} 条记录": "{n} records",
   "导出运行记录": "Export run record",
+  "导出本轮": "Export turn",
+  "导出本轮运行记录": "Export this turn's run record",
   "已导出": "Exported",
   "运行摘要": "Run summary",
   "总时长": "Total time",

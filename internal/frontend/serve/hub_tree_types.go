@@ -13,6 +13,9 @@ type treeWorkspace struct {
 	Name            string `json:"name"`
 	// WorkspaceRoots are the working directories belonging to this project.
 	WorkspaceRoots []string `json:"workspaceRoots,omitempty"`
+	// ExtraRoots are the auxiliary folders granted to this project beyond its
+	// primary folder. The galaxy uses them to distinguish primary/auxiliary.
+	ExtraRoots []string `json:"extraRoots,omitempty"`
 	Isolated       bool     `json:"isolated,omitempty"`
 	Missing        bool     `json:"missing,omitempty"`
 	Open           bool     `json:"open,omitempty"`

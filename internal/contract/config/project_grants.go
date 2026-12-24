@@ -66,6 +66,12 @@ func (s *ProjectGrantStore) Grant(root string) (ProjectGrant, error) {
 	return file.Workspaces[workspaceid.PathFingerprint(root)], nil
 }
 
+// All returns every workspace grant recorded on this machine.
+func (s *ProjectGrantStore) All() (map[string]ProjectGrant, error) {
+	file, err := s.load()
+	return file.Workspaces, err
+}
+
 // Update replaces root's grant with what edit returns, under a cross-process lock.
 func (s *ProjectGrantStore) Update(root string, edit func(ProjectGrant) (ProjectGrant, error)) error {
 	ws := workspaceid.PathFingerprint(root)

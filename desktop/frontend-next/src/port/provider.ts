@@ -209,6 +209,10 @@ export interface ProviderCheck {
   // Re-probing is also capability discovery: a vendor may add a multimodal
   // model to an endpoint whose stored model list predates it.
   vision?: string[];
+  // Which discovered models the kernel would honour a manual image flag for.
+  // Computed from the draft's address, so the form can unlock image buttons
+  // before the first save.
+  visionSettable?: string[];
   ambiguous?: boolean;
   noProxy?: boolean;
   code?: string;

@@ -17,6 +17,8 @@ export const SESSION: Messages = {
   "session.file_format_plain": { zh: "纯文本", en: "Plain text" },
   "session.new_file_draft_note": { zh: "文件会先作为草稿在工作台打开；内核当前不支持新建磁盘文件。", en: "The file opens as a workbench draft first; the kernel cannot create a disk file yet." },
   "session.addws_choose_folder": { zh: "选择文件夹", en: "Choose a folder" },
+  "session.addws_edit_folder": { zh: "重新选择此文件夹", en: "Re-pick this folder" },
+  "session.edit_project_info": { zh: "修改项目信息", en: "Edit project details" },
   "session.addws_extra": { zh: "额外", en: "Extra" },
   "session.addws_main": { zh: "主要", en: "Main" },
   "session.addws_mark": { zh: "外观", en: "Appearance" },
@@ -267,4 +269,9 @@ export const SESSION: Messages = {
   "session.workspace_ready": { zh: "工作目录已就绪", en: "Workspace ready" },
   "session.your_task": { zh: "用户任务", en: "Your task" },
   "session.your_task_will_start_automatically": { zh: "准备完成后将自动开始任务。", en: "Your task will start automatically when the workspace is ready." },
+  "session.galaxy_maven_dir": { zh: "Maven 目录", en: "Maven directory" },
+  "session.galaxy_node_dir": { zh: "Node 目录", en: "Node directory" },
+  "session.folder_primary": { zh: "{name}（主）", en: "{name} (primary)" },
+  "session.folder_extra": { zh: "{name}（辅）", en: "{name} (secondary)" },
+  "session.folder_extra_n": { zh: "{name}（辅{n}）", en: "{name} (secondary {n})" },
 };

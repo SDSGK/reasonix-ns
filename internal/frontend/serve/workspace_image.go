@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"reasonix/internal/base/workspacefile"
+	"reasonix/internal/base/workspaceid"
+	"reasonix/internal/contract/config"
 )
 
 // imageTypes are what a document in the workspace may show inline. The type is
@@ -95,6 +97,45 @@ func (s *Server) readRoot(w http.ResponseWriter, named string) (string, bool) {
 			}
 		}
 	}
+	// A granted folder of any remembered project is readable from the
+	// sidebar, not only the currently open workspace's own grants. Read-only:
+	// file reads report readOnly when base differs from the primary.
+	if s.anyProjectGrantedRoot(named) {
+		return named, true
+	}
 	refuse(w, http.StatusForbidden, "workspace.root_not_granted", "that folder is not one this workspace was granted", map[string]any{"root": named})
 	return "", false
+}
+
+// anyProjectGrantedRoot vets granted folders of every known project with the
+// same VetReadableRoot the pane uses, so a hand-written grant of a protected
+// folder stays refused even when the sidebar reads another project's tree.
+func (s *Server) anyProjectGrantedRoot(named string) bool {
+	if !filepath.IsAbs(named) {
+		return false
+	}
+	grants, err := config.NewProjectGrantStore(config.Roots{}.Home()).All()
+	if err != nil || len(grants) == 0 {
+		return false
+	}
+	primaries := []string{s.ctl().WorkspaceRoot()}
+	if list, err := readWorkspaceList(workspacesPath()); err == nil {
+		primaries = append(primaries, list.Paths...)
+	}
+	for _, primary := range primaries {
+		grant, ok := grants[workspaceid.PathFingerprint(primary)]
+		if !ok {
+			continue
+		}
+		cfg, err := config.LoadForRootReadOnly(primary)
+		if err != nil {
+			continue
+		}
+		for _, extra := range grant.AllowWrite {
+			if real, err := cfg.VetReadableRoot(primary, extra); err == nil && sameFolder(real, named) {
+				return true
+			}
+		}
+	}
+	return false
 }

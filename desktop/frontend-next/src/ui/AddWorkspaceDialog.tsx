@@ -8,7 +8,7 @@ import type { StudioIconName } from "./StudioIcon";
 
 interface Props {
   /** "file" is the VSCode-like new-file form; the default adds a workspace. */
-  mode?: "workspace" | "file";
+  mode?: "workspace" | "file" | "edit";
   /** Where a new file lands: the current project (and folder) in the rail. */
   targetLabel?: string;
   busy: boolean;
@@ -27,6 +27,8 @@ interface Props {
   onPickFolder: () => void;
   onAddSource: (path: string) => void;
   onRemoveSource: (path: string) => void;
+  /** Re-pick the folder at this index to correct a wrong selection. */
+  onEditSource?: (index: number) => void;
   onIcon: (icon: StudioIconName) => void;
   onColor: (color: ProjectColorId) => void;
   onSubmit: () => void;
@@ -61,6 +63,7 @@ export function AddWorkspaceDialog({
   onPickFolder,
   onAddSource,
   onRemoveSource,
+  onEditSource,
   onIcon,
   onColor,
   onSubmit,
@@ -108,7 +111,7 @@ export function AddWorkspaceDialog({
   return createPortal(
     <div ref={sheet} className="pickveil" role="dialog" aria-modal="true" aria-labelledby="addws-d">
       <div className="pickcard addws">
-        <h2 id="addws-d">{t("session.add_a_workspace")}</h2>
+        <h2 id="addws-d">{t(mode === "edit" ? "session.edit_project_info" : "session.add_a_workspace")}</h2>
 
         <div className="sublb">{t("session.addws_sources")}</div>
         <ul className="addws-sources">
@@ -117,6 +120,11 @@ export function AddWorkspaceDialog({
               <StudioIcon name="folder" />
               <span className="addws-path" title={dir}>{dir}</span>
               <span className="addws-role">{i === 0 ? t("session.addws_main") : t("session.addws_extra")}</span>
+              <button type="button" data-action="workspace.add-source-edit" data-target={String(i)}
+                aria-label={t("session.addws_edit_folder")} title={t("session.addws_edit_folder")}
+                disabled={busy || !canPickFolder} onClick={() => onEditSource?.(i)}>
+                <StudioIcon name="folder" />
+              </button>
               {i > 0 && (
                 <button type="button" data-action="workspace.add-source-remove" data-target={dir}
                   aria-label={t("common.remove")} onClick={() => onRemoveSource(dir)}>
@@ -203,7 +211,7 @@ export function AddWorkspaceDialog({
           <button type="button" data-action="workspace.add-cancel" disabled={busy} onClick={onClose}>{t("common.cancel")}</button>
           <button type="button" className="pickgo" data-action="workspace.add" disabled={busy || !primary}
             onClick={onSubmit}>
-            {t("common.add")}
+            {t(mode === "edit" ? "common.save" : "common.add")}
           </button>
         </div>
       </div>

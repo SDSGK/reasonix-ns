@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { Item } from "../../state/session";
-import { deliveriesByReply } from "./deliveries";
+import { deliveriesByReply, turnBundles } from "./deliveries";
 import { fromHistory, initialState, reduce } from "../../state/session";
 
 it("keeps the latest declaration per file within a turn and preserves previous turns", () => {
@@ -90,4 +90,24 @@ it("preserves structured deliveries through live folding and history restoration
     { role: "tool", content: "failed", toolCallId: tool.id, toolName: tool.name, toolFailed: true, deliveries: files },
   ]);
   expect(deliveriesByReply(failed.items).size).toBe(0);
+});
+
+it("binds each finished turn's own items and files to its reply", () => {
+  const edit = (id: string, path: string): Item => ({ t: "tool", id, running: false, children: [], tool: {
+    name: "edit_file", readOnly: false, args: JSON.stringify({ path }),
+    diff: "@@\n+a", added: 1, removed: 0,
+  } });
+  const items: Item[] = [
+    { t: "user", id: "u1", text: "A" },
+    edit("t1", "a.js"),
+    { t: "say", id: "s1", text: "answer A", done: true },
+    { t: "user", id: "u2", text: "B" },
+    edit("t2", "b.js"),
+    { t: "say", id: "s2", text: "answer B", done: true },
+  ];
+  const bundles = turnBundles(items);
+  expect(bundles.get("s1")?.files.map((f) => f.path)).toEqual(["a.js"]);
+  expect(bundles.get("s2")?.files.map((f) => f.path)).toEqual(["b.js"]);
+  expect(bundles.get("s1")?.items.map((it) => it.id)).toEqual(["u1", "t1", "s1"]);
+  expect(bundles.get("s2")?.items.map((it) => it.id)).toEqual(["u2", "t2", "s2"]);
 });

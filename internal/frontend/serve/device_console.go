@@ -86,13 +86,17 @@ func (c *ConsoleRoutes) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /console/launch", c.launchByPath)
 	mux.HandleFunc("POST /console/recall", c.stopByPath)
 	mux.HandleFunc("POST /console/restart-path", c.restartByPath)
+	// The tail endpoint takes the file path as a query parameter, so it must be
+	// registered before the /logs/{id...} catch-all (which would swallow
+	// "tail" as a project id) and must not require a path segment.
+	mux.HandleFunc("GET /console/logs/tail", c.logTail)
 	mux.HandleFunc("GET /console/logs/{id...}", c.logSources)
-	mux.HandleFunc("GET /console/logs/tail/{id...}", c.logTail)
 	mux.HandleFunc("POST /console/ping/{id...}", c.ping)
 	mux.HandleFunc("GET /console/metrics/{id...}", c.metrics)
 	mux.HandleFunc("POST /console/sync/{id...}", c.syncHot)
 	mux.HandleFunc("POST /console/folders/preview", c.previewFolder)
 	mux.HandleFunc("POST /console/inspect", c.inspectPaths)
+	mux.HandleFunc("GET /console/external", c.externalServices)
 	mux.HandleFunc("GET /console/jobs", c.jobs)
 	mux.HandleFunc("GET /console/settings", c.getSettings)
 	mux.HandleFunc("PUT /console/settings", c.putSettings)

@@ -53,6 +53,7 @@ export const EN_WINDOW: Record<string, string> = {
   "还没有记录到步骤": "No steps recorded yet",
   "显示全部": "Show all",
   "输出过长，仅显示前 200000 个字符": "Output too long, showing the first 200000 characters",
+  "参数 {n} 字符": "{n} chars of arguments",
   "成本构成": "Cost breakdown",
   "开始执行": "Start execution",
   "等你定": "Your call",

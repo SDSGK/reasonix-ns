@@ -75,6 +75,23 @@ func (s *sessionChanges) captureBaseline(paths []string) {
 	}
 }
 
+// markCreated marks paths this conversation created (they had no content at
+// the start of the bash call) so summary() can report them as new files.
+func (s *sessionChanges) markCreated(paths []string) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, path := range paths {
+		path = strings.TrimSpace(path)
+		if path != "" && !s.seen[path] {
+			s.seen[path] = true
+			s.baseline[path] = ""
+		}
+	}
+}
+
 // captureCurrent remembers what a path holds now.
 func (s *sessionChanges) captureCurrent(paths []string) {
 	if s == nil {

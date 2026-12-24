@@ -58,6 +58,35 @@ describe("adding a workspace", () => {
     expect(result.current.sources).toEqual(["/srv/extra"]);
   });
 
+  it("re-picks a chosen folder in place instead of appending it", async () => {
+    const picker = vi.fn(async () => "/srv/corrected");
+    const port = hub(picker);
+    const { result } = renderHook(() => useAddWorkspace(port, vi.fn(), vi.fn()));
+
+    act(() => result.current.add());
+    await waitFor(() => expect(result.current.dialog).not.toBeNull());
+    act(() => result.current.addSource("/srv/main"));
+    act(() => result.current.addSource("/srv/wrong"));
+    expect(result.current.sources).toEqual(["/srv/main", "/srv/wrong"]);
+
+    act(() => result.current.editSource(1));
+    await waitFor(() => expect(result.current.sources).toEqual(["/srv/main", "/srv/corrected"]));
+    expect(result.current.sources).toHaveLength(2);
+  });
+
+  it("swaps when re-picking a folder already chosen elsewhere", async () => {
+    const picker = vi.fn(async () => "/srv/main");
+    const port = hub(picker);
+    const { result } = renderHook(() => useAddWorkspace(port, vi.fn(), vi.fn()));
+
+    act(() => result.current.add());
+    await waitFor(() => expect(result.current.dialog).not.toBeNull());
+    act(() => result.current.addSource("/srv/main"));
+    act(() => result.current.addSource("/srv/extra"));
+    act(() => result.current.editSource(1));
+    await waitFor(() => expect(result.current.sources).toEqual(["/srv/extra", "/srv/main"]));
+  });
+
   it("creates the workspace from the first folder only", async () => {
     const port = hub(async () => "/srv/main");
     const { result } = renderHook(() => useAddWorkspace(port, vi.fn(), vi.fn()));

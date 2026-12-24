@@ -38,7 +38,7 @@ import { useGlance } from "./glance";
 import { useWorkbenchFiles, relativeInside } from "./useWorkbenchFiles";
 import { useDeliveredDiff, useOpenDeliveredFile } from "./useDeliveredDiff";
 import { useWorkbenchPreview } from "./useWorkbenchPreview";
-import { documentRefs, parseGrantedFile } from "./grantedfiles";
+import { documentRefs, grantedFilePath, parseGrantedFile } from "./grantedfiles";
 import { keyOf, labelOf, shortTitle, type Surface } from "./workbench_tabs";
 import { useTabNames } from "./useTabNames";
 import { useTabClose } from "./useTabClose";
@@ -254,6 +254,21 @@ export function WorkbenchPanel({
         const top = await port.workspaceFiles("", query, hidden);
         let files = top.files;
         let dirs = top.directories;
+        // The person can grant the workspace extra folders (e.g. a backend
+        // beside a frontend). List them too so the Files tab shows every root
+        // this session can read, with each file keyed by its granted folder.
+        try {
+          const granted = await port.workspaceRoots?.();
+          for (const folder of granted?.extra ?? []) {
+            const listed = await port.workspaceFiles("", query, hidden, folder);
+            files = [...files, ...listed.files.map((rel) => grantedFilePath(folder, rel))];
+            dirs = [...dirs, ...listed.directories.map((rel) => grantedFilePath(folder, rel))];
+            // A visible top-level node groups this folder's rows in the tree.
+            dirs.push(`.granted-file/${encodeURIComponent(folder)}`);
+          }
+        } catch {
+          // Extra folders that cannot be listed simply stay out of the tree.
+        }
         // A reload is the tree read again, not the reader's place in it lost:
         // the folders they had open are read again, parents before children,
         // and one that is gone or unreadable now simply closes.

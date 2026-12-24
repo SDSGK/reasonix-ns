@@ -127,6 +127,7 @@ export interface TreeWorkspace {
   root: string;
   name: string;
   workspaceRoots?: string[];
+  extraRoots?: string[];
   isolated?: boolean;
   missing?: boolean;
   open?: boolean;
@@ -144,7 +145,8 @@ export interface TreeWorkspace {
 }
 
 export function workspaceContains(workspace: TreeWorkspace, root: string | undefined): boolean {
-  return root !== undefined && (workspace.root === root || !!workspace.workspaceRoots?.includes(root));
+  return root !== undefined && (workspace.root === root ||
+    !!workspace.workspaceRoots?.includes(root) || !!workspace.extraRoots?.includes(root));
 }
 
 // One Mermaid diagram the model drew for the wiki. The full source lives in
@@ -243,6 +245,8 @@ export interface HubPort extends SharePort {
   searchHistory(query: string): Promise<HistorySearch>;
   onTreeChanged(listener: () => void): () => void;
   addWorkspace(path: string): Promise<TreeWorkspace>;
+  /** Reconcile auxiliary folders granted to a project, even without an open pane. */
+  editProjectExtraRoots(root: string, add: string[], remove: string[]): Promise<{ extraRoots: string[] }>;
   removeWorkspace(path: string): Promise<void>;
   /** Show a listed project's folder in the system file manager. */
   revealWorkspace(path: string): Promise<void>;
@@ -443,6 +447,10 @@ export class SseHub implements HubPort {
 
   addWorkspace(path: string) {
     return this.post<TreeWorkspace>("/tree/workspaces", { path });
+  }
+
+  editProjectExtraRoots(root: string, add: string[], remove: string[]) {
+    return this.post<{ extraRoots: string[] }>("/tree/workspaces/extra-roots", { root, add, remove });
   }
 
   async revealWorkspace(path: string) {

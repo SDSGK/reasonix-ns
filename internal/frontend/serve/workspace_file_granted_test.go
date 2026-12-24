@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"testing"
 
 	"reasonix/internal/base/testenv"
@@ -141,5 +142,43 @@ func TestWorkspaceFileRefusesAHandWrittenGrantOfAProtectedFolder(t *testing.T) {
 	}
 	if status != http.StatusForbidden || why.Code != "workspace.root_not_granted" {
 		t.Fatalf("status %d, reason %+v", status, why)
+	}
+}
+
+func TestWorkspaceReadsAnotherProjectsGrantedFolder(t *testing.T) {
+	srv, _, _, _ := grantedFileServer(t)
+	otherProject, extra := testenv.TempDir(t), testenv.TempDir(t)
+	rememberWorkspace(otherProject)
+	if err := os.MkdirAll(filepath.Join(extra, "notes"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(extra, "notes", "backend.md"), []byte("# backend\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.NewProjectGrantStore(config.Roots{}.Home()).Update(otherProject, func(g config.ProjectGrant) (config.ProjectGrant, error) {
+		g.AllowWrite = append(g.AllowWrite, extra)
+		return g, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	q := url.Values{"root": {extra}}
+	resp, err := http.Get(srv.URL + "/workspace/files?" + q.Encode())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("listing another project's granted folder = %d, want 200", resp.StatusCode)
+	}
+	var listed workspaceListing
+	if err := json.NewDecoder(resp.Body).Decode(&listed); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(listed.Directories, "notes") {
+		t.Fatalf("listed directories = %v, want notes", listed.Directories)
+	}
+	status, file, why := readFile(t, srv, "notes/backend.md", extra)
+	if status != http.StatusOK || !file.ReadOnly {
+		t.Fatalf("read = %d, readOnly=%v, why=%+v; want 200 read-only", status, file.ReadOnly, why)
 	}
 }

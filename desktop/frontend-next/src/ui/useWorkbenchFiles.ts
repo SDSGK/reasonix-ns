@@ -151,7 +151,10 @@ export function useWorkbenchFiles({ port, workspaceRoot, repos = [], path, openP
       busy = true;
       try {
         const held = parseGrantedFile(path);
-        const info = await port.workspacePreviewInfo({ path: held?.rel ?? path, root: held?.root }, controller.signal);
+        // The preview route resolves a relative name against the workspace
+        // root; an absolute disk path would be refused as outside it.
+        const localName = relativeInside(workspaceRoot, path) || path;
+        const info = await port.workspacePreviewInfo({ path: held?.rel ?? localName, root: held?.root }, controller.signal);
         if (!controller.signal.aborted && info.version !== entry.file?.observedVersion) {
           const error = t("workbench.the_file_changed_on_disk");
           if (entry.error !== error) { entry.error = error; notify(); }

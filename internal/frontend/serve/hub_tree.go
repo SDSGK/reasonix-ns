@@ -32,6 +32,7 @@ func (h *Hub) registerTreeRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /tree/events", h.treeEvents)
 	mux.HandleFunc("GET /tree/events/replay", h.treeEventsReplay)
 	mux.HandleFunc("POST /tree/workspaces", h.addWorkspace)
+	mux.HandleFunc("POST /tree/workspaces/extra-roots", h.editProjectExtraRoots)
 	mux.HandleFunc("POST /tree/workspaces/remove", h.removeWorkspace)
 	mux.HandleFunc("POST /tree/workspaces/move", h.moveWorkspace)
 	mux.HandleFunc("GET /tree/workspaces/wiki", h.workspaceWiki)
@@ -71,6 +72,7 @@ func (h *Hub) tree(w http.ResponseWriter, r *http.Request) {
 		node := treeWorkspace{
 			Root: ref.root, Name: fileutil.RootName(ref.root),
 			WorkspaceRoots: ref.roots,
+			ExtraRoots:     projectExtraRoots(ref.roots),
 			Isolated:       worktree.IsManagedPath(ref.root, config.DeliveryWorktreeDir()),
 			Remembered:     ref.remembered,
 			Sessions:       []treeSession{},
@@ -650,6 +652,34 @@ func (h *Hub) roots() []rootRef {
 	}
 	for _, rt := range h.localRuntimes() {
 		add(rt.Server.Controller().WorkspaceRoot())
+	}
+	return out
+}
+
+// projectExtraRoots returns the auxiliary folders granted to a project beyond
+// its own roots. rootRef.roots groups worktrees of one project; the granted
+// folders live in project-grants.json and are what the galaxy labels (主)/(辅).
+func projectExtraRoots(roots []string) []string {
+	home := config.Roots{}.Home()
+	if home == "" {
+		return nil
+	}
+	grants := config.NewProjectGrantStore(home)
+	var out []string
+	for _, root := range roots {
+		grant, err := grants.Grant(root)
+		if err != nil {
+			continue
+		}
+		for _, dir := range grant.AllowWrite {
+			dir = filepath.Clean(dir)
+			if !filepath.IsAbs(dir) || slices.ContainsFunc(roots, func(r string) bool { return sameFolder(r, dir) }) {
+				continue
+			}
+			if !slices.ContainsFunc(out, func(r string) bool { return sameFolder(r, dir) }) {
+				out = append(out, dir)
+			}
+		}
 	}
 	return out
 }

@@ -201,7 +201,10 @@
   color: var(--accent-ink);
 }
 
-.studio-galaxy-empty {
+/* Only the star map's own empty state floats over the canvas. Page-level
+   empty states (settings, catalog, logs) stay inline and light — they used to
+   inherit this centred modal look and cover the page on entry. */
+.studio-galaxy > .studio-galaxy-empty {
   position: absolute;
   top: 50%;
   left: 50%;
@@ -214,7 +217,24 @@
   color: var(--muted);
   font-size: var(--fs-ui, 13px);
   box-shadow: var(--shadow-float);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: min(560px, 86%);
+  text-align: center;
 }
+.studio-galaxy-empty-close {
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: var(--r-sm);
+}
+.studio-galaxy-empty-close:hover { background: var(--overlay); color: var(--text); }
 
 .studio-galaxy-hint,
 .studio-galaxy-flight {
@@ -413,6 +433,39 @@
 .studio-galaxy-view[data-entering] .studio-galaxy-hud-bottom {
   animation: galaxy-fade-in .42s var(--ease-out, ease-out) .62s both;
 }
+
+/* Notices raised from the galaxy itself live in its own corner: the full-screen
+   surface would otherwise cover the window's main toast stack. */
+.studio-galaxy-notices {
+  position: absolute;
+  top: 68px;
+  right: 14px;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: min(420px, calc(100% - 28px));
+  pointer-events: none;
+}
+.studio-galaxy-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--err-ink, var(--border));
+  border-radius: var(--r-sm, 7px);
+  background: var(--float, var(--surface));
+  color: var(--text);
+  font: var(--w-reg) var(--fs-meta, 12px)/1.45 var(--ui);
+  box-shadow: var(--shadow-float);
+  pointer-events: auto;
+  animation: galaxy-fade-in .24s var(--ease-out, ease-out) both;
+}
+.studio-galaxy-notice span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.studio-galaxy-notice button { flex: none; padding: 0 2px; border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 15px; line-height: 1; }
+.studio-galaxy-notice button:hover { color: var(--text); }
 
 @media (prefers-reduced-motion: reduce) {
   .studio-galaxy * { transition: none !important; animation: none !important; }

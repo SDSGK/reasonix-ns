@@ -35,11 +35,14 @@ type providerCheck struct {
 	// Matches is whether that answer is consistent with the kind the entry
 	// declares. Protocols sharing a listing shape are consistent with each
 	// other, so a Responses source answering the OpenAI listing is not a change.
-	Matches   bool     `json:"matches"`
-	Models    []string `json:"models,omitempty"`
-	Vision    []string `json:"vision,omitempty"`
-	Ambiguous bool     `json:"ambiguous,omitempty"`
-	NoProxy   bool     `json:"noProxy,omitempty"`
+	Matches bool     `json:"matches"`
+	Models  []string `json:"models,omitempty"`
+	Vision  []string `json:"vision,omitempty"`
+	// VisionSettable is which discovered models this connection would honour
+	// a manual image flag for, from the draft's address and the new list.
+	VisionSettable []string `json:"visionSettable,omitempty"`
+	Ambiguous      bool     `json:"ambiguous,omitempty"`
+	NoProxy        bool     `json:"noProxy,omitempty"`
 	// Code is why the check failed, as the dotted identity the add flow's
 	// refusals use. Params carry only the numbers its sentence needs.
 	Code string `json:"code,omitempty"`
@@ -165,19 +168,36 @@ func (s *Server) checkProvider(w http.ResponseWriter, r *http.Request) {
 		completed = got.BaseURL
 	}
 	result := providerCheck{
-		OK:        true,
-		Kind:      got.Kind,
-		BaseURL:   completed,
-		Matches:   config.ProtocolAnswerMatches(entry.Kind, got.Kind),
-		Models:    nonNilStrings(got.Models),
-		Vision:    nonNilStrings(got.Vision),
-		Ambiguous: got.Ambiguous,
-		NoProxy:   got.NoProxy,
+		OK:             true,
+		Kind:           got.Kind,
+		BaseURL:        completed,
+		Matches:        config.ProtocolAnswerMatches(entry.Kind, got.Kind),
+		Models:         nonNilStrings(got.Models),
+		Vision:         nonNilStrings(got.Vision),
+		VisionSettable: visionSettableForCheck(entry.BaseURL, got.Models),
+		Ambiguous:      got.Ambiguous,
+		NoProxy:        got.NoProxy,
 	}
 	if plain {
 		noteLastCheck(saved, result)
 	}
 	writeJSON(w, result)
+}
+
+// visionSettableForCheck answers which of the just-discovered models the kernel
+// would honour a manual image flag for, using the same rule as visionSettableOf
+// on the saved entry. The draft's address matters: DeepSeek's endpoint refuses
+// image input for most of its models, while any other OpenAI-compatible one
+// lets the person declare it per model.
+func visionSettableForCheck(baseURL string, models []string) []string {
+	out := make([]string, 0, len(models))
+	for _, model := range models {
+		probe := config.ProviderEntry{BaseURL: baseURL, Model: model}
+		if config.CanConfigureVision(&probe) {
+			out = append(out, model)
+		}
+	}
+	return out
 }
 
 // probeFinding reads a failed probe as the typed finding a client renders. An

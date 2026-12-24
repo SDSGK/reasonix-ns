@@ -153,7 +153,9 @@ export interface GalaxySettings {
   extraProjects: string[];
   tomcatHome: string;
   mavenHome: string;
+  mavenHomes?: string[];
   nodeHome: string;
+  nodeHomes?: string[];
   jdks: Record<string, string>;
   defaultJdk: string;
   defaultVmArgs: string;
@@ -168,7 +170,9 @@ export interface GalaxySettings {
 export interface Toolchain {
   javaHome: string;
   mavenHome: string;
+  mavenHomes?: string[];
   nodeBin: string;
+  nodeHomes?: string[];
   tomcatHome: string;
   jdks: Record<string, string>;
 }

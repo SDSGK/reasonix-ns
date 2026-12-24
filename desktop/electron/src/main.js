@@ -140,8 +140,12 @@ async function launchKernel(args) {
         // Before the handshake the launch itself fails, and boot's catch owns
         // telling the person why; quitting here would race that dialog.
         powerGuard?.close();
-        if (handshaken && code !== 0 && !quitting) {
-          recordHostExit({ logs, userData: app.getPath("userData"), code, signal, startedAt: began });
+        // A host that stops after the handshake leaves the window with no
+        // backend: every action then fails with "Failed to fetch". Even a
+        // graceful exit (code 0, e.g. another instance taking over) must end
+        // this shell so the person does not keep working in a zombie window.
+        if (handshaken && !quitting) {
+          if (code !== 0) recordHostExit({ logs, userData: app.getPath("userData"), code, signal, startedAt: began });
           app.quit();
         }
       },

@@ -15,6 +15,7 @@ import { useTreeKeys } from "./tree";
 import { WorkbenchFileMenu, type FileMenu } from "./WorkbenchFileMenu";
 import { useFileOps } from "./useFileOps";
 import { useFileTreeRevision } from "./fileTreeRefresh";
+import { grantedFilePath } from "./grantedfiles";
 
 export const fileKey = (root: string) => `file:${root}`;
 
@@ -58,8 +59,8 @@ const FOLDER_ACTION = "workbench.folder" as const;
 
 // One root of one project's file tree. Mounted only while its project row is
 // open, so a rail full of projects never builds trees nobody asked to see.
-const SidebarFileTree = memo(function SidebarFileTree({ port, root, drafts, onOpenFile }: {
-  port: AgentPort; root: string; drafts: string[]; onOpenFile: (path: string) => void;
+const SidebarFileTree = memo(function SidebarFileTree({ port, root, writable, drafts, onOpenFile }: {
+  port: AgentPort; root: string; writable: boolean; drafts: string[]; onOpenFile: (path: string) => void;
 }) {
   const [files, setFiles] = useState<string[]>([]);
   const [directories, setDirectories] = useState<string[]>([]);
@@ -127,13 +128,18 @@ const SidebarFileTree = memo(function SidebarFileTree({ port, root, drafts, onOp
   };
   const rows = treeRows(files, directories, "", closed);
   const activate = (row: (typeof rows)[number]) => {
-    if (row.kind === FILE) onOpenFile(`${root.replace(/[\\/]+$/, "")}/${row.path}`);
-    else void toggle(row.path);
+    if (row.kind === FILE) {
+      const disk = `${root.replace(/[\\/]+$/, "")}/${row.path}`;
+      // A granted folder is read-only and opened through the workbench's
+      // keyed path; the primary root keeps its plain absolute path.
+      onOpenFile(writable ? disk : grantedFilePath(root, row.path));
+    } else void toggle(row.path);
   };
   return (
     <div className="sidebar-filelist"
       data-action-contextmenu="workspace.root-menu"
       onContextMenu={(e) => {
+        if (!writable) return;
         // Right-clicking the empty area (not a file row) targets the project
         // root, so a top-level file/folder can be created there.
         if ((e.target as HTMLElement).closest(".workbench-tree-row")) return;
@@ -145,12 +151,18 @@ const SidebarFileTree = memo(function SidebarFileTree({ port, root, drafts, onOp
         <button key={`${row.kind}:${row.path}`} type="button"
           className="workbench-tree-row sidebar-file-row"
           data-action-click={row.kind === FILE ? FILE_ACTION : FOLDER_ACTION}
-          {...workspaceDrag(root, row.path)}
+          {...workspaceDrag(writable ? root : undefined, row.path)}
           data-target={row.path}
           style={{ paddingInlineStart: 10 + row.depth * 14 }}
           aria-expanded={row.kind === "folder" ? !closed.has(row.path) : undefined}
           title={row.path}
-          onContextMenu={(e) => { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); const keyed = e.clientX === 0 && e.clientY === 0; setMenu({ path: row.path, folder: row.kind === "folder", anchor: e.currentTarget, x: keyed ? r.left + 16 : e.clientX, y: keyed ? r.bottom : e.clientY, id: Date.now() }); }}
+          onContextMenu={(e) => {
+            if (!writable) return;
+            e.preventDefault();
+            const r = e.currentTarget.getBoundingClientRect();
+            const keyed = e.clientX === 0 && e.clientY === 0;
+            setMenu({ path: row.path, folder: row.kind === "folder", anchor: e.currentTarget, x: keyed ? r.left + 16 : e.clientX, y: keyed ? r.bottom : e.clientY, id: Date.now() });
+          }}
           onClick={() => activate(row)}>
           <StudioIcon name={row.kind === "folder" ? "chevron" : "file"}
             className={row.kind === "folder" ? "tree-chevron" : undefined}
@@ -173,11 +185,12 @@ const SidebarProjectFiles = memo(function SidebarProjectFiles({ ws, label, portO
   ws: TreeWorkspace; label: string; portOf: (root: string) => AgentPort; shut: boolean;
   onToggle: () => void; onOpenFile: (path: string) => void; drafts: Record<string, string[]>;
 }) {
-  const roots = [ws.root, ...(ws.workspaceRoots ?? []).filter((root) => root !== ws.root)];
-  // A single root is the project itself: naming it again under its own title
-  // is a duplicate row. Only a project spanning several workspaces needs each
-  // root named, and then as a child of the project so the hierarchy reads.
-  const named = roots.length > 1;
+  // extraRoots are the folders the user granted this project (from
+  // project-grants.json), not worktree grouping directories. Show each one as
+  // its own tree under the project, labelled (主)/(辅) like the galaxy.
+  const extras = [...new Set((ws.extraRoots ?? []).filter((root) => root !== ws.root))];
+  const roots = [ws.root, ...extras];
+  const named = extras.length > 0;
   return (
     <div className="wsnode sidebar-files-node" data-multi-root={named ? "" : undefined}>
       <div className="wsrow ds-proj sidebar-fileproj" role="treeitem" aria-level={1} aria-expanded={!shut}
@@ -192,13 +205,16 @@ const SidebarProjectFiles = memo(function SidebarProjectFiles({ ws, label, portO
       {!shut && (
         <div className="ws-children" data-open="" data-kids={fileKey(ws.root)}>
           <div className="kids">
-            {roots.map((root) => (
+            {roots.map((root, i) => (
               <div className="sidebar-file-root" key={root}>
                 {named && <div className="sidebar-file-root-head" title={root} role="treeitem" aria-level={2}>
                   <StudioIcon name="folder" />
-                  {root.split(/[\\/]/).filter(Boolean).at(-1) || root}
+                  {i === 0 ? t("session.folder_primary", { name: label })
+                    : extras.length > 1 ? t("session.folder_extra_n", { name: label, n: i })
+                    : t("session.folder_extra", { name: label })}
                 </div>}
-                <SidebarFileTree port={portOf(root)} root={root} drafts={drafts[root] ?? []} onOpenFile={onOpenFile} />
+                <SidebarFileTree port={portOf(root)} root={root} writable={i === 0}
+                  drafts={drafts[root] ?? []} onOpenFile={onOpenFile} />
               </div>
             ))}
           </div>

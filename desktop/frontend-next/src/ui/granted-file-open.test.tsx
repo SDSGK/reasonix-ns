@@ -69,6 +69,13 @@ it("opens a granted file in the workbench read-only, asking the folder and never
   expect(save).not.toHaveBeenCalled();
 });
 
+it("maps an absolute delivery path in a granted folder onto its workbench key", async () => {
+  const { result } = await conversation();
+  act(() => result.current.openDiff("/library/notes/plan.md", "@@ -1 +1 @@\n-old\n+new\n"));
+  expect(result.current.request?.path).toBe(grantedFilePath("/library", "notes/plan.md"));
+  expect(result.current.request?.diff).toContain("+new");
+});
+
 it("opens the granted file a clicked path names, spaces and all", async () => {
   const spaced = { ...port, workspaceRoots: () => Promise.resolve({ primary: "/work", extra: ["/my library"] }) } as unknown as AgentPort;
   const hook = renderHook(() => useConversationFiles(spaced, "/work", false, true, () => {}, () => {}));

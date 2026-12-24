@@ -184,6 +184,10 @@ export function RunAnalysis({ rows, availability, onSave, onBack }: {
     if (openTurn !== turn) toggleTurn(turn);
     requestAnimationFrame(() => root.current?.querySelector(`[data-turn="${turn}"]`)?.scrollIntoView?.({ block: "start", behavior: "smooth" }));
   };
+  const exportTurn = (group: TurnGroup) => {
+    const name = trajectoryFileName(group.turn);
+    void onSave(name, serialiseTrajectory(group.rows, availability)).then((to) => setSaved(to ?? name));
+  };
   const copyInstruction = (group: TurnGroup) => {
     if (!navigator.clipboard?.writeText || !group.question) return;
     void navigator.clipboard.writeText(group.question).then(() => {
@@ -313,6 +317,11 @@ export function RunAnalysis({ rows, availability, onSave, onBack }: {
                     tool: seconds(group.durations.tool * 1000, 1), model: seconds(group.durations.model * 1000, 1),
                   })}</span>
                   <span className="run-turn-question">{group.question || t("panels.no_question_recorded")}</span>
+                </button>
+                <button className="run-export run-turn-export" type="button" data-action="analysis.export-turn" data-target={String(group.turn)}
+                  aria-label={t("panels.export_turn_record")} title={t("panels.export_turn_record")}
+                  onClick={() => exportTurn(group)}>
+                  {t("panels.export_turn")}
                 </button>
                 {mounted && (
                   <div className="run-turn-body" data-open={expanded ? "" : undefined} aria-hidden={!expanded}>

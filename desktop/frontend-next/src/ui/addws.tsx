@@ -31,6 +31,8 @@ export interface Adder {
   pickFolder: () => void;
   addSource: (path: string) => void;
   removeSource: (path: string) => void;
+  /** Re-pick the folder at an index, replacing it rather than appending. */
+  editSource: (index: number) => void;
   setIcon: (icon: StudioIconName) => void;
   setColor: (color: ProjectColorId) => void;
   /** Creates the project the form describes. */
@@ -110,6 +112,27 @@ export function useAddWorkspace(
     setSources((was) => was.filter((dir) => dir !== path));
   }, []);
 
+  // A chosen folder can be corrected in place: pick again and replace that
+  // slot. If the new path is already another slot, swap the two so no folder
+  // is duplicated or silently lost.
+  const editSource = useCallback((index: number) => {
+    void hub.pickFolder().catch(() => null).then((dir) => {
+      if (!dir) return;
+      setSources((was) => {
+        if (index < 0 || index >= was.length) return was;
+        const at = was.indexOf(dir);
+        const next = [...was];
+        if (at >= 0 && at !== index) {
+          next[index] = dir;
+          next[at] = was[index];
+        } else {
+          next[index] = dir;
+        }
+        return next;
+      });
+    });
+  }, [hub]);
+
   // The workspace comes first; the rest are extra sources the same project
   // may also write in. A source that cannot be granted does not undo the
   // workspace: it is reported and the project is still there.
@@ -187,6 +210,7 @@ export function useAddWorkspace(
       onPickFolder={pickFolder}
       onAddSource={addSource}
       onRemoveSource={removeSource}
+      onEditSource={editSource}
       onIcon={setIcon}
       onColor={setColor}
       onSubmit={create}
@@ -211,11 +235,12 @@ export function useAddWorkspace(
       pickFolder,
       addSource,
       removeSource,
+      editSource,
       setIcon,
       setColor,
       create,
     }),
-    [add, busy, pathOpen, addPath, closePath, dialog, sources, icon, color, nameDraft, canPickFolder, pickFolder, addSource, removeSource, create],
+    [add, busy, pathOpen, addPath, closePath, dialog, sources, icon, color, nameDraft, canPickFolder, pickFolder, addSource, removeSource, editSource, create],
   );
 }
 

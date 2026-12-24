@@ -55,6 +55,8 @@ export const PANELS: Messages = {
   "panels.expired": { zh: "已到期", en: "Expired" },
   "panels.ending_at": { zh: "结束时间", en: "Ended at" },
   "panels.export_run_record": { zh: "导出运行记录", en: "Export run record" },
+  "panels.export_turn": { zh: "导出本轮", en: "Export turn" },
+  "panels.export_turn_record": { zh: "导出本轮运行记录", en: "Export this turn's run record" },
   "panels.exported": { zh: "已导出", en: "Exported" },
   "panels.external_requests": { zh: "外部请求", en: "External requests" },
   "panels.failed": { zh: "失败步数", en: "Failed" },

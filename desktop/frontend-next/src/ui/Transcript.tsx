@@ -17,8 +17,8 @@ import { revealNested } from "./cards/nestreveal";
 import { SurfaceCard, surfaceTool } from "./surface/SurfaceCard";
 import { ElicitCard } from "./cards/ElicitCard";
 import { SayCard, type ReplyActions } from "./cards/SayCard";
-import { DeliveryCard } from "./document/DeliveryCard";
-import { deliveriesByReply } from "./document/deliveries";
+import { TurnDeliveries } from "./TurnDeliveries";
+import { turnBundles } from "./document/deliveries";
 import { CompactionCard } from "./cards/CompactionCard";
 import { WorkedLine } from "./cards/WorkedLine";
 import { ReadsCard } from "./cards/ReadsCard";
@@ -541,16 +541,15 @@ const Block = memo(function Block({
   // messages; transcriptRows folds it and keeps each sentence above its own.
   const rows = transcriptRows(items, foldWork ? { running: tail } : undefined);
   const newAnswerAt = useNewAnswerAnchor();
-  // While a turn is running its changes live in the floating card above the
-  // input; only finished turns leave a frozen delivery card here. `tail` marks
-  // this block as the one still being worked on — it stays true through the
-  // thinking gaps between tools, so probing tool.running alone would flash the
-  // card on mid-turn.
-  const deliveries = useMemo(
-    () => deliveriesByReply(items, tail, tail),
+  // Running turns show the floating card; finished ones freeze under their reply.
+  const bundles = useMemo(
+    () => turnBundles(items, tail, tail),
     [items, tail],
   );
-  const delivery = (id: string) => deliveries.has(id) ? <DeliveryCard files={deliveries.get(id)!} reply={rowProps.reply} /> : null;
+  const delivery = (id: string) => bundles.has(id) ? (
+    <TurnDeliveries items={bundles.get(id)!.items} frozen
+      onOpenDiff={rowProps.reply?.openDeliveredDiff} />
+  ) : null;
   // Which runs of work are open, held here so re-hosting one under its sentence
   // does not close it.
   const [opened, setOpened] = useState<Record<string, boolean>>({});
@@ -573,7 +572,7 @@ const Block = memo(function Block({
           {...rowProps}
           cp={checkpoints.get(row.item.id)}
           settled={!row.activity?.some((item) => item.t === "tool" && item.running)}
-          final={finals.has(row.item.id)}          afterAnswer={row.activity || deliveries.has(row.item.id) ? <>{delivery(row.item.id)}{row.activity && <WorkLanes items={row.activity} port={rowProps.port} draw={(work) => <ActivityGroup items={work} checkpoints={checkpoints} opened={opened} onOpened={setOpened} {...rowProps} />} />}</> : undefined}
+          final={finals.has(row.item.id)}          afterAnswer={row.activity || bundles.has(row.item.id) ? <>{delivery(row.item.id)}{row.activity && <WorkLanes items={row.activity} port={rowProps.port} draw={(work) => <ActivityGroup items={work} checkpoints={checkpoints} opened={opened} onOpened={setOpened} {...rowProps} />} />}</> : undefined}
         />
       </Fragment>
     ) : (

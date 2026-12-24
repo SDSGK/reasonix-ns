@@ -41,7 +41,7 @@ func newKernelConsoleRuntime() ConsoleRuntime {
 }
 
 func (k *kernelConsoleRuntime) Projects() ([]console.Project, []string) {
-	settings, err := k.store.LoadSettings()
+	settings, err := k.settings()
 	if err != nil {
 		return nil, []string{"console settings: " + err.Error()}
 	}
@@ -60,7 +60,7 @@ func (k *kernelConsoleRuntime) find(id string) (console.Project, console.Setting
 	projects, _ := k.Projects()
 	for _, p := range projects {
 		if p.ID == id {
-			settings, err := k.store.LoadSettings()
+			settings, err := k.settings()
 			if err != nil {
 				return p, settings, "", err
 			}
@@ -110,7 +110,7 @@ func (k *kernelConsoleRuntime) workspaceProject(dir string, settings console.Set
 }
 
 func (k *kernelConsoleRuntime) StartPath(dir string) error {
-	settings, err := k.store.LoadSettings()
+	settings, err := k.settings()
 	if err != nil {
 		return err
 	}
@@ -139,7 +139,7 @@ func (k *kernelConsoleRuntime) StartPath(dir string) error {
 // dev script (dev / dev:test / dev:prod). It is StartPath with the chosen
 // script overriding Web.DevScript for this launch only.
 func (k *kernelConsoleRuntime) StartPathWithScript(dir, script string) error {
-	settings, err := k.store.LoadSettings()
+	settings, err := k.settings()
 	if err != nil {
 		return err
 	}
@@ -172,7 +172,7 @@ func (k *kernelConsoleRuntime) StartPathWithScript(dir, script string) error {
 // pathProject rebuilds the same deterministic id used by StartPath, so the
 // process recorded in process.json can be found and stopped/restarted.
 func (k *kernelConsoleRuntime) pathProject(dir string) (console.Project, error) {
-	settings, err := k.store.LoadSettings()
+	settings, err := k.settings()
 	if err != nil {
 		return console.Project{}, err
 	}
@@ -191,7 +191,7 @@ func (k *kernelConsoleRuntime) StopPath(dir string) error {
 	if err != nil {
 		return err
 	}
-	settings, err := k.store.LoadSettings()
+	settings, err := k.settings()
 	if err != nil {
 		return err
 	}
@@ -228,8 +228,25 @@ func (k *kernelConsoleRuntime) Restart(id string) error {
 	return nil
 }
 
+// settings returns the saved settings with detected JDK homes filled in for
+// any missing entry. A config with defaultJdk "jdk8" but an empty jdks map
+// would otherwise silently build and launch with the system JDK 17, breaking
+// legacy Spring Boot 1.x / Lombok projects with module-access errors.
+func (k *kernelConsoleRuntime) settings() (console.Settings, error) {
+	set, err := k.store.LoadSettings()
+	if err != nil {
+		return set, err
+	}
+	for name, home := range console.CachedPlatformJDKs() {
+		if set.JDKs[name] == "" && home != "" {
+			set.JDKs[name] = home
+		}
+	}
+	return set, nil
+}
+
 func (k *kernelConsoleRuntime) Settings() (console.Settings, error) {
-	return k.store.LoadSettings()
+	return k.settings()
 }
 
 func (k *kernelConsoleRuntime) SaveSettings(set console.Settings) error {
@@ -241,7 +258,7 @@ func (k *kernelConsoleRuntime) SaveSettings(set console.Settings) error {
 func (k *kernelConsoleRuntime) InspectDirs(dirs []string) []console.Project {
 	out := make([]console.Project, 0, len(dirs))
 	cfgs, _ := k.store.LoadProjects()
-	settings, _ := k.store.LoadSettings()
+	settings, _ := k.settings()
 	applySaved := func(p *console.Project) {
 		// Show the saved overrides (notably preLaunchCommand) in the detail
 		// page, but keep the runtime truth InspectProject just read: the real
@@ -300,7 +317,7 @@ func (k *kernelConsoleRuntime) SaveProjectConfig(id string, cfg console.ProjectC
 			dir, ok := k.workspaceDirs[id]
 			k.workspaceDirsMu.RUnlock()
 			if ok {
-				settings, _ := k.store.LoadSettings()
+				settings, _ := k.settings()
 				if wp, werr := k.workspaceProject(dir, settings); werr == nil {
 					p, err = wp, nil
 				}
@@ -317,7 +334,32 @@ func (k *kernelConsoleRuntime) SaveProjectConfig(id string, cfg console.ProjectC
 }
 
 func (k *kernelConsoleRuntime) Toolchain() console.Toolchain {
-	return console.DetectToolchain()
+	tc := console.DetectToolchain()
+	// A path the person picked by hand is the strongest answer: honour the
+	// saved settings so the settings page stops reporting "missing" for a
+	// toolchain that is already configured.
+	set, err := k.settings()
+	if err != nil {
+		return tc
+	}
+	if set.TomcatHome != "" {
+		tc.TomcatHome = set.TomcatHome
+	}
+	if set.MavenHome != "" {
+		tc.MavenHome = set.MavenHome
+	}
+	if set.NodeHome != "" {
+		tc.NodeBin = set.NodeHome
+	}
+	if tc.JDKs == nil {
+		tc.JDKs = map[string]string{}
+	}
+	for name, path := range set.JDKs {
+		if path != "" {
+			tc.JDKs[name] = path
+		}
+	}
+	return tc
 }
 
 func (k *kernelConsoleRuntime) Build(id string) error {
@@ -358,7 +400,7 @@ func (k *kernelConsoleRuntime) Enqueue(action console.JobAction, id string) (str
 
 // StartAll and StopAll drive bulk operations; the caller filters the projects.
 func (k *kernelConsoleRuntime) StartAll(projects []console.Project) map[string]error {
-	settings, err := k.store.LoadSettings()
+	settings, err := k.settings()
 	if err != nil {
 		return map[string]error{"*": err}
 	}
@@ -366,7 +408,7 @@ func (k *kernelConsoleRuntime) StartAll(projects []console.Project) map[string]e
 }
 
 func (k *kernelConsoleRuntime) StopAll(projects []console.Project) map[string]error {
-	settings, err := k.store.LoadSettings()
+	settings, err := k.settings()
 	if err != nil {
 		return map[string]error{"*": err}
 	}
@@ -387,14 +429,24 @@ func (k *kernelConsoleRuntime) Probe(id string) (bool, error) {
 
 // Metrics samples a running project's process.
 func (k *kernelConsoleRuntime) Metrics(id string) (*console.Metrics, error) {
-	p, _, _, err := k.find(id)
+	p, _, base, err := k.find(id)
 	if err != nil {
 		return nil, err
 	}
-	if p.Status.PID == nil {
+	// find() returns a freshly scanned project whose Status is empty; the real
+	// PID lives in process.json. InspectProject reads that file and samples the
+	// live process, so use it here instead of checking the empty Status.
+	live, err := console.InspectProject(p.Dir, base)
+	if err != nil {
+		return nil, err
+	}
+	if live.Metrics != nil {
+		return live.Metrics, nil
+	}
+	if live.Status.PID == nil {
 		return nil, fmt.Errorf("project %s is not running", id)
 	}
-	return console.SampleMetrics(*p.Status.PID, p.Type)
+	return console.SampleMetrics(*live.Status.PID, live.Type)
 }
 
 // Logs lists the log sources discovered for a project.
@@ -407,7 +459,7 @@ func (k *kernelConsoleRuntime) Logs(id string) ([]console.LogSource, error) {
 		dir, ok := k.workspaceDirs[id]
 		k.workspaceDirsMu.RUnlock()
 		if ok {
-			settings, _ := k.store.LoadSettings()
+			settings, _ := k.settings()
 			if wp, werr := k.workspaceProject(dir, settings); werr == nil {
 				p, err = wp, nil
 			}
