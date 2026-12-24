@@ -16,9 +16,9 @@ type treeWorkspace struct {
 	// ExtraRoots are the auxiliary folders granted to this project beyond its
 	// primary folder. The galaxy uses them to distinguish primary/auxiliary.
 	ExtraRoots []string `json:"extraRoots,omitempty"`
-	Isolated       bool     `json:"isolated,omitempty"`
-	Missing        bool     `json:"missing,omitempty"`
-	Open           bool     `json:"open,omitempty"`
+	Isolated   bool     `json:"isolated,omitempty"`
+	Missing    bool     `json:"missing,omitempty"`
+	Open       bool     `json:"open,omitempty"`
 	// Remembered marks a folder the user chose. A window always has a root — the
 	// one it happened to launch in — and a client that cannot tell the two apart
 	// shows "never picked a project" as if it were a project.

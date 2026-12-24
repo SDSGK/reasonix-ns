@@ -29,9 +29,9 @@ func (*galaxyTool) ReadOnly() bool { return false }
 
 func (t *galaxyTool) Execute(ctx context.Context, args json.RawMessage) (string, error) {
 	var in struct {
-		Op               string `json:"op"`
-		Query            string `json:"query"`
-		ID               string `json:"id"`
+		Op               string  `json:"op"`
+		Query            string  `json:"query"`
+		ID               string  `json:"id"`
 		PreLaunchCommand *string `json:"preLaunchCommand"`
 		Mode             *string `json:"mode"`
 		Port             *int    `json:"port"`

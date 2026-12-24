@@ -50,26 +50,26 @@ var (
 
 // Settings is the global run configuration, persisted as settings.json.
 type Settings struct {
-	Host              string            `json:"host"`
-	Port              int               `json:"port"`
-	TomcatBindAddress string            `json:"tomcatBindAddress"`
-	Folders           []Folder          `json:"folders"`
-	ExtraProjects     []string          `json:"extraProjects"`
-	TomcatHome        string            `json:"tomcatHome"`
-	MavenHome         string            `json:"mavenHome"`
+	Host              string   `json:"host"`
+	Port              int      `json:"port"`
+	TomcatBindAddress string   `json:"tomcatBindAddress"`
+	Folders           []Folder `json:"folders"`
+	ExtraProjects     []string `json:"extraProjects"`
+	TomcatHome        string   `json:"tomcatHome"`
+	MavenHome         string   `json:"mavenHome"`
 	// MavenHomes / NodeHomes list every installation on this machine; the
 	// singular fields above say which one is currently selected.
-	MavenHomes        []string          `json:"mavenHomes,omitempty"`
-	NodeHome          string            `json:"nodeHome"`
-	NodeHomes         []string          `json:"nodeHomes,omitempty"`
-	JDKs              map[string]string `json:"jdks"`
-	DefaultJDK        string            `json:"defaultJdk"`
-	DefaultVMArgs     string            `json:"defaultVmArgs"`
-	DefaultXmx        string            `json:"defaultXmx"`
-	DefaultXms        string            `json:"defaultXms"`
-	DefaultBuildArgs  string            `json:"defaultBuildArgs"`
-	StartWaitMs       int               `json:"startWaitMs"`
-	StopTimeoutMs     int               `json:"stopTimeoutMs"`
+	MavenHomes       []string          `json:"mavenHomes,omitempty"`
+	NodeHome         string            `json:"nodeHome"`
+	NodeHomes        []string          `json:"nodeHomes,omitempty"`
+	JDKs             map[string]string `json:"jdks"`
+	DefaultJDK       string            `json:"defaultJdk"`
+	DefaultVMArgs    string            `json:"defaultVmArgs"`
+	DefaultXmx       string            `json:"defaultXmx"`
+	DefaultXms       string            `json:"defaultXms"`
+	DefaultBuildArgs string            `json:"defaultBuildArgs"`
+	StartWaitMs      int               `json:"startWaitMs"`
+	StopTimeoutMs    int               `json:"stopTimeoutMs"`
 }
 
 // Folder is one stable scan root. ID never changes when Name or Path changes,

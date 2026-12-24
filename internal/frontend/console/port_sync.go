@@ -19,7 +19,7 @@ import (
 var (
 	// A Vite config uses `port: 5173` inside its server block. Replacing the
 	// number in place keeps the rest of the file (plugins, aliases) untouched.
-	portSyncViteRE = regexp.MustCompile(`(\bport\s*:\s*)(\d{2,5})`)
+	portSyncViteRE  = regexp.MustCompile(`(\bport\s*:\s*)(\d{2,5})`)
 	portSyncPropsRE = regexp.MustCompile(`(?m)^([ \t]*server\.port[ \t]*=[ \t]*)(\d{2,5})`)
 	portSyncYamlRE  = regexp.MustCompile(`(?m)^([ \t]+port:[ \t]*)(\d{2,5})`)
 )

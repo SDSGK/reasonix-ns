@@ -8,12 +8,12 @@ import (
 // GalaxyProjectInfo is one project the model can configure or launch from a
 // conversation. It mirrors the fields a person sees in the galaxy detail page.
 type GalaxyProjectInfo struct {
-	ID               string `json:"id"`
-	Name             string `json:"name"`
-	Type             string `json:"type"`
-	Mode             string `json:"mode"`
-	Port             *int   `json:"port,omitempty"`
-	Runnable         bool   `json:"runnable"`
+	ID               string   `json:"id"`
+	Name             string   `json:"name"`
+	Type             string   `json:"type"`
+	Mode             string   `json:"mode"`
+	Port             *int     `json:"port,omitempty"`
+	Runnable         bool     `json:"runnable"`
 	Status           string   `json:"status"`
 	PreLaunchCommand string   `json:"preLaunchCommand,omitempty"`
 	RunScripts       []string `json:"runScripts,omitempty"`
