@@ -54,6 +54,13 @@ describe("the changes page, as the WB-Frame board draws it", () => {
     await waitFor(() => expect(document.querySelectorAll(".wb-diff")).toHaveLength(3));
   });
 
+  it("shows one semantic letter per change: M for modified, A for untracked", () => {
+    draw();
+    const marks = [...document.querySelectorAll(".wb-change-status")].map((el) => el.textContent);
+    expect(marks).toEqual(["M", "M", "A"]);
+    expect(document.querySelector('.wb-change-status[data-status="??"]')?.getAttribute("title")).toContain("未跟踪");
+  });
+
   it("stages a file from its header and asks once before throwing its change away", async () => {
     const { stage, discard, onOpen } = draw();
     await userEvent.click(screen.getByRole("checkbox", { name: "暂存 internal/provider/retry.go" }));

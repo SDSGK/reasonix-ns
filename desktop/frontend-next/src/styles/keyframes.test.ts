@@ -25,7 +25,7 @@ const REGISTERED: Record<string, string> = {
   "studio-io-up": "Chat-Composer", "studio-io-down": "Chat-Composer", "studio-io-tick": "Chat-Composer",
   "studio-r-run": "Run-Phases", trace: "Run-Phases", symdone: "Run-Phases",
   "studio-ambient-drift": "Spec-Color", drift1: "Spec-Color", drift2: "Spec-Color", drift3: "Spec-Color",
-  "galaxy-bar-in": "Galaxy-View", "galaxy-fade-in": "Galaxy-View", "galaxy-rail-in": "Galaxy-View",
+  "galaxy-bar-in": "Galaxy-View", "galaxy-fade-in": "Galaxy-View", "galaxy-rail-in": "Galaxy-View", "galaxy-logo-shimmer": "Galaxy-View",
   flash: "Chat-Reply", landed: "Chat-Reply", hitmark: "Chat-Reply", hitglyph: "Chat-Reply", edgebump: "Msg-Rail", nudge: "Msg-Rail", bob: "Msg-Rail", chipfollow: "Msg-Rail",
 };
 

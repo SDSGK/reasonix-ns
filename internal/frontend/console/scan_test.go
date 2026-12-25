@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"reasonix/internal/base/testenv"
 )
@@ -320,5 +321,262 @@ func TestScanDetectPackageManager(t *testing.T) {
 				t.Fatalf("detect = %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+// Editing application.yml or vite.config.ts after projects.json recorded a
+// port must refresh the galaxy's port on the next scan.
+func TestScanProjectsRefreshesPortAfterConfigEdit(t *testing.T) {
+	root := testenv.TempDir(t)
+	overridePath := filepath.Join(root, "projects.json")
+	prev := scanProjectsConfigPath
+	scanProjectsConfigPath = func() string { return overridePath }
+	t.Cleanup(func() { scanProjectsConfigPath = prev })
+
+	settings := DefaultSettings()
+	settings.Folders = []Folder{{ID: "f", Path: root, Enabled: true}}
+
+	bootDir := filepath.Join(root, "boot-app")
+	res := filepath.Join(bootDir, "src", "main", "resources")
+	if err := os.MkdirAll(res, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	scanWriteTestFile(t, filepath.Join(bootDir, "pom.xml"), `<project><modelVersion>4.0.0</modelVersion><packaging>jar</packaging></project>`)
+	appCfg := filepath.Join(res, "application.yml")
+	scanWriteTestFile(t, appCfg, "server:\n  port: 8080\n")
+	old := time.Now().Add(-2 * time.Second)
+	if err := os.Chtimes(appCfg, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(overridePath, []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	override := 3910
+	cfgs := ProjectConfigs{"f/boot-app": {Enabled: true, Port: &override}}
+
+	projects, _ := ScanProjects(settings, cfgs, nil, nil)
+	if len(projects) != 1 || projects[0].Port == nil || *projects[0].Port != 3910 {
+		t.Fatalf("saved override should win before file edit: %+v", projects)
+	}
+	scanWriteTestFile(t, appCfg, "server:\n  port: 8081\n")
+	future := time.Now().Add(time.Second)
+	if err := os.Chtimes(appCfg, future, future); err != nil {
+		t.Fatal(err)
+	}
+	projects, _ = ScanProjects(settings, cfgs, nil, nil)
+	if len(projects) != 1 || projects[0].Port == nil || *projects[0].Port != 8081 {
+		t.Fatalf("edited application.yml should refresh port to 8081: %+v", projects)
+	}
+	if projects[0].URL != "http://127.0.0.1:8081" {
+		t.Fatalf("URL = %q, want port 8081", projects[0].URL)
+	}
+}
+
+func TestScanProjectsRefreshesVitePortAfterConfigEdit(t *testing.T) {
+	root := testenv.TempDir(t)
+	overridePath := filepath.Join(root, "projects.json")
+	prev := scanProjectsConfigPath
+	scanProjectsConfigPath = func() string { return overridePath }
+	t.Cleanup(func() { scanProjectsConfigPath = prev })
+
+	appDir := filepath.Join(root, "ui")
+	scanWriteTestFile(t, filepath.Join(appDir, "package.json"), `{"name":"ui","scripts":{"dev":"vite"}}`)
+	viteCfg := filepath.Join(appDir, "vite.config.ts")
+	scanWriteTestFile(t, viteCfg, "export default { server: { port: 5173 } }")
+	old := time.Now().Add(-2 * time.Second)
+	if err := os.Chtimes(viteCfg, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(overridePath, []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	override := 3910
+	settings := DefaultSettings()
+	settings.Folders = []Folder{{ID: "f", Path: root, Enabled: true}}
+	cfgs := ProjectConfigs{"f/ui": {Enabled: true, Port: &override}}
+
+	projects, _ := ScanProjects(settings, cfgs, nil, nil)
+	if len(projects) != 1 || *projects[0].Port != 3910 {
+		t.Fatalf("saved override should win before file edit: %+v", projects)
+	}
+	scanWriteTestFile(t, viteCfg, "export default { server: { port: 5180 } }")
+	future := time.Now().Add(time.Second)
+	if err := os.Chtimes(viteCfg, future, future); err != nil {
+		t.Fatal(err)
+	}
+	projects, _ = ScanProjects(settings, cfgs, nil, nil)
+	if len(projects) != 1 || projects[0].Port == nil || *projects[0].Port != 5180 {
+		t.Fatalf("edited vite.config.ts should refresh port to 5180: %+v", projects)
+	}
+}
+
+// Electron/uni-app/Tauri projects often ship a vite.config for their renderer.
+// The framework must decide typ/mode and the dev script, while pure Vite stays
+// TypeWeb with its Vite dev script and port refresh intact.
+func TestScanDetectFrameworkPriorityOverVite(t *testing.T) {
+	root := testenv.TempDir(t)
+	cases := []struct {
+		name       string
+		pkg        string
+		wantTyp    ProjectType
+		wantFlavor ProjectType
+		wantScript string
+		wantPort   int
+	}{
+		{
+			name:       "electron plus vite",
+			pkg:        `{"name":"desktop","scripts":{"dev":"vite","electron:dev":"concurrently -k \"vite\" \"electron .\"","build":"vite build"},"devDependencies":{"electron":"^30","vite":"^5"}}`,
+			wantTyp:    TypeElectron,
+			wantFlavor: TypeElectron,
+			wantScript: "electron:dev",
+			wantPort:   5173,
+		},
+		{
+			name:       "electron dev script launches electron",
+			pkg:        `{"name":"desktop","scripts":{"dev":"electron .","build":"vite build"},"devDependencies":{"electron":"^30"}}`,
+			wantTyp:    TypeElectron,
+			wantFlavor: TypeElectron,
+			wantScript: "dev",
+			wantPort:   5174,
+		},
+		{
+			name:       "uniapp plus vite",
+			pkg:        `{"name":"mobile","scripts":{"dev":"vite","dev:h5":"uni -p h5"},"dependencies":{"@dcloudio/uni-app":"^3"},"devDependencies":{"vite":"^5"}}`,
+			wantTyp:    TypeUniApp,
+			wantFlavor: TypeUniApp,
+			wantScript: "dev:h5",
+			wantPort:   5175,
+		},
+		{
+			name:       "tauri plus vite",
+			pkg:        `{"name":"native","scripts":{"dev":"vite","tauri:dev":"tauri dev"},"devDependencies":{"@tauri-apps/cli":"^2","vite":"^5"}}`,
+			wantTyp:    TypeClient,
+			wantFlavor: TypeClient,
+			wantScript: "tauri:dev",
+			wantPort:   5176,
+		},
+		{
+			name:       "pure vite unchanged",
+			pkg:        `{"name":"ui","scripts":{"dev":"vite","build":"vite build"},"dependencies":{"react":"^18"}}`,
+			wantTyp:    TypeWeb,
+			wantFlavor: TypeFrontend,
+			wantScript: "dev",
+			wantPort:   0,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := filepath.Join(root, strings.ReplaceAll(tc.name, " ", "-"))
+			scanWriteTestFile(t, filepath.Join(dir, "package.json"), tc.pkg)
+			scanWriteTestFile(t, filepath.Join(dir, "vite.config.ts"), "export default { server: { port: 5173 } }")
+			det := scanDetect(dir)
+			if det.typ != tc.wantTyp || det.mode != ModeWeb || !scanRunnable(det.typ) {
+				t.Fatalf("scanDetect = (%q, %q), runnable=%v; want (%q, %q), true", det.typ, det.mode, scanRunnable(det.typ), tc.wantTyp, ModeWeb)
+			}
+			if typ, mode := DetectProjectType(dir); typ != tc.wantTyp || mode != ModeWeb {
+				t.Fatalf("DetectProjectType = (%q, %q), want (%q, %q)", typ, mode, tc.wantTyp, ModeWeb)
+			}
+			if det.flavor != tc.wantFlavor {
+				t.Fatalf("flavor = %q, want %q", det.flavor, tc.wantFlavor)
+			}
+			if det.web == nil || det.web.DevScript != tc.wantScript || det.web.PackageManager != "npm" {
+				t.Fatalf("web = %+v, want DevScript %q", det.web, tc.wantScript)
+			}
+			if tc.wantPort == 0 {
+				if det.app.Port != nil {
+					t.Fatalf("pure Vite should not copy port into app: %v", *det.app.Port)
+				}
+			} else if det.web.Port == nil || *det.web.Port != 5173 || det.app.Port == nil || *det.app.Port != 5173 {
+				t.Fatalf("vite port lost: web=%+v app=%+v", det.web, det.app)
+			}
+		})
+	}
+}
+
+func TestScanProjectsElectronLaunchAndConfigOverride(t *testing.T) {
+	root := testenv.TempDir(t)
+	desktop := filepath.Join(root, "desktop")
+	scanWriteTestFile(t, filepath.Join(desktop, "package.json"), `{"name":"desktop","scripts":{"dev":"vite","electron:dev":"concurrently -k \"vite\" \"electron .\"","build":"vite build"},"devDependencies":{"electron":"^30","vite":"^5"}}`)
+	scanWriteTestFile(t, filepath.Join(desktop, "vite.config.ts"), "export default { server: { port: 5173 } }")
+
+	settings := DefaultSettings()
+	settings.Folders = []Folder{{ID: "f", Path: root, Enabled: true}}
+	projects, _ := ScanProjects(settings, ProjectConfigs{}, nil, nil)
+	if len(projects) != 1 {
+		t.Fatalf("project count = %d, want 1: %+v", len(projects), projects)
+	}
+	p := projects[0]
+	if p.Type != TypeElectron || p.Flavor != TypeElectron || !p.Runnable || p.Mode != ModeWeb {
+		t.Fatalf("electron project not classified by framework: %+v", p)
+	}
+	if p.Port == nil || *p.Port != 5173 || p.URL != "http://127.0.0.1:5173" {
+		t.Fatalf("vite declared port lost: port=%v url=%q", p.Port, p.URL)
+	}
+	args := strings.Join(procBuildLaunchArgs(p, settings).Args, " ")
+	if !strings.Contains(args, "electron:dev") || !strings.Contains(args, "--port 5173") {
+		t.Fatalf("launch args = %q, want electron:dev with port 5173", args)
+	}
+
+	override := 6000
+	cfgs := ProjectConfigs{"f/desktop": {Enabled: true, Mode: "web", Port: &override}}
+	projects, _ = ScanProjects(settings, cfgs, nil, nil)
+	p = projects[0]
+	if p.Mode != ModeWeb || p.Port == nil || *p.Port != 6000 || p.Web.DevScript != "electron:dev" {
+		t.Fatalf("ProjectConfigs override lost: %+v", p)
+	}
+}
+
+func TestScanProjectsDependsOnOverride(t *testing.T) {
+	root := testenv.TempDir(t)
+	for _, name := range []string{"app", "api"} {
+		scanWriteTestFile(t, filepath.Join(root, name, "package.json"), `{"name":"`+name+`","scripts":{"dev":"vite"}}`)
+		scanWriteTestFile(t, filepath.Join(root, name, "vite.config.js"), `export default {}`)
+	}
+	settings := DefaultSettings()
+	settings.Folders = []Folder{{ID: "f", Path: root, Enabled: true}}
+	raw := []string{" f/api ", "f/missing", " f/app ", "f/api", ""}
+	cfgs := ProjectConfigs{"f/app": {Enabled: true, DependsOn: raw}}
+
+	projects, _ := ScanProjects(settings, cfgs, nil, nil)
+	byID := map[string]Project{}
+	for _, p := range projects {
+		byID[p.ID] = p
+	}
+	app := byID["f/app"]
+	if !reflect.DeepEqual(app.DependsOn, []string{"f/api"}) {
+		t.Fatalf("DependsOn = %#v, want [f/api]", app.DependsOn)
+	}
+	if len(byID["f/api"].DependsOn) != 0 {
+		t.Fatalf("unexpected DependsOn on api: %#v", byID["f/api"].DependsOn)
+	}
+	// The wire slice must not share its backing array with the config.
+	raw[0] = "f/mutated"
+	if !reflect.DeepEqual(app.DependsOn, []string{"f/api"}) {
+		t.Fatalf("DependsOn shared config backing array: %#v", app.DependsOn)
+	}
+}
+
+func TestScanProjectsDependsOnRejectsSelfAndMutualCycles(t *testing.T) {
+	root := testenv.TempDir(t)
+	for _, name := range []string{"app", "api"} {
+		scanWriteTestFile(t, filepath.Join(root, name, "package.json"), `{"name":"`+name+`","scripts":{"dev":"vite"}}`)
+		scanWriteTestFile(t, filepath.Join(root, name, "vite.config.js"), `export default {}`)
+	}
+	settings := DefaultSettings()
+	settings.Folders = []Folder{{ID: "f", Path: root, Enabled: true}}
+	cfgs := ProjectConfigs{
+		"f/app": {Enabled: true, DependsOn: []string{"f/api", "f/app", "f/ghost"}},
+		"f/api": {Enabled: true, DependsOn: []string{"f/app", "f/api", "f/ghost"}},
+	}
+	projects, _ := ScanProjects(settings, cfgs, nil, nil)
+	byID := map[string]Project{}
+	for _, p := range projects {
+		byID[p.ID] = p
+	}
+	if !reflect.DeepEqual(byID["f/app"].DependsOn, []string{"f/api"}) {
+		t.Fatalf("app DependsOn = %#v, want [f/api]", byID["f/app"].DependsOn)
+	}
+	if len(byID["f/api"].DependsOn) != 0 {
+		t.Fatalf("api DependsOn = %#v, want empty (mutual cycle cut)", byID["f/api"].DependsOn)
 	}
 }

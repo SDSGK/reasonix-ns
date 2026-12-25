@@ -1,0 +1,97 @@
+/* Plan 80: a session name too long for its sidebar row scrolls horizontally
+   at a constant speed while the row is hovered or keyboard-focused, then
+   resets to the static ellipsis on leave. Only rows that opt in with
+   data-marquee take these rules, so other .sesstitle users (remote session
+   rows, remote runtime labels) keep their existing layout. */
+
+.sesstitle[data-marquee] {
+  --sesstitle-gap: 28px; /* keep in sync with MARQUEE_GAP in Workspaces.tsx */
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.sesstitle[data-marquee] > .sesstitle-viewport {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.sesstitle[data-marquee] .sesstitle-track {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+
+/* The single copy is the clipping box: scrollWidth > clientWidth is the
+   overflow check, and text-overflow is its resting state. */
+.sesstitle[data-marquee] .sesstitle-copy {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+.sesstitle[data-marquee="running"] > .sesstitle-viewport {
+  text-overflow: clip;
+}
+
+/* Two copies separated by a gap make the wrap seamless: the offset resets
+   once the first copy and the gap have passed, with the second copy landing
+   exactly where the first began. */
+.sesstitle[data-marquee="running"] .sesstitle-track {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sesstitle-gap);
+  max-width: none;
+  overflow: visible;
+  transform: translate3d(var(--sesstitle-shift, 0px), 0, 0);
+  will-change: transform;
+}
+
+.sesstitle[data-marquee="running"] .sesstitle-copy {
+  max-width: none;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+.sesstitle[data-marquee="running"] .sesstitle-copy[aria-hidden="true"] {
+  pointer-events: none;
+}
+
+/* Motion off: keep the static ellipsis and the native title tooltip. */
+@media (prefers-reduced-motion: reduce) {
+  .sesstitle[data-marquee="running"] > .sesstitle-viewport { text-overflow: ellipsis; }
+  .sesstitle[data-marquee="running"] .sesstitle-track {
+    display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    transform: none;
+    will-change: auto;
+  }
+  .sesstitle[data-marquee="running"] .sesstitle-copy {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sesstitle[data-marquee="running"] .sesstitle-copy[aria-hidden="true"] { display: none; }
+}
+
+:root[data-effects="reduced"] .sesstitle[data-marquee="running"] > .sesstitle-viewport { text-overflow: ellipsis; }
+:root[data-effects="reduced"] .sesstitle[data-marquee="running"] .sesstitle-track {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  transform: none;
+  will-change: auto;
+}
+:root[data-effects="reduced"] .sesstitle[data-marquee="running"] .sesstitle-copy {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+:root[data-effects="reduced"] .sesstitle[data-marquee="running"] .sesstitle-copy[aria-hidden="true"] { display: none; }

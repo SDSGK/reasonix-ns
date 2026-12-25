@@ -135,3 +135,75 @@ func TestBrowserHostRelaysAConnectionToTheWindow(t *testing.T) {
 		t.Fatalf("after the window went away, read = %v", err)
 	}
 }
+
+func TestBrowserHostRoutesUserInputInsteadOfCDPMessage(t *testing.T) {
+	bh, srv := browserHostServer(t)
+	ctx := t.Context()
+	frames := windowStream(t, ctx, srv.URL)
+	waitAttached(t, bh)
+	ep, err := bh.Dial(ctx, "/profiles/workspace")
+	if err != nil {
+		t.Fatal(err)
+	}
+	open := nextFrame(t, frames)
+
+	var got []browserUserInput
+	bh.SetUserInputHandler(func(inputs []browserUserInput) { got = append(got, inputs...) })
+
+	postFrames(t, srv.URL, []browserFrame{
+		{
+			Conn:    open.Conn,
+			Message: json.RawMessage(`{"id":1,"result":{}}`),
+		},
+		{
+			Conn:      open.Conn,
+			UserInput: json.RawMessage(`{"tab":"t1","action":"click","x":123,"y":456,"element":{"tag":"BUTTON","ariaLabel":"Save"}}`),
+		},
+		{
+			Conn:      open.Conn,
+			UserInput: json.RawMessage(`{"tab":"t1","action":"input","element":{"tag":"INPUT","ariaLabel":"用户名","value":"abc"}}`),
+		},
+	})
+	if reply, err := ep.ReadMessage(); err != nil || string(reply) != `{"id":1,"result":{}}` {
+		t.Fatalf("reply = %s, %v; want only the CDP message", reply, err)
+	}
+	select {
+	case extra := <-ep.(*browserConn).inbound:
+		t.Fatalf("userInput was forwarded as CDP: %s", extra)
+	default:
+	}
+	if len(got) != 2 || got[0].Action != "click" || got[1].Action != "input" ||
+		got[1].Element.AriaLabel != "用户名" || got[1].Element.Value != "abc" {
+		t.Fatalf("user inputs = %+v", got)
+	}
+}
+
+func TestBrowserHostCoalescesConsecutiveUserInputs(t *testing.T) {
+	bh, srv := browserHostServer(t)
+	var got []browserUserInput
+	bh.SetUserInputHandler(func(inputs []browserUserInput) { got = inputs })
+
+	long := strings.Repeat("x", 300)
+	postFrames(t, srv.URL, []browserFrame{
+		{UserInput: json.RawMessage(`{"tab":"t1","action":"click","element":{"tag":"BUTTON","ariaLabel":"Save"}}`)},
+		{UserInput: json.RawMessage(`{"tab":"t1","action":"click","element":{"tag":"BUTTON","ariaLabel":"Save"}}`)},
+		{UserInput: json.RawMessage(`{"tab":"t1","action":"input","element":{"tag":"INPUT","ariaLabel":"Name","value":"` + long + `"}}`)},
+		{UserInput: json.RawMessage(`{"tab":"t1","action":"input","element":{"tag":"INPUT","ariaLabel":"Name","value":"ok"}}`)},
+		{UserInput: json.RawMessage(`{"action":"unknown"}`)},
+		{UserInput: json.RawMessage(`"not json"`)},
+	})
+	if len(got) != 2 {
+		t.Fatalf("coalesced inputs = %+v, want 2 clauses", got)
+	}
+	if got[0].Action != "click" || got[0].Repeat != 2 {
+		t.Fatalf("clicks = %+v, want 2 merged", got[0])
+	}
+	if got[1].Action != "input" || got[1].Repeat != 2 || got[1].Element.Value != "ok" {
+		t.Fatalf("inputs = %+v, want 2 merged with the last value", got[1])
+	}
+	// Clipping happens on every frame, including the ones folded away.
+	clipped := formatBrowserUserInputs(coalesceBrowserUserInputs([]browserUserInput{{Action: "input", Element: browserInputElement{Tag: "INPUT", AriaLabel: long, Value: long}}}))
+	if got := clipped; strings.Contains(got, long) || !strings.Contains(got, "…") {
+		t.Fatalf("long text was not clipped: %q", got)
+	}
+}

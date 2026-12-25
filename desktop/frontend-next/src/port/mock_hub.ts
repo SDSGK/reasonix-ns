@@ -241,6 +241,17 @@ export class MockHub implements HubPort {
     return Promise.resolve({ extraRoots: extra });
   }
 
+  swapPrimaryRoot(root: string, target: string) {
+    const extras = [...new Set([...(this.extraRoots ?? []).filter((d) => d !== target && d !== root), root])];
+    this.extraRoots = extras;
+    const at = this.roots.indexOf(root);
+    if (at >= 0) this.roots[at] = target;
+    for (const view of this.views) {
+      if (view.root === root) view.root = target;
+    }
+    return Promise.resolve({ root: target, extraRoots: extras });
+  }
+
   async revealWorkspace() {}
 
   async openWorkspace() {}

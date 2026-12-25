@@ -284,14 +284,16 @@ func CachedPlatformJDKs() map[string]string {
 	return platformJDKs
 }
 
-// detectPlatformJDKs fills jdk8/jdk11/jdk17 from /usr/libexec/java_home (macOS),
-// JAVA_HOME/Program Files (Windows), or standard JVM roots (Linux/others).
+// detectPlatformJDKs fills jdk8/jdk11/jdk17/jdk21 from /usr/libexec/java_home
+// (macOS), JAVA_HOME/Program Files (Windows), or standard JVM roots
+// (Linux/others).
 func detectPlatformJDKs() map[string]string {
 	out := map[string]string{}
 	for _, entry := range []struct{ name, version string }{
 		{"jdk8", "1.8"},
 		{"jdk11", "11"},
 		{"jdk17", "17"},
+		{"jdk21", "21"},
 	} {
 		if home := platformJavaHomeFor(entry.version); home != "" {
 			out[entry.name] = home

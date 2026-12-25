@@ -1,19 +1,15 @@
-import { FEEDBACK_RETIRED } from "../feedbackchannel";
 import { useLayoutEffect, useState } from "react";
 import { t } from "../i18n";
 import type { AgentPort, Appearance } from "../port/port";
-import { dismissToast, type Toast, useToasts } from "../state/toasts";
+import { useToasts } from "../state/toasts";
 import { useUpdateReady } from "../state/updatewatch";
-import { reportProblem } from "./reportproblem";
+import { NoticeRows } from "./NoticeHost";
 import { useSizeAsk } from "./SizeAsk";
-import { ToastRow } from "./ToastRow";
 import { UpdateReady } from "./UpdateReady";
-import { DismissProgress, ERROR_LIFETIME_MS, useAutoDismiss, useDismissSeconds } from "./useAutoDismiss";
-
-const MOST_SHOWN = 3;
 
 /** The window's corner for failures that do not block what the person is doing.
- *  They stay until dismissed, and each can be reported from where it appeared. */
+ *  Pushed notices now distribute through NoticeHost; this shell only positions
+ *  the corner and hosts the update and size prompts that share it. */
 export function ToastStack({
   onFeedback,
   port,
@@ -44,129 +40,8 @@ export function ToastStack({
     >
       {ask.node}
       {port && <UpdateReady port={port} idle={idle} />}
-      {toasts.slice(-MOST_SHOWN).map((toast) =>
-        toast.tone === "note" ? (
-          toast.action ? (
-            // An offer asks the person to decide; it stays until answered.
-            <ToastRow
-              kind="note"
-              role="status"
-              className="note"
-              key={toast.id}
-              actions={
-                <>
-                  <button
-                    className="act"
-                    data-action="toast.act"
-                    data-target={String(toast.id)}
-                    onClick={() => {
-                      dismissToast(toast.id);
-                      toast.action?.run();
-                    }}
-                  >
-                    {toast.action.label}
-                  </button>
-                  <button
-                    className="act ghost"
-                    data-action="toast.dismiss"
-                    data-target={String(toast.id)}
-                    onClick={() => dismissToast(toast.id)}
-                  >
-                    {t("common.got_it")}
-                  </button>
-                </>
-              }
-            >
-              {toast.text}
-            </ToastRow>
-          ) : (
-            <NoteToast key={toast.id} toast={toast} />
-          )
-        ) : (
-          <ErrorToast key={toast.id} toast={toast} onFeedback={onFeedback} />
-        ),
-      )}
+      <NoticeRows slot="corner" onFeedback={onFeedback} />
     </div>
-  );
-}
-
-// A plain note only tells the reader something — there is no decision in it.
-// Like the other "got it" notices, it clears itself on a timer, and the number
-// in its corner and the bar under it show the time it has left. Pressing 知道了
-// runs the same dismiss a moment early. Offers keep their buttons and stay.
-function NoteToast({ toast }: { toast: Toast }) {
-  const dismiss = () => dismissToast(toast.id);
-  useAutoDismiss(true, dismiss);
-  const left = useDismissSeconds(true);
-  return (
-    <ToastRow
-      kind="note"
-      role="status"
-      className="note"
-      actions={
-        <>
-          <span className="toast-countdown" data-action="toast.countdown" data-target={String(toast.id)}>
-            {left}s
-          </span>
-          <button
-            className="act ghost"
-            data-action="toast.dismiss"
-            data-target={String(toast.id)}
-            onClick={dismiss}
-          >
-            {t("common.got_it")}
-          </button>
-        </>
-      }
-    >
-      <>{toast.text}<DismissProgress /></>
-    </ToastRow>
-  );
-}
-
-// A failure tells the reader something went wrong and offers a way to report
-// it. It stays longer than a plain note so the report button can be found, then
-// clears itself — leaving it in the corner forever only stacks up stale errors.
-// The countdown bar and number run on the same lifetime as the timer.
-function ErrorToast({ toast, onFeedback }: { toast: Toast; onFeedback: () => void }) {
-  const dismiss = () => dismissToast(toast.id);
-  useAutoDismiss(true, dismiss, ERROR_LIFETIME_MS);
-  const left = useDismissSeconds(true, ERROR_LIFETIME_MS);
-  return (
-    <ToastRow
-      kind="error"
-      role="alert"
-      actions={
-        <>
-          {!FEEDBACK_RETIRED && (
-            <button
-              className="act ghost"
-              data-action="toast.report"
-              onClick={() => {
-                reportProblem(toast.text);
-                onFeedback();
-                dismiss();
-              }}
-            >
-              {t("app.report_this_problem")}
-            </button>
-          )}
-          <span className="toast-countdown" data-action="toast.countdown" data-target={String(toast.id)}>
-            {left}s
-          </span>
-          <button
-            className="act ghost"
-            data-action="toast.dismiss"
-            data-target={String(toast.id)}
-            onClick={dismiss}
-          >
-            {t("common.got_it")}
-          </button>
-        </>
-      }
-    >
-      <>{toast.text}<DismissProgress ms={ERROR_LIFETIME_MS} /></>
-    </ToastRow>
   );
 }
 

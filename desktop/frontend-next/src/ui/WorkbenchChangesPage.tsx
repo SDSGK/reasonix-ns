@@ -107,7 +107,7 @@ function ChangedFile({ port, change: c, shown, busy, many, onOpen, onStage, onDi
         <button type="button" role="checkbox" className="workbench-stage" data-action="workbench.stage" data-target={c.path}
           aria-checked={staged} aria-label={t("workbench.stage_path", { path: c.path })} disabled={busy}
           onClick={() => onStage(c.staged === true && !c.unstaged)} />
-        <span className="wb-change-status" data-status={c.status}>{c.status || "M"}</span>
+        <span className="wb-change-status" data-status={c.status} title={c.status === "??" ? t("workbench.tag_untracked") : undefined}>{c.status === "??" ? "A" : c.status || "M"}</span>
         <span className="wb-change-path" title={c.path}>{c.path}</span>
         <span className="wb-change-acts">
           <button type="button" data-action="workbench.change-open" data-target={c.path} onClick={() => onOpen(c.path)}>{t("workbench.open_file")}</button>

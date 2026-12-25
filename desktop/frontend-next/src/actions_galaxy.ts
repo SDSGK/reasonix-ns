@@ -12,6 +12,7 @@ export const GALAXY_ACTIONS: UIAction[] = [
   { id: "console.galaxy.settings", kind: "view", target: "none", proof: "interaction" },
   { id: "console.galaxy.manual", kind: "view", target: "none", proof: "interaction" },
   { id: "console.galaxy.close", kind: "view", target: "none", proof: "interaction" },
+  { id: "console.galaxy.stop-all", kind: "kernel-mutation", target: "none", proof: "authority-effect" },
   { id: "galaxy.focus", kind: "view", target: "entity", proof: "interaction" },
   { id: "galaxy.canvas.interact", kind: "view", target: "none", proof: "interaction" },
   { id: "galaxy.detail.copy-url", kind: "interaction", target: "none", proof: "interaction" },

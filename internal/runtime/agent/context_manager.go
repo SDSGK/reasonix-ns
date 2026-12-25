@@ -86,6 +86,19 @@ func (m ContextManager) Prepare(ctx context.Context, policy ContextPreparePolicy
 	return m.prepareOnce(ctx, policy)
 }
 
+// logPrepareSkip records why a context at or above the fold trigger was not
+// folded, so a session that stays above compact_at can be diagnosed from
+// host.log instead of guessing between a blocked receipt, a stuck fold and a
+// pressure estimate that disagrees with the UI gauge.
+func (a *contextWindow) logPrepareSkip(reason string, est, ownEst, fold, pressure, hard int, trigger, detail string) {
+	if a == nil || (est < fold && ownEst < fold && pressure < fold) {
+		return
+	}
+	slog.Info("agent: context prepare skipped",
+		"reason", reason, "trigger", trigger, "detail", detail,
+		"est", est, "own_est", ownEst, "fold", fold, "pressure", pressure, "hard", hard)
+}
+
 func (m ContextManager) prepareOnce(ctx context.Context, policy ContextPreparePolicy) (PreparedContext, error) {
 	a := m.agent
 	if a == nil || a.sess.conversation == nil {
@@ -122,6 +135,7 @@ func (m ContextManager) prepareOnce(ctx context.Context, policy ContextPreparePo
 	if blocked, reason := a.contextMaintenanceBlocked(inputHash, ownEst, policy.Trigger == CompactionTriggerOverflow); blocked && policy.Trigger != CompactionTriggerManual {
 		// A generation that freed nothing has nothing left to try, so the
 		// request goes out and the provider rules.
+		a.logPrepareSkip("blocked", est, ownEst, fold, pressure, hard, policy.Trigger, reason)
 		if policy.Trigger == CompactionTriggerOverflow {
 			return PreparedContext{}, fmt.Errorf("%w: %s", ErrCompactionRequired, reason)
 		}
@@ -134,6 +148,7 @@ func (m ContextManager) prepareOnce(ctx context.Context, policy ContextPreparePo
 		a.sess.win.compaction.stuck = false
 	}
 	if a.sess.win.compaction.stuck && policy.Trigger == CompactionTriggerPressure {
+		a.logPrepareSkip("stuck", est, ownEst, fold, pressure, hard, policy.Trigger, "")
 		return prepared, nil
 	}
 	// Asking, overflow and a physical ceiling each waive the trigger. Only the
@@ -151,6 +166,10 @@ func (m ContextManager) prepareOnce(ctx context.Context, policy ContextPreparePo
 		threshold = growth
 	}
 	if pressure < threshold && !scope.ignoreThreshold {
+		if est >= fold || ownEst >= fold {
+			a.logPrepareSkip("below-threshold", est, ownEst, fold, pressure, hard, policy.Trigger,
+				fmt.Sprintf("threshold=%d", threshold))
+		}
 		return prepared, nil
 	}
 

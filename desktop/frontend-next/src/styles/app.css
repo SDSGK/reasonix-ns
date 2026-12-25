@@ -155,10 +155,10 @@
   }
   [data-titlebar="app"][data-platform="darwin"][data-focused="no"] .brand { opacity: 1 }
 
-  .winctl { display: flex; margin-left: 6px; margin-right: -12px; align-self: stretch }
+  .winctl { display: flex; margin-left: 6px; margin-right: -12px; align-self: stretch; -webkit-app-region: no-drag }
   .winctl .wc {
     display: grid; place-items: center; width: 44px; border: 0; background: transparent;
-    color: var(--faint); cursor: pointer; transition: background var(--m-line), color var(--m-line);
+    color: var(--faint); cursor: pointer; transition: background var(--m-line), color var(--m-line); -webkit-app-region: no-drag;
   }
   .winctl .wc svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2 }
   .winctl .wc:hover { background: var(--overlay); color: var(--text) }
@@ -3475,7 +3475,7 @@
     position: fixed; right: 16px; bottom: 16px; z-index: 20;
     max-width: min(460px, calc(100vw - 32px)); pointer-events: auto;
   }
-  .main > .errbar { position: absolute; right: 16px; bottom: 16px; z-index: 6 }
+  .main > .errbar { position: absolute; right: 16px; bottom: 16px; z-index: 12 }
   .errbar button {
     flex: none; border: 0; background: transparent; cursor: pointer;
     color: var(--err-ink); font: var(--w-med) var(--fs-meta) var(--ui); text-decoration: underline; text-underline-offset: 3px;

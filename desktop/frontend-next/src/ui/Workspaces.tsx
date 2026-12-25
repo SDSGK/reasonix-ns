@@ -7,43 +7,22 @@ import { t } from "../i18n";
 import type { HubPort, RuntimeView, TreeSession, TreeWorkspace } from "../port/hub";
 import { workspaceContains } from "../port/hub";
 import { HttpError } from "../port/http_error";
-import type { Adder } from "./addws";
-import { pinToViewport } from "./place";
-import { useRailQuery } from "./railsearch";
-import { StudioIcon } from "./StudioIcon";
-import { TreeEmpty, TreeReading } from "./TreeReading";
-import { ListingProgress } from "./ListingProgress";
-import { SessionPagingMore } from "./SessionPagingMore";
-import { copyText } from "./CopyButton";
-import { sessionInfoText } from "./sessionInfo";
-import { saveSessionFile } from "./sessionExport";
-import { useTreeKeys } from "./tree";
-import { useDismiss } from "./dismiss";
-import { asksDelete } from "./keys";
-import { clearDraftForSession } from "./drafts";
-import { WorkspaceOrder, workspaceMenuKeys } from "./WorkspaceOrder";
-import { WorkspaceReveal } from "./WorkspaceReveal";
-import { SessionMenu } from "./SessionMenu";
-import { useSessionMove } from "./useSessionMove";
+import type { Adder } from "./addws"; import { pinToViewport } from "./place"; import { useRailQuery } from "./railsearch";
+import { StudioIcon } from "./StudioIcon"; import { TreeEmpty, TreeReading } from "./TreeReading"; import { ListingProgress } from "./ListingProgress";
+import { SessionPagingMore } from "./SessionPagingMore"; import { copyText } from "./CopyButton"; import { sessionInfoText } from "./sessionInfo";
+import { saveSessionFile } from "./sessionExport"; import { useTreeKeys } from "./tree"; import { useDismiss } from "./dismiss";
+import { asksDelete } from "./keys"; import { clearDraftForSession } from "./drafts"; import { WorkspaceOrder, workspaceMenuKeys } from "./WorkspaceOrder";
+import { WorkspaceReveal } from "./WorkspaceReveal"; import { SessionMenu } from "./SessionMenu"; import { useSessionMove } from "./useSessionMove";
 import { useSessionMoveTo } from "./useSessionMoveTo";
-import { pinnedFirst } from "./pinorder"; import { Hit } from "./Hit"; import { WsMark } from "./WsMark"; import { ProjectMenuExtras } from "./ProjectMenuExtras"; import { ProjectWikiAction } from "./ProjectWikiAction";
-import { Confirm, removeHint, sessionDeleteHint } from "./WorkspaceConfirm";
-import { LeadDot, UnreadCount } from "./UnreadMark";
-import { useSessionOutcome } from "./useSessionOutcome";
-import { PeerThreadMark } from "./peerthreads";
-import { NO_PAGING, atCap, answers, unloaded, type TreePaging, type TreeView } from "./treewindow";
-import { SessionBatch, useSelectedRows } from "./SessionBatch";
-import { ProjectsHeader, type SidebarView } from "./ProjectsHeader";
-import { SidebarFilesView } from "./sidebar_filetree";
-import { useWorkspaceDrag } from "./useWorkspaceDrag";
-import { SessionTail } from "./SessionAge";
-import { SessionArchiveAction, SessionMoreAction, SessionPinAction } from "./SessionRowActions";
-import { useSessionMutation, type SessionMutation } from "./useSessionMutation";
-import { projectColorCss, useProjectIcons } from "./projectIcon";
-import { useProjectAliases } from "./projectAlias";
-import { ProjectIconPanel } from "./workspaces_projecticon";
-import { ProjectAliasPanel } from "./workspaces_projectalias";
-import { useEditProject } from "./useEditProject";
+import { pinnedFirst } from "./pinorder"; import { WsMark } from "./WsMark"; import { ProjectMenuExtras } from "./ProjectMenuExtras"; import { ProjectWikiAction } from "./ProjectWikiAction";
+import { Confirm, removeHint, sessionDeleteHint } from "./WorkspaceConfirm"; import { LeadDot, UnreadCount } from "./UnreadMark"; import { useSessionOutcome } from "./useSessionOutcome";
+import { PeerThreadMark } from "./peerthreads"; import { NO_PAGING, atCap, answers, unloaded, type TreePaging, type TreeView } from "./treewindow";
+import { SessionBatch, useSelectedRows } from "./SessionBatch"; import { ProjectsHeader, type SidebarView } from "./ProjectsHeader";
+import { SidebarFilesView } from "./sidebar_filetree"; import { useWorkspaceDrag } from "./useWorkspaceDrag"; import { SessionTail } from "./SessionAge";
+import { SessionArchiveAction, SessionMoreAction, SessionPinAction } from "./SessionRowActions"; import { useSessionMutation, type SessionMutation } from "./useSessionMutation";
+import { projectColorCss, useProjectIcons } from "./projectIcon"; import { useProjectAliases } from "./projectAlias";
+import { ProjectIconPanel } from "./workspaces_projecticon"; import { ProjectAliasPanel } from "./workspaces_projectalias"; import { useEditProject } from "./useEditProject";
+import { SessionTitle } from "./SessionTitle";
 
 const parentOf = (root: string) => root.replace(/[/\\]+$/, "").split(/[/\\]/).slice(-2, -1)[0] ?? "";
 
@@ -660,11 +639,11 @@ function WorkspacesView({ hub, tree, treeRead, answered = null, runtimes, active
                               }
                             }} />
                         ) : (
-                          <span className="sesstitle ds-title" title={rowLabel(session)}>
-                            <span><Hit text={rowLabel(session)} needle={needle} /></span>{session.isolated && <em className="sessarch" title={session.workspaceRoot}>{t("common.isolated")}</em>}{session.archived && <em className="sessarch">{t("common.archived")}</em>}
+                          <SessionTitle label={rowLabel(session)} needle={needle} marks={<>
+                            {session.isolated && <em className="sessarch" title={session.workspaceRoot}>{t("common.isolated")}</em>}{session.archived && <em className="sessarch">{t("common.archived")}</em>}
                             {session.metadataState === "pending" && <em className="sessarch">{t("session.reading_summary")}</em>}
                             {session.metadataState === "error" && <em className="sessarch">{t("session.summary_unavailable")}</em>}
-                          </span>
+                          </>} />
                         )}
                         {!selection && <SessionPinAction target={session.path} title={rowLabel(session)}
                           pinned={pinned.has(session.path)} enabled={quickActions} disabled={mutations.pending.has(session.path)} onPin={() => mutate(session, "pin")} />}

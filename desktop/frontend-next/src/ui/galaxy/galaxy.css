@@ -44,51 +44,41 @@
   pointer-events: none;
 }
 .studio-galaxy-hud > * { pointer-events: auto; }
-.studio-galaxy-hud-top { top: 0; align-items: flex-start; }
+/* Search and zoom sit in the top bar; the wordmark is centered on the canvas. */
+.studio-galaxy-hud-top { top: 0; align-items: center; }
 .studio-galaxy-hud-bottom { bottom: 0; justify-content: center; }
 
-.studio-galaxy-brand {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-6, 12px);
-  min-width: 0;
-}
-.studio-galaxy-mark {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--r-sm, 7px);
-  background: var(--accent-wash);
-  color: var(--accent-ink);
-  font-size: 19px;
-  box-shadow: var(--lit);
-}
+/* Local-serif display stack: no network font request, consistent CJK/Latin
+   fallback across macOS, Windows and Linux. */
 .studio-galaxy-name {
-  font-size: var(--fs-title, 17px);
-  font-weight: var(--w-semi, 700);
-  letter-spacing: var(--track-tight, -.02em);
+  font-family: "Iowan Old Style", "Palatino Linotype", Palatino, "Songti SC", "STSong",
+    "Noto Serif CJK SC", "Source Han Serif SC", "Noto Sans SC var", Georgia, serif;
+  font-size: clamp(28px, 4.2cqw, 44px);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: .18em;
+  padding-left: .18em;
+  background-image: linear-gradient(100deg, var(--net-ink), var(--accent-ink) 50%, var(--net-ink));
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 12px color-mix(in srgb, var(--page) 90%, transparent))
+    drop-shadow(0 0 18px color-mix(in srgb, var(--net) 45%, transparent));
+  animation: galaxy-logo-shimmer 9s ease-in-out infinite alternate;
   white-space: nowrap;
 }
-.studio-galaxy-name span { color: var(--net-ink); }
-.studio-galaxy-sub {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  margin-top: 2px;
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: var(--fs-meta, 12px);
-  white-space: nowrap;
+.studio-galaxy-name span {
+  font-style: italic;
+  letter-spacing: .08em;
+  background-image: linear-gradient(100deg, var(--accent-ink), var(--net-ink) 55%, var(--accent-ink));
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
-.studio-galaxy-sub b { color: var(--text); font-weight: var(--w-med, 600); }
-.studio-galaxy-live {
-  width: 6px;
-  height: 6px;
-  margin-left: 6px;
-  border-radius: 50%;
-  background: var(--ok);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 20%, transparent);
+@supports not (background-clip: text) {
+  .studio-galaxy-name, .studio-galaxy-name span { color: var(--text); }
 }
 
 .studio-galaxy-search {
@@ -402,11 +392,13 @@
 .studio-galaxy-dot.webroot { background: var(--cat-4, #d9a24a); box-shadow: 0 0 6px color-mix(in srgb, var(--cat-4, #d9a24a) 60%, transparent); }
 .studio-galaxy-dot.live { box-shadow: 0 0 0 2px color-mix(in srgb, var(--ok) 40%, transparent), 0 0 8px var(--ok); }
 
-/* leave room for the rail in the top HUD's brand */
+/* The wordmark is centered above this row; the inset now only keeps the
+   search/zoom controls clear of the open quick rail. */
 .studio-galaxy.dock-open .studio-galaxy-hud-top { padding-left: 280px; }
 
 @container (max-width: 720px) {
   .studio-galaxy-hud-top { flex-wrap: wrap; padding-left: var(--sp-8, 24px) !important; }
+  .studio-galaxy-name { font-size: 20px; letter-spacing: .12em; padding-left: .12em; }
   .studio-galaxy-dock { width: min(252px, 78%); top: 96px; }
   .studio-galaxy-search { order: 3; flex-basis: 100%; margin: 0; }
   .studio-galaxy-detail { min-width: 0; width: 92%; }
@@ -423,6 +415,13 @@
 @keyframes galaxy-rail-in {
   from { opacity: 0; transform: translateX(-18px); }
   to { opacity: 1; transform: translateX(0); }
+}
+@keyframes galaxy-logo-shimmer {
+  from { background-position: 0% 50%; }
+  to { background-position: 100% 50%; }
+}
+.studio-galaxy-view[data-entering] .studio-galaxy-brand {
+  animation: galaxy-fade-in .42s var(--ease-out, ease-out) .26s both;
 }
 .studio-galaxy-view[data-entering] .studio-galaxy-hud-top {
   animation: galaxy-fade-in .42s var(--ease-out, ease-out) .34s both;

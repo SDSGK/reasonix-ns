@@ -1,8 +1,6 @@
 package console
 
-// Local project discovery, ported from project-console/lib/scan.js and the
-// merge rules in lib/manager.js. Only wire types from wire.go and config types
-// from store.go are used so this file can be compiled independently.
+// Local discovery ported from project-console/lib/scan.js; only wire/config types are used.
 
 import (
 	"encoding/json"
@@ -13,6 +11,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"reasonix/internal/contract/config"
 )
 
 const (
@@ -23,7 +23,6 @@ const (
 )
 
 var (
-	// Directories that never contain a project root worth scanning.
 	scanSkipDirs = map[string]bool{
 		"node_modules": true, "target": true, ".git": true, ".svn": true,
 		".hg": true, "build": true, "dist": true, "out": true, "bin": true,
@@ -33,18 +32,18 @@ var (
 		"vendor": true, "runtime": true, "logs": true, ".venv": true,
 		"venv": true, "__pycache__": true,
 	}
-	scanViteConfigs  = []string{"vite.config.js", "vite.config.ts", "vite.config.mjs", "vite.config.mts", "vite.config.cjs"}
-	scanWebRootNames = []string{"WebRoot", "WebContent", "webapp", "web"}
-
-	scanPackagingRE   = regexp.MustCompile(`(?s)<packaging>\s*([^<\s]+)\s*</packaging>`)
-	scanModuleRE      = regexp.MustCompile(`(?s)<module>\s*([^<\s]+)\s*</module>`)
-	scanPropsPortRE   = regexp.MustCompile(`(?m)^[ \t]*server\.port[ \t]*=[ \t]*([0-9]+)`)
-	scanPropsCtxRE    = regexp.MustCompile(`(?m)^[ \t]*server\.(?:servlet\.)?context-path[ \t]*=[ \t]*(\S*)`)
-	scanPropsProfRE   = regexp.MustCompile(`(?m)^[ \t]*spring\.profiles\.active[ \t]*=[ \t]*(\S+)`)
-	scanVitePortRE    = regexp.MustCompile(`(?s)server\s*:\s*\{[\s\S]{0,600}?port\s*:\s*([0-9]{1,5})`)
-	scanYAMLServerRE  = regexp.MustCompile(`^server:\s*$`)
-	scanYAMLPortRE    = regexp.MustCompile(`^\s+port:\s*([0-9]+)`)
-	scanYAMLContextRE = regexp.MustCompile(`^\s+context-path:\s*(\S+)`)
+	scanViteConfigs       = []string{"vite.config.js", "vite.config.ts", "vite.config.mjs", "vite.config.mts", "vite.config.cjs"}
+	scanWebRootNames      = []string{"WebRoot", "WebContent", "webapp", "web"}
+	scanFrameworkKeywords = map[ProjectType]string{TypeElectron: "electron", TypeUniApp: "uni", TypeClient: "tauri"}
+	scanPackagingRE       = regexp.MustCompile(`(?s)<packaging>\s*([^<\s]+)\s*</packaging>`)
+	scanModuleRE          = regexp.MustCompile(`(?s)<module>\s*([^<\s]+)\s*</module>`)
+	scanPropsPortRE       = regexp.MustCompile(`(?m)^[ \t]*server\.port[ \t]*=[ \t]*([0-9]+)`)
+	scanPropsCtxRE        = regexp.MustCompile(`(?m)^[ \t]*server\.(?:servlet\.)?context-path[ \t]*=[ \t]*(\S*)`)
+	scanPropsProfRE       = regexp.MustCompile(`(?m)^[ \t]*spring\.profiles\.active[ \t]*=[ \t]*(\S+)`)
+	scanVitePortRE        = regexp.MustCompile(`(?s)server\s*:\s*\{[\s\S]{0,600}?port\s*:\s*([0-9]{1,5})`)
+	scanYAMLServerRE      = regexp.MustCompile(`^server:\s*$`)
+	scanYAMLPortRE        = regexp.MustCompile(`^\s+port:\s*([0-9]+)`)
+	scanYAMLContextRE     = regexp.MustCompile(`^\s+context-path:\s*(\S+)`)
 )
 
 // scanPomInfo is the subset of a pom.xml needed to classify a Maven project.
@@ -53,8 +52,7 @@ type scanPomInfo struct {
 	boot      bool
 }
 
-// scanDetectResult bundles everything one directory probe discovers, so
-// DetectProjectType and ScanProjects share a single filesystem walk.
+// scanDetectResult bundles one directory probe for DetectProjectType and ScanProjects.
 type scanDetectResult struct {
 	typ    ProjectType
 	flavor ProjectType
@@ -64,25 +62,21 @@ type scanDetectResult struct {
 	legacy *LegacyInfo
 }
 
-// DetectProjectType reports the project type and its default launch mode.
-// An empty mode means the directory is not runnable (lib/aggregate/unknown).
+// DetectProjectType reports type and default mode; empty mode means not runnable.
 func DetectProjectType(dir string) (ProjectType, ProjectMode) {
 	result := scanDetect(dir)
 	return result.typ, result.mode
 }
 
-// ScanProjects walks every enabled settings.Folders root, merges per-project
-// overrides and usage counters, and returns runnable views plus scan warnings.
+// ScanProjects walks enabled folders, merges overrides/usage and returns views plus warnings.
 func ScanProjects(settings Settings, cfgs ProjectConfigs, usage map[string]Usage, workspaceRoots []string) ([]Project, []string) {
 	projects := make([]Project, 0)
 	warnings := make([]string, 0)
 	usedIDs := map[string]bool{}
 	seenDirs := map[string]bool{}
 	defaults := DefaultSettings()
-
 	scanFolders(&settings, &projects, &warnings, usedIDs, seenDirs)
 	scanExtra(&settings, &projects, &warnings, usedIDs, seenDirs)
-
 	result := make([]Project, 0, len(projects))
 	for _, project := range projects {
 		cfg := cfgs[project.ID]
@@ -93,9 +87,9 @@ func ScanProjects(settings Settings, cfgs ProjectConfigs, usage map[string]Usage
 		scanApplyUsage(&project, usage[project.ID])
 		result = append(result, project)
 	}
+	scanSanitizeDepends(result)
 	return result, warnings
 }
-
 func scanFolders(settings *Settings, projects *[]Project, warnings *[]string, usedIDs, seenDirs map[string]bool) {
 	for _, folder := range settings.Folders {
 		if !folder.Enabled {
@@ -124,8 +118,7 @@ func scanFolders(settings *Settings, projects *[]Project, warnings *[]string, us
 	}
 }
 
-// scanExtra includes settings.ExtraProjects the same way upstream's
-// scanExtra() does: under a synthetic "custom" folder rooted at the parent.
+// scanExtra includes settings.ExtraProjects under a synthetic "custom" folder.
 func scanExtra(settings *Settings, projects *[]Project, warnings *[]string, usedIDs, seenDirs map[string]bool) {
 	for _, raw := range settings.ExtraProjects {
 		dir := strings.TrimSpace(raw)
@@ -148,8 +141,7 @@ func scanExtra(settings *Settings, projects *[]Project, warnings *[]string, used
 	}
 }
 
-// scanWalk performs a bounded depth-first walk and stops descending as soon as
-// a project root is recognised, mirroring scan.js's walkFolder().
+// scanWalk does a bounded DFS stopping at each project root, like scan.js walkFolder().
 func scanWalk(folder Folder, anchor string, projects *[]Project, usedIDs, seenDirs map[string]bool) ([]string, bool) {
 	type scanFrame struct {
 		dir   string
@@ -162,7 +154,6 @@ func scanWalk(folder Folder, anchor string, projects *[]Project, usedIDs, seenDi
 		current := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
 		visited++
-
 		if scanIsFile(filepath.Join(current.dir, "pom.xml")) {
 			if scanAddMavenModules(folder, anchor, current.dir, projects, usedIDs, seenDirs) {
 				continue
@@ -183,8 +174,6 @@ func scanWalk(folder Folder, anchor string, projects *[]Project, usedIDs, seenDi
 			skipped = append(skipped, current.dir)
 			continue
 		}
-		// os.ReadDir returns entries sorted by name; reverse-pushing keeps the
-		// traversal in stable lexicographic order.
 		for _, v := range slices.Backward(entries) {
 			name := v.Name()
 			if strings.HasPrefix(name, ".") || scanSkipDirs[name] {
@@ -199,8 +188,7 @@ func scanWalk(folder Folder, anchor string, projects *[]Project, usedIDs, seenDi
 	return skipped, len(stack) > 0
 }
 
-// scanAddMavenModules collects a packaging=pom aggregator plus the direct
-// submodules that declare their own pom, exactly like addMavenProject().
+// scanAddMavenModules collects a pom aggregator plus its direct submodules.
 func scanAddMavenModules(folder Folder, anchor, dir string, projects *[]Project, usedIDs, seenDirs map[string]bool) bool {
 	body := scanReadText(filepath.Join(dir, "pom.xml"))
 	if body == "" {
@@ -211,7 +199,6 @@ func scanAddMavenModules(folder Folder, anchor, dir string, projects *[]Project,
 		return false
 	}
 	scanAddProject(folder, anchor, dir, projects, usedIDs, seenDirs)
-	// Preserve declaration order of <module> entries.
 	for _, module := range scanModuleRE.FindAllStringSubmatch(scanStripXMLComments(body), -1) {
 		modDir := filepath.Join(dir, filepath.FromSlash(module[1]))
 		if !scanIsFile(filepath.Join(modDir, "pom.xml")) {
@@ -221,7 +208,6 @@ func scanAddMavenModules(folder Folder, anchor, dir string, projects *[]Project,
 	}
 	return true
 }
-
 func scanAddProject(folder Folder, anchor, dir string, projects *[]Project, usedIDs, seenDirs map[string]bool) {
 	cleanDir := filepath.Clean(dir)
 	if seenDirs[cleanDir] {
@@ -241,7 +227,6 @@ func scanAddProject(folder Folder, anchor, dir string, projects *[]Project, used
 	id = scanUniqueID(id, usedIDs)
 	usedIDs[id] = true
 	seenDirs[cleanDir] = true
-
 	detected := scanDetect(cleanDir)
 	project := Project{
 		ID:         id,
@@ -262,21 +247,18 @@ func scanAddProject(folder Folder, anchor, dir string, projects *[]Project, used
 	}
 	*projects = append(*projects, project)
 }
-
 func scanGroup(folder Folder) string {
 	if folder.Name != "" {
 		return folder.Name
 	}
 	return folder.ID
 }
-
 func scanRelValue(rel string) string {
 	if rel == "." {
 		return ""
 	}
 	return rel
 }
-
 func scanProjectID(folderID, rel string) string {
 	if rel == "." || rel == "" {
 		return folderID
@@ -288,9 +270,7 @@ func scanProjectID(folderID, rel string) string {
 	return folderID + "/" + strings.Join(parts, "/")
 }
 
-// scanSlugSegment folds non-ASCII and punctuation into '-' and appends a short
-// FNV-1a hash (like upstream's slug.js) to avoid collisions between names that
-// look the same after folding.
+// scanSlugSegment folds non-ASCII/punctuation into '-' and appends a short FNV-1a hash.
 func scanSlugSegment(value string) string {
 	raw := strings.TrimSpace(value)
 	var b strings.Builder
@@ -320,7 +300,6 @@ func scanSlugSegment(value string) string {
 	}
 	return segment
 }
-
 func scanShortHash(text string) string {
 	var h uint32 = 2166136261
 	for i := range len(text) {
@@ -333,7 +312,6 @@ func scanShortHash(text string) string {
 	}
 	return encoded[:4]
 }
-
 func scanIsASCII(s string) bool {
 	for i := range len(s) {
 		if s[i] > 127 {
@@ -342,7 +320,6 @@ func scanIsASCII(s string) bool {
 	}
 	return true
 }
-
 func scanUniqueID(base string, used map[string]bool) string {
 	if !used[base] {
 		return base
@@ -354,7 +331,6 @@ func scanUniqueID(base string, used map[string]bool) string {
 		}
 	}
 }
-
 func scanApplyOverrides(p *Project, cfg ProjectConfig, settings, defaults Settings, workspaceRoots []string) {
 	p.Enabled = cfg.Enabled
 	if cfg.Mode != "" {
@@ -362,30 +338,11 @@ func scanApplyOverrides(p *Project, cfg ProjectConfig, settings, defaults Settin
 	} else if p.Runnable {
 		p.Mode = scanDefaultMode(p.Type)
 	}
-	if cfg.Port != nil {
-		port := *cfg.Port
-		p.Port = &port
-	} else {
-		p.Port = scanDeclaredPort(p)
-	}
-	if cfg.ContextPath != "" {
-		p.ContextPath = cfg.ContextPath
-	} else {
-		p.ContextPath = p.App.ContextPath
-	}
-	jdk := cfg.JDK
-	if jdk == "" {
-		jdk = settings.DefaultJDK
-	}
-	if jdk == "" {
-		jdk = defaults.DefaultJDK
-	}
+	p.Port = scanEffectivePort(p, cfg)
+	p.ContextPath = scanFirstNonEmpty(cfg.ContextPath, p.App.ContextPath)
+	jdk, jdkHome := scanResolveJDK(*p, cfg.JDK, settings, defaults)
 	p.JDK = jdk
-	p.JDKHome = settings.JDKs[jdk]
-	if p.JDKHome == "" {
-		p.JDKHome = defaults.JDKs[jdk]
-	}
-
+	p.JDKHome = jdkHome
 	p.Xmx = scanFirstNonEmpty(cfg.Xmx, settings.DefaultXmx, defaults.DefaultXmx)
 	p.Xms = scanFirstNonEmpty(cfg.Xms, settings.DefaultXms, defaults.DefaultXms)
 	p.VMArgs = scanFirstNonEmpty(cfg.VMArgs, settings.DefaultVMArgs, defaults.DefaultVMArgs)
@@ -397,7 +354,7 @@ func scanApplyOverrides(p *Project, cfg ProjectConfig, settings, defaults Settin
 	}
 	p.Notes = cfg.Notes
 	p.PreLaunchCommand = cfg.PreLaunchCommand
-
+	p.DependsOn = scanCleanDependsOn(p.ID, cfg.DependsOn)
 	if cfg.WorkspaceRoot != "" {
 		p.WorkspaceRoot = cfg.WorkspaceRoot
 	} else {
@@ -411,7 +368,6 @@ func scanApplyOverrides(p *Project, cfg ProjectConfig, settings, defaults Settin
 		p.URL = "http://127.0.0.1:" + strconv.Itoa(*p.Port) + path
 	}
 }
-
 func scanFirstNonEmpty(values ...string) string {
 	for _, v := range values {
 		if v != "" {
@@ -421,13 +377,46 @@ func scanFirstNonEmpty(values ...string) string {
 	return ""
 }
 
+// scanCleanDependsOn copies cfg.DependsOn without blanks, self-refs or duplicates.
+func scanCleanDependsOn(id string, raw []string) []string {
+	out := make([]string, 0, len(raw))
+	seen := map[string]bool{}
+	for _, dep := range raw {
+		dep = strings.TrimSpace(dep)
+		if dep != "" && dep != id && !seen[dep] {
+			seen[dep] = true
+			out = append(out, dep)
+		}
+	}
+	return out
+}
+
+// scanSanitizeDepends drops unknown ids and mutual cycles; longer cycles are cut by the galaxy.
+func scanSanitizeDepends(projects []Project) {
+	known := map[string]bool{}
+	deps := map[string][]string{}
+	for _, p := range projects {
+		known[p.ID] = true
+		deps[p.ID] = p.DependsOn
+	}
+	for i := range projects {
+		id := projects[i].ID
+		clean := make([]string, 0, len(deps[id]))
+		for _, dep := range deps[id] {
+			if known[dep] && dep != id && (!slices.Contains(deps[dep], id) || id > dep) {
+				clean = append(clean, dep)
+			}
+		}
+		projects[i].DependsOn = clean
+	}
+}
 func scanDefaultMode(typ ProjectType) ProjectMode {
 	switch typ {
 	case TypeTomcat:
 		return ModeTomcat
 	case TypeBoot:
 		return ModeBoot
-	case TypeWeb:
+	case TypeWeb, TypeElectron, TypeUniApp, TypeClient:
 		return ModeWeb
 	case TypeWebRoot:
 		return ModeWebRoot
@@ -439,28 +428,57 @@ func scanDefaultMode(typ ProjectType) ProjectMode {
 // scanDeclaredPort follows manager.js: Vite config for web projects, the
 // default Tomcat port for webroot, application config for Java projects.
 func scanDeclaredPort(p *Project) *int {
-	var port int
+	port, ok := 0, false
 	switch p.Type {
 	case TypeWeb:
-		if p.Web == nil || p.Web.Port == nil {
-			return nil
+		if p.Web != nil && p.Web.Port != nil {
+			port, ok = *p.Web.Port, true
 		}
-		port = *p.Web.Port
 	case TypeWebRoot:
-		port = 8080
+		port, ok = 8080, true
 	default:
-		if p.App.Port == nil {
-			return nil
+		if p.App.Port != nil {
+			port, ok = *p.App.Port, true
 		}
-		port = *p.App.Port
 	}
-	if port <= 0 {
+	if !ok || port <= 0 {
 		return nil
 	}
-	value := port
-	return &value
+	return &port
 }
 
+// scanProjectsConfigPath locates saved port overrides.
+var scanProjectsConfigPath = func() string {
+	return filepath.Join(config.MemoryUserDir(), "console", projectsFileName)
+}
+
+// scanEffectivePort honours cfg.Port unless the declaring file was edited later.
+func scanEffectivePort(p *Project, cfg ProjectConfig) *int {
+	declared := scanDeclaredPort(p)
+	if cfg.Port == nil {
+		return declared
+	}
+	if declared == nil || *declared == *cfg.Port || !scanPortConfigEdited(p) {
+		return cfg.Port
+	}
+	return declared
+}
+func scanPortConfigEdited(p *Project) bool {
+	override, err := os.Stat(scanProjectsConfigPath())
+	if err != nil {
+		return false
+	}
+	files, base := []string{"application.properties", "application.yml", "application.yaml"}, filepath.Join(p.Dir, "src", "main", "resources")
+	if p.Type == TypeWeb {
+		files, base = scanViteConfigs, p.Dir
+	}
+	for _, name := range files {
+		if st, err := os.Stat(filepath.Join(base, name)); err == nil && st.ModTime().After(override.ModTime()) {
+			return true
+		}
+	}
+	return false
+}
 func scanApplyUsage(p *Project, u Usage) {
 	p.Usage.Count = u.Count
 	p.Usage.Score = u.Score
@@ -468,7 +486,6 @@ func scanApplyUsage(p *Project, u Usage) {
 		p.Usage.LastAt = *u.LastAt
 	}
 }
-
 func scanClosestWorkspaceRoot(dir string, workspaceRoots []string) string {
 	best := ""
 	for _, raw := range workspaceRoots {
@@ -486,7 +503,6 @@ func scanClosestWorkspaceRoot(dir string, workspaceRoots []string) string {
 	}
 	return best
 }
-
 func scanWithin(dir, root string) bool {
 	rel, err := filepath.Rel(root, dir)
 	if err != nil {
@@ -497,53 +513,44 @@ func scanWithin(dir, root string) bool {
 	}
 	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
-
 func scanRunnable(typ ProjectType) bool {
 	switch typ {
-	case TypeTomcat, TypeBoot, TypeWeb, TypeWebRoot:
+	case TypeTomcat, TypeBoot, TypeWeb, TypeWebRoot, TypeElectron, TypeUniApp, TypeClient:
 		return true
 	default:
 		return false
 	}
 }
-
 func scanDetect(dir string) scanDetectResult {
 	result := scanDetectResult{typ: TypeUnknown}
-	pomPath := filepath.Join(dir, "pom.xml")
-	if scanIsFile(pomPath) {
-		pom := scanParsePom(scanReadText(pomPath))
+	if scanIsFile(filepath.Join(dir, "pom.xml")) {
+		pom := scanParsePom(scanReadText(filepath.Join(dir, "pom.xml")))
 		result.typ, result.mode = scanClassifyPom(pom)
-		result.flavor = TypeBackend // a Maven build is a back end
-		result.app = scanParseAppConfig(dir)
+		result.flavor, result.app = TypeBackend, scanParseAppConfig(dir) // Maven is a back end
 		return result
 	}
-	// No pom: prefer the traditional WebRoot layout, then Vite.
 	if legacy := scanParseLegacy(dir); legacy != nil {
-		result.typ = TypeWebRoot
-		result.mode = ModeWebRoot
-		result.flavor = TypeFrontend
-		result.legacy = legacy
-		result.app = scanParseAppConfig(dir)
+		result.typ, result.mode, result.flavor = TypeWebRoot, ModeWebRoot, TypeFrontend
+		result.legacy, result.app = legacy, scanParseAppConfig(dir)
 		return result
 	}
-	if web := scanParseWebConfig(dir); web != nil {
-		result.typ = TypeWeb
-		result.mode = ModeWeb
-		result.web = web
-		result.flavor = scanPackageFlavor(dir)
+	flavor := scanPackageFlavor(dir)
+	web := scanParseWebConfig(dir)
+	if web == nil {
+		web = scanParseNodeScript(dir)
+	}
+	if web != nil {
+		typ := TypeWeb
+		if keyword := scanFrameworkKeywords[flavor]; keyword != "" {
+			typ = flavor
+			web.DevScript = scanFrameworkDevScript(dir, keyword, web.DevScript)
+			if web.Port != nil {
+				result.app.Port = web.Port
+			} // keep Vite's declared port
+		}
+		result.typ, result.mode, result.web, result.flavor = typ, ModeWeb, web, flavor
 		return result
 	}
-	// A Node project without a Vite config can still be a runnable client:
-	// Electron and uni-app often ship their own dev script, not vite.config.
-	if web := scanParseNodeScript(dir); web != nil {
-		result.typ = TypeWeb
-		result.mode = ModeWeb
-		result.web = web
-		result.flavor = scanPackageFlavor(dir)
-		return result
-	}
-	// A Go service (go.mod) is a back end even though this console launches
-	// Java/Vite projects; it is a workspace star, not a console-launched one.
 	if scanIsFile(filepath.Join(dir, "go.mod")) {
 		result.flavor = TypeBackend
 	}
@@ -551,9 +558,7 @@ func scanDetect(dir string) scanDetectResult {
 	return result
 }
 
-// scanPackageFlavor reads package.json dependencies to tell a front end, a
-// client and a back end apart, and recognises uni-app and Electron. It never
-// changes the launch mode — it only names the star in the galaxy.
+// scanPackageFlavor reads package.json to classify front/client/back/uni-app/Electron/Tauri.
 func scanPackageFlavor(dir string) ProjectType {
 	pkgPath := filepath.Join(dir, "package.json")
 	if !scanIsFile(pkgPath) {
@@ -582,6 +587,8 @@ func scanPackageFlavor(dir string) ProjectType {
 		return TypeUniApp
 	case has("electron", "electron-builder", "@electron/rebuild"):
 		return TypeElectron
+	case has("@tauri-apps/api", "@tauri-apps/cli", "@tauri-apps/tauri"):
+		return TypeClient
 	case has("express", "nestjs", "@nestjs/core", "koa", "fastify", "egg", "egg-core"):
 		return TypeBackend
 	default:
@@ -589,17 +596,25 @@ func scanPackageFlavor(dir string) ProjectType {
 	}
 }
 
-// scanParseNodeScript recognises a runnable Node project by its package.json
-// dev script alone, for frameworks (Electron, uni-app CLI) that do not ship a
-// vite.config. It mirrors scanParseWebConfig's script selection.
+// scanFrameworkDevScript picks the framework's own dev script over Vite's dev.
+func scanFrameworkDevScript(dir, keyword, fallback string) string {
+	var pkg map[string]any
+	_ = json.Unmarshal([]byte(scanReadText(filepath.Join(dir, "package.json"))), &pkg)
+	scripts, _ := pkg["scripts"].(map[string]any)
+	for _, name := range []string{"electron:dev", "dev:electron", "dev:h5", "dev:app", "tauri:dev", "dev:tauri", "dev", "start"} {
+		cmd, _ := scripts[name].(string)
+		if strings.Contains(strings.ToLower(cmd), keyword) {
+			return name
+		}
+	}
+	return fallback
+}
+
+// scanParseNodeScript recognises Node projects by package.json dev script alone.
 func scanParseNodeScript(dir string) *WebInfo {
 	pkgPath := filepath.Join(dir, "package.json")
 	if !scanIsFile(pkgPath) {
 		return nil
-	}
-	// If a Vite config exists scanParseWebConfig already handled this dir.
-	if web := scanParseWebConfig(dir); web != nil {
-		return web
 	}
 	var pkg struct {
 		Name    string            `json:"name"`
@@ -624,7 +639,6 @@ func scanParseNodeScript(dir string) *WebInfo {
 	}
 	return &WebInfo{Name: name, DevScript: dev, BuildScript: "build", PackageManager: scanDetectPackageManager(dir)}
 }
-
 func scanParsePom(body string) scanPomInfo {
 	text := scanStripXMLComments(body)
 	info := scanPomInfo{packaging: "jar"}
@@ -636,7 +650,6 @@ func scanParsePom(body string) scanPomInfo {
 		strings.Contains(text, "spring-boot-dependencies")
 	return info
 }
-
 func scanStripXMLComments(body string) string {
 	for {
 		start := strings.Index(body, "<!--")
@@ -650,7 +663,6 @@ func scanStripXMLComments(body string) string {
 		body = body[:start] + body[start+4+end+3:]
 	}
 }
-
 func scanClassifyPom(pom scanPomInfo) (ProjectType, ProjectMode) {
 	switch pom.packaging {
 	case "war":
@@ -666,7 +678,6 @@ func scanClassifyPom(pom scanPomInfo) (ProjectType, ProjectMode) {
 		return TypeUnknown, ""
 	}
 }
-
 func scanParseAppConfig(dir string) AppInfo {
 	app := AppInfo{}
 	resources := filepath.Join(dir, "src", "main", "resources")
@@ -692,8 +703,7 @@ func scanParseAppConfig(dir string) AppInfo {
 		if !scanIsFile(file) {
 			continue
 		}
-		inServer := false
-		serverIndent := -1
+		inServer, serverIndent := false, -1
 		for line := range strings.SplitSeq(scanReadText(file), "\n") {
 			line = strings.TrimSuffix(line, "\r")
 			trimmed := strings.TrimSpace(line)
@@ -702,8 +712,7 @@ func scanParseAppConfig(dir string) AppInfo {
 			}
 			indent := len(line) - len(strings.TrimLeft(line, " \t"))
 			if scanYAMLServerRE.MatchString(trimmed) {
-				inServer = true
-				serverIndent = indent
+				inServer, serverIndent = true, indent
 				continue
 			}
 			if !inServer {
@@ -715,8 +724,7 @@ func scanParseAppConfig(dir string) AppInfo {
 			}
 			if match := scanYAMLPortRE.FindStringSubmatch(line); len(match) == 2 && app.Port == nil {
 				if port, err := strconv.Atoi(match[1]); err == nil && port > 0 && port <= 65535 {
-					value := port
-					app.Port = &value
+					app.Port = &port
 					app.Source = name
 				}
 			}
@@ -730,11 +738,9 @@ func scanParseAppConfig(dir string) AppInfo {
 	}
 	return app
 }
-
 func scanCleanYAMLValue(value string) string {
 	return strings.Trim(strings.TrimSpace(value), "\"'")
 }
-
 func scanParseWebConfig(dir string) *WebInfo {
 	pkgPath := filepath.Join(dir, "package.json")
 	if !scanIsFile(pkgPath) {
@@ -772,8 +778,7 @@ func scanParseWebConfig(dir string) *WebInfo {
 			break
 		}
 	}
-	// Collect every script that looks like a dev server so the model can start
-	// a specific environment (dev / test / prod) instead of always the default.
+	// Collect every dev-server script so a specific environment can be started.
 	for name := range pkg.Scripts {
 		lower := strings.ToLower(name)
 		if lower == "build" || strings.HasPrefix(lower, "build:") || lower == "preview" || lower == "test" {
@@ -804,7 +809,6 @@ func scanParseWebConfig(dir string) *WebInfo {
 	}
 	return web
 }
-
 func scanParseLegacy(dir string) *LegacyInfo {
 	for _, name := range scanWebRootNames {
 		webRoot := filepath.Join(dir, name)
@@ -830,7 +834,6 @@ func scanParseLegacy(dir string) *LegacyInfo {
 	}
 	return nil
 }
-
 func scanFirstDir(dir string, names []string) string {
 	for _, name := range names {
 		candidate := filepath.Join(dir, name)
@@ -840,17 +843,14 @@ func scanFirstDir(dir string, names []string) string {
 	}
 	return ""
 }
-
 func scanIsFile(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && !info.IsDir()
 }
-
 func scanIsDir(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.IsDir()
 }
-
 func scanReadText(path string) string {
 	body, err := os.ReadFile(path)
 	if err != nil {

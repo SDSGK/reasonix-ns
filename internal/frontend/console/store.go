@@ -98,6 +98,7 @@ type ProjectConfig struct {
 	Xms           string   `json:"xms,omitempty"`
 	JDK           string   `json:"jdk,omitempty"`
 	LogDirs       []string `json:"logDirs,omitempty"`
+	DependsOn     []string `json:"dependsOn,omitempty"`
 	Notes         string   `json:"notes,omitempty"`
 	WorkspaceRoot string   `json:"workspaceRoot,omitempty"`
 	// PreLaunchCommand runs in the project directory before the service, in the

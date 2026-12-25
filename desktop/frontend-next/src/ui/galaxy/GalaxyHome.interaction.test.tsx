@@ -4,6 +4,15 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import "./../testkit";
 import { GalaxyHome } from "./GalaxyHome";
 import type { GalaxyProject } from "./types";
+import galaxyCss from "./galaxy.css?raw";
+
+const rule = (selector: string) => {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const m = galaxyCss.match(new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`));
+  expect(m, `missing CSS rule ${selector}`).not.toBeNull();
+  return m![1];
+};
+const root = () => document.querySelector(".studio-galaxy")!;
 
 const project = (id: string, over: Partial<GalaxyProject> = {}): GalaxyProject => ({
   id, source: "console", name: id, group: "demo", dir: "/" + id,
@@ -43,27 +52,48 @@ const select = (name: string) => {
 };
 
 describe("the galaxy home HUD", () => {
-  it("counts the home port, the orbit and the launches", () => {
-    setup();
-    expect(screen.getByTestId("galaxy-home-count").textContent).toBe("1");
-    expect(screen.getByTestId("galaxy-orbit-count").textContent).toBe("1");
-    expect(screen.getByTestId("galaxy-total-count").textContent).toBe("10");
-  });
-
-  it("renders an empty chart with zero counts", () => {
+  it("renders an empty chart with no projects", () => {
     setup([]);
-    expect(screen.getByTestId("galaxy-home-count").textContent).toBe("0");
-    expect(screen.getByTestId("galaxy-orbit-count").textContent).toBe("0");
-    expect(screen.getByTestId("galaxy-total-count").textContent).toBe("0");
     expect(screen.getByTestId("galaxy-no-projects")).not.toBeNull();
   });
+});
 
-  it("marks the live badge only while something is in orbit", () => {
-    const { view } = setup([stopped]);
-    expect(document.querySelector(".studio-galaxy-live")).toBeNull();
-    view.rerender(<GalaxyHome projects={[stopped, running]} onLaunch={() => {}} onRecall={() => {}}
-      onOpenDetail={() => {}} onOpenLogs={() => {}} />);
-    expect(document.querySelector(".studio-galaxy-live")).not.toBeNull();
+describe("the centered artistic wordmark", () => {
+  it("leaves the wordmark to the navigation bar and keeps the search clear of the rail", () => {
+    const { view } = setup();
+    const topHud = view.container.querySelector(".studio-galaxy-hud-top")!;
+
+    expect(screen.queryByTestId("galaxy-brand")).toBeNull();
+    expect(topHud.contains(screen.getByTestId("galaxy-search"))).toBe(true);
+    expect(topHud.querySelector(".studio-galaxy-actions")).not.toBeNull();
+    expect(rule(".studio-galaxy-hud-top")).toMatch(/top:\s*0/);
+
+    const inset = galaxyCss.match(/\.studio-galaxy\.dock-open\s+\.studio-galaxy-hud-top\s*\{([^}]*)\}/);
+    expect(inset).not.toBeNull();
+    expect(inset![1]).toMatch(/padding-left:\s*280px/);
+    expect(galaxyCss).toContain("@media (prefers-reduced-motion: reduce)");
+    // The navigation bar and its centered wordmark live in GalaxyView.
+    expect(galaxyCss).not.toContain(".studio-galaxy-view-bar");
+    const toggle = document.querySelector(".studio-galaxy-dock-head button") as HTMLButtonElement;
+    fireEvent.click(toggle);
+    expect(document.querySelector(".studio-galaxy-dock-toggle")).not.toBeNull();
+    expect(root().classList.contains("dock-open")).toBe(false);
+    const input = screen.getByTestId("galaxy-search") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "beta" } });
+    expect(screen.getByTestId("galaxy-search-count").textContent).toBe("1 / 2");
+  });
+
+  it("renders the wordmark with local display fonts, gradient and glow", () => {
+    const nameRule = rule(".studio-galaxy-name");
+    expect(nameRule).toMatch(/font-family:[\s\S]*?"Songti SC"/);
+    expect(nameRule).toMatch(/font-family:[\s\S]*?Georgia/);
+    expect(nameRule).toMatch(/background-clip:\s*text/);
+    expect(nameRule).toMatch(/letter-spacing:\s*\.18em/);
+    expect(nameRule).toMatch(/galaxy-logo-shimmer/);
+    expect(nameRule).toMatch(/var\(--net-ink\)/);
+    expect(nameRule).toMatch(/var\(--accent-ink\)/);
+    expect(galaxyCss).toMatch(/@keyframes galaxy-logo-shimmer/);
+    expect(galaxyCss).not.toMatch(/@import|fonts\.googleapis/);
   });
 });
 

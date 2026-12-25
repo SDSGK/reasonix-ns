@@ -61,7 +61,7 @@ import { WorkbenchPanel } from "./WorkbenchPanel";
 import { useBrowserFull } from "./browserfull";
 import { refreshTodos } from "../state/restore";
 import { speedOf } from "./speed";
-import { RuntimeBar } from "./RuntimeBar";
+import { RuntimeBar } from "./RuntimeBar"; import { ComposerNotices } from "./NoticeHost";
 import { PeerHeldBar } from "./PeerHeldBar";
 import { PostureNote, postureNote } from "./PostureNote";
 import { MemorySuggestRow } from "./MemorySuggestRow";
@@ -842,12 +842,12 @@ function PaneView({ port, hub, rt, title, active, visible, sideHost, side, onFoc
             both are dismissed one at a time, so nothing else bounds how many can
             be on screen at once. */}
         <div className="composenotes">
-          {failure}
-          <SessionSizeNotice usage={status?.sessionUsage} ctx={ctx} path={status?.sessionPath ?? rt.sessionPath} />
-          {s.error && (
-            <ErrorBar text={s.error} onDismiss={() => dispatch({ kind: "__error", text: "" } as never)} onReport={onFeedback} />
-          )}
-          <RuntimeBar notices={s.runtime} onSettings={onSettings} onSeen={(id) => dispatch({ kind: "__runtime_seen", id } as never)} watch={s} onStall={(a) => a === "stop" ? void port.cancel().catch(fail) : a === "continue" ? void submit(t("common.continue")) : dispatch({ kind: a === "mute" ? "__stall_mute" : "__stall_dismiss" } as never)} />
+          <ComposerNotices sources={<>
+            {failure}
+            <SessionSizeNotice usage={status?.sessionUsage} ctx={ctx} path={status?.sessionPath ?? rt.sessionPath} />
+            {s.error && <ErrorBar text={s.error} onDismiss={() => dispatch({ kind: "__error", text: "" } as never)} onReport={onFeedback} />}
+            <RuntimeBar notices={s.runtime} onSettings={onSettings} onSeen={(id) => dispatch({ kind: "__runtime_seen", id } as never)} watch={s} onStall={(a) => a === "stop" ? void port.cancel().catch(fail) : a === "continue" ? void submit(t("common.continue")) : dispatch({ kind: a === "mute" ? "__stall_mute" : "__stall_dismiss" } as never)} />
+          </>} />
         </div>
       </div>
 

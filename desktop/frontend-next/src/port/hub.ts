@@ -247,6 +247,7 @@ export interface HubPort extends SharePort {
   addWorkspace(path: string): Promise<TreeWorkspace>;
   /** Reconcile auxiliary folders granted to a project, even without an open pane. */
   editProjectExtraRoots(root: string, add: string[], remove: string[]): Promise<{ extraRoots: string[] }>;
+  swapPrimaryRoot(root: string, target: string): Promise<{ root: string; extraRoots: string[] }>;
   removeWorkspace(path: string): Promise<void>;
   /** Show a listed project's folder in the system file manager. */
   revealWorkspace(path: string): Promise<void>;
@@ -432,18 +433,14 @@ export class SseHub implements HubPort {
     this.settings.delete(id);
   }
 
-  onTreeChanged(listener: () => void) {
-    return watchTree(listener);
-  }
+  onTreeChanged(listener: () => void) { return watchTree(listener); }
 
   tree(window?: TreeWindow) {
     const query = treeQuery(window);
     return this.get<TreeWorkspace[]>("/tree" + query + (query ? "&" : "?") + "progressive=1");
   }
 
-  searchHistory(query: string) {
-    return this.get<HistorySearch>("/history/search?q=" + encodeURIComponent(query));
-  }
+  searchHistory(query: string) { return this.get<HistorySearch>("/history/search?q=" + encodeURIComponent(query)); }
 
   addWorkspace(path: string) {
     return this.post<TreeWorkspace>("/tree/workspaces", { path });
@@ -453,6 +450,9 @@ export class SseHub implements HubPort {
     return this.post<{ extraRoots: string[] }>("/tree/workspaces/extra-roots", { root, add, remove });
   }
 
+  swapPrimaryRoot(root: string, target: string) {
+    return this.post<{ root: string; extraRoots: string[] }>("/tree/workspaces/swap-primary", { root, target });
+  }
   async revealWorkspace(path: string) {
     const why = await host().revealWorkspace(path);
     if (why) throw new HttpError(0, why.error || "not shown", why, !!(why.code || why.error));

@@ -15,6 +15,8 @@ export interface GalaxyStatus {
   listening: boolean;
   owners?: number[];
   since?: string;
+  /** A foreign listener whose response carried this project's own name. */
+  externalMatch?: boolean;
 }
 
 export interface GalaxyUsage {
@@ -127,6 +129,10 @@ export interface GalaxyProject {
   workspaceRoot?: string;
   url?: string;
   warnings?: string[];
+  /** Project ids this project depends on (mirrors Go wire DependsOn). */
+  dependsOn?: string[];
+  /** This star orbits the given host planet instead of owning a slot. */
+  parentId?: string;
   app?: GalaxyAppInfo;
   web?: GalaxyWebInfo | null;
   legacy?: GalaxyLegacyInfo | null;

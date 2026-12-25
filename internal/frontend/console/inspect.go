@@ -41,7 +41,7 @@ func InspectProject(dir, runtimeRoot string) (Project, error) {
 	if port == 0 && p.Port != nil {
 		port = *p.Port
 	}
-	alive, showPID := false, 0
+	alive, showPID, externalMatch := false, 0, false
 	since := ""
 	if err == nil && info != nil {
 		// An npm leader exits after forking vite; the process group may still
@@ -56,12 +56,13 @@ func InspectProject(dir, runtimeRoot string) (Project, error) {
 		if owners, oerr := PortOwners(port); oerr == nil && len(owners) > 0 {
 			showPID = owners[0]
 			alive = true
+			externalMatch = ProbePortServesProject(dir, port)
 			// An externally started service has no recorded start time; the
 			// detail page shows "—" for since, which is honest here.
 		}
 	}
 	if alive {
-		p.Status = Status{State: StateRunning, Listening: port > 0, Since: since}
+		p.Status = Status{State: StateRunning, Listening: port > 0, Since: since, ExternalMatch: externalMatch}
 		p.Status.PID = &showPID
 		if m, merr := SampleMetrics(showPID, p.Type); merr == nil {
 			p.Metrics = m

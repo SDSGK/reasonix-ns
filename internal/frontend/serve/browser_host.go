@@ -20,10 +20,11 @@ import (
 // a view per target, and every workspace's browser is one connection on it.
 // A kernel with no window has no BrowserHost and launches its browsers.
 type BrowserHost struct {
-	mu     sync.Mutex
-	stream *browserStream
-	conns  map[string]*browserConn
-	next   int
+	mu          sync.Mutex
+	stream      *browserStream
+	conns       map[string]*browserConn
+	onUserInput func([]browserUserInput)
+	next        int
 }
 
 // NewBrowserHost returns a relay with no window attached yet.
@@ -31,13 +32,29 @@ func NewBrowserHost() *BrowserHost {
 	return &BrowserHost{conns: map[string]*browserConn{}}
 }
 
+// SetUserInputHandler installs the sink for actions the person performs
+// directly in the hosted browser view. Nil restores the hub's default handling.
+func (h *BrowserHost) SetUserInputHandler(fn func([]browserUserInput)) {
+	h.mu.Lock()
+	h.onUserInput = fn
+	h.mu.Unlock()
+}
+
+func (h *BrowserHost) userInputHandler() func([]browserUserInput) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.onUserInput
+}
+
 // browserFrame is one unit on the relay. Open starts a connection for a
 // partition; Close ends one; Message carries a protocol message either way.
+// UserInput carries a person's own browser action, never a CDP message.
 type browserFrame struct {
-	Conn    string          `json:"conn"`
-	Open    string          `json:"open,omitempty"`
-	Close   bool            `json:"close,omitempty"`
-	Message json.RawMessage `json:"message,omitempty"`
+	Conn      string          `json:"conn"`
+	Open      string          `json:"open,omitempty"`
+	Close     bool            `json:"close,omitempty"`
+	Message   json.RawMessage `json:"message,omitempty"`
+	UserInput json.RawMessage `json:"userInput,omitempty"`
 }
 
 type browserStream struct {
@@ -231,7 +248,18 @@ func (h *Hub) browserHostFrames(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	host := h.opts.BrowserHost
+	var inputs []browserUserInput
 	for _, f := range frames {
+		// A user action is never a CDP reply, even when it arrives on a frame
+		// that also names a connection. Collect them and hand them to the
+		// session layer once, after the loop, so one burst is one steer.
+		if len(f.UserInput) > 0 {
+			var in browserUserInput
+			if err := json.Unmarshal(f.UserInput, &in); err == nil && isBrowserUserInputAction(in.Action) {
+				inputs = append(inputs, in)
+			}
+			continue
+		}
 		c := host.conn(f.Conn)
 		if c == nil {
 			continue
@@ -243,6 +271,14 @@ func (h *Hub) browserHostFrames(w http.ResponseWriter, r *http.Request) {
 		}
 		if len(f.Message) > 0 {
 			c.deliver(f.Message)
+		}
+	}
+	if len(inputs) > 0 {
+		inputs = coalesceBrowserUserInputs(inputs)
+		if handler := host.userInputHandler(); handler != nil {
+			handler(inputs)
+		} else {
+			h.handleBrowserUserInputs(inputs)
 		}
 	}
 	w.WriteHeader(http.StatusNoContent)

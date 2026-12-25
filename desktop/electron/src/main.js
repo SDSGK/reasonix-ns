@@ -7,6 +7,8 @@ if (relaunchForOzonePlatform(app, process)) return;
 const fs = require("node:fs/promises");
 const { existsSync } = require("node:fs");
 const path = require("node:path");
+const os = require("node:os");
+const { execFile } = require("node:child_process");
 const { start, shouldRetry, HANDSHAKE_TIMEOUT_MS } = require("./host");
 const { startEmbedded, createQuitGate } = require("./cua");
 const { showStarting } = require("./starting");
@@ -44,7 +46,7 @@ const { probeHost } = require("./hostprobe");
 const { raise } = require("./raise");
 const { keepCredential, restoreIfStale } = require("./credential");
 const { actHandler } = require("./acts");
-const { crashDir, recordHostExit, pendingHostExit, clearHostExit, hostExitNotice } = require("./hostexit");
+const { crashDir, recordHostExit, pendingHostExit, clearHostExit, hostExitNotice, activeProjects, exitWithProjectsText, kernelStopText } = require("./hostexit");
 
 // A page in a minimized or fully covered window counts as hidden, and a hidden
 // page drops the input the agent sends it: measured, its clicks never arrive and
@@ -85,6 +87,10 @@ let cua = null;
 let win = null;
 let origin = "";
 let quitting = false;
+// Record which path asked for the quit so shell.log can tell a person closing
+// the window apart from a tray quit, a kernel exit or a lost launcher.
+let quitSource = "unknown";
+const quitFrom = (source) => { quitSource = source; app.quit(); };
 let client = null;
 let tray = null;
 let grants = null;
@@ -128,7 +134,7 @@ async function launchKernel(args) {
           if (starting !== win) return;
           starting = null;
           logs.shell.line("host: starting window closed; ending the launch");
-          app.quit();
+          quitFrom("starting-window-closed");
         });
       },
       onStderr: (text) => {
@@ -140,13 +146,13 @@ async function launchKernel(args) {
         // Before the handshake the launch itself fails, and boot's catch owns
         // telling the person why; quitting here would race that dialog.
         powerGuard?.close();
-        // A host that stops after the handshake leaves the window with no
-        // backend: every action then fails with "Failed to fetch". Even a
-        // graceful exit (code 0, e.g. another instance taking over) must end
-        // this shell so the person does not keep working in a zombie window.
         if (handshaken && !quitting) {
           if (code !== 0) recordHostExit({ logs, userData: app.getPath("userData"), code, signal, startedAt: began });
-          app.quit();
+          // Never end the shell on its own here: a kernel that drains (code 0)
+          // or dies can leave the window behind, but killing the app without
+          // asking also takes down whatever the person still has running and
+          // turns every failed request into an unexplained disappearance.
+          void offerKernelRestart(code, signal);
         }
       },
       onAct: (act) => acts(act),
@@ -226,7 +232,7 @@ cua = await startEmbedded(computerDriver, contract, text => logs.host.raw(text))
   win.once("ready-to-show", () => win.show());
   // No icon, no backgrounding: the close button can only hide the window where
   // something is left that brings it back.
-  tray = installTray(client, { onOpen: showWindow, onQuit: () => app.quit() });
+  tray = installTray(client, { onOpen: showWindow, onQuit: () => quitFrom("tray-quit") });
   win.on("close", onWindowClose);
   hostAgentBrowser();
   await probeHost(origin);
@@ -244,7 +250,17 @@ cua = await startEmbedded(computerDriver, contract, text => logs.host.raw(text))
 // Idle pages sleep only once the person turns rx-page-sleep on; prefs.js owns
 // the threshold, and a save reaches the running window through onSave below.
 function hostAgentBrowser() {
-  browserViews = new BrowserViews({ win, kernelOrigin: origin, sleepAfterMs: pageSleepAfterMs(storedPrefs()) });
+  browserViews = new BrowserViews({
+    win,
+    kernelOrigin: origin,
+    sleepAfterMs: pageSleepAfterMs(storedPrefs()),
+    // A real person's click or keystroke is reported on the kernel's browser
+    // connection so it can interrupt the model with what the person just did.
+    onUserInput: (userInput) => {
+      const conn = protocol && [...protocol.conns.keys()][0];
+      if (conn) browserRelay?.post({ conn, userInput });
+    },
+  });
   const protocol = new BrowserProtocol({
     createView: (spec) => browserViews.create(spec),
     post: (frame) => browserRelay?.post(frame),
@@ -314,39 +330,186 @@ async function armCredential(ready) {
   keepCredential(session.defaultSession, cookie, (line) => logs.shell.line(line));
 }
 
+// The galaxy's console runs projects as detached process groups with their
+// state in process.json. GET /console/projects asks the kernel for the live
+// view before it drains; a dead kernel answers null.
+async function consoleProjects() {
+  if (!client) return null;
+  const view = await client.json("GET", "/console/projects");
+  return view && typeof view === "object" ? view : null;
+}
+
+// Recall goes through the kernel's own route so StopProject kills the exact
+// process group recorded in process.json and removes that record.
+async function stopRunningProjects(projects) {
+  if (!client || !Array.isArray(projects) || projects.length === 0) return 0;
+  let stopped = 0;
+  for (const p of projects) {
+    const id = String(p?.id || "").split("/").map(encodeURIComponent).join("/");
+    if (!id) continue;
+    try {
+      const res = await client.request("POST", `/console/projects/stop/${id}`);
+      if (res.status >= 200 && res.status < 300) stopped++;
+      else logs?.shell.line(`shell: stop project ${p.id}: HTTP ${res.status}`);
+    } catch (err) {
+      logs?.shell.line(`shell: stop project ${p.id}: ${err.message}`);
+    }
+  }
+  return stopped;
+}
+
+// The console store lives under REASONIX_STATE_HOME / REASONIX_HOME / ~/.reasonix
+// (config.Roots.defaultStateDir). Only used after the kernel has already exited
+// and the person explicitly chose to close the projects.
+function consoleRuntimeRoots() {
+  const roots = [];
+  const add = (base) => {
+    if (base && typeof base === "string") roots.push(path.join(base, "console", "runtime"));
+  };
+  const pinned = process.env.REASONIX_STATE_HOME?.trim() || process.env.REASONIX_HOME?.trim();
+  if (pinned) add(pinned);
+  else {
+    add(path.join(os.homedir(), ".reasonix"));
+    if (process.platform === "win32" && process.env.APPDATA) add(path.join(process.env.APPDATA, "reasonix"));
+  }
+  return [...new Set(roots)];
+}
+
+async function recordedProjectFiles(roots = consoleRuntimeRoots()) {
+  const out = [];
+  for (const root of roots) {
+    const walk = async (dir, parts) => {
+      let entries;
+      try {
+        entries = await fs.readdir(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const entry of entries) {
+        if (entry.isFile() && entry.name === "process.json" && parts.length > 0) {
+          out.push({ dir, id: parts.join("/") });
+        } else if (entry.isDirectory()) {
+          await walk(path.join(dir, entry.name), [...parts, entry.name]);
+        }
+      }
+    };
+    await walk(root, []);
+  }
+  return out;
+}
+
+// Direct cleanup for a kernel that is no longer there to answer recall routes.
+// A negative pid signals the detached process group, matching procKillTree.
+async function stopRecordedProjects(files) {
+  for (const { dir, id } of files) {
+    const file = path.join(dir, "process.json");
+    let info;
+    try {
+      info = JSON.parse(await fs.readFile(file, "utf8"));
+    } catch {
+      continue;
+    }
+    const pid = Number(info?.pid);
+    if (Number.isInteger(pid) && pid > 0) {
+      if (process.platform === "win32") {
+        await new Promise((resolve) => execFile("taskkill", ["/PID", String(pid), "/T", "/F"], () => resolve()));
+      } else {
+        const signal = (target, name) => {
+          try {
+            process.kill(target, name);
+          } catch {}
+        };
+        signal(-pid, "SIGTERM");
+        signal(pid, "SIGTERM");
+        const deadline = Date.now() + 1500;
+        while (Date.now() < deadline) {
+          let alive = false;
+          try {
+            process.kill(-pid, 0);
+            alive = true;
+          } catch {}
+          if (!alive) break;
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        signal(-pid, "SIGKILL");
+        signal(pid, "SIGKILL");
+      }
+    }
+    try {
+      await fs.rm(file, { force: true });
+    } catch {}
+    logs?.shell.line(`shell: stopped recorded project ${id} (pid ${pid})`);
+  }
+}
+
+let exitDialogOpen = false;
+
 // The close button hides where an icon can bring the window back, and quits
 // where it cannot. Read from the cached preference rather than asked for on the
 // spot: a close must not wait on the kernel, nor fail once it has gone.
 function onWindowClose(event) {
+  logs.shell.line("shell: window close requested");
   if (quitting || !tray?.prefs()?.closeToTray) return;
   event.preventDefault();
   win.hide();
   // The window is already gone by the time the question is asked; a person who
-  // stays gets it back.
+  // stays gets it back. Choosing to close goes through before-quit with the
+  // answer already made, rather than asking about the same work twice.
   void (async () => {
-    if (await confirmQuitWithRunningWork()) return;
-    showWindow();
+    const decision = await askExitDecision();
+    if (decision.action === "cancel") {
+      showWindow();
+      return;
+    }
+    quitConfirmed = true;
+    if (decision.action === "stop" && decision.projects.length) {
+      await stopRunningProjects(decision.projects);
+    }
+    quitFrom("window-close");
   })();
 }
 
 // A window that closes while work is still running leaves that work without an
 // owner: a background job writes its result back into the session that started
-// it, and that session goes with the window. The job then reads as "state
-// unknown" and nobody sees what it produced. So the close asks first.
-async function confirmQuitWithRunningWork() {
-  const running = await client.trayRunning();
-  const count = runningCount(running);
-  if (count <= 0) return true;
-  const text = quitWithRunningText(uiLang(), count);
-  const { response } = await dialog.showMessageBox(win, {
-    type: "warning",
-    message: text.message,
-    detail: text.detail,
-    buttons: [text.stay, text.leave],
-    defaultId: 0,
-    cancelId: 0,
-  });
-  return response === 1;
+// it, and that session goes with the window. The galaxy's detached projects do
+// not share that fate, so they get their own choice: keep them running, or stop
+// them along with the window.
+async function askExitDecision() {
+  if (exitDialogOpen) return { action: "cancel", projects: [] };
+  exitDialogOpen = true;
+  try {
+    const [running, view] = await Promise.all([client?.trayRunning?.() ?? Promise.resolve(null), consoleProjects()]);
+    const jobs = runningCount(running);
+    const projects = activeProjects(view);
+    const parent = win && !win.isDestroyed() ? win : null;
+    if (projects.length === 0) {
+      if (jobs <= 0) return { action: "stop", projects: [] };
+      const text = quitWithRunningText(uiLang(), jobs);
+      const { response } = await dialog.showMessageBox(parent, {
+        type: "warning",
+        message: text.message,
+        detail: text.detail,
+        buttons: [text.stay, text.leave],
+        defaultId: 0,
+        cancelId: 0,
+      });
+      return { action: response === 1 ? "stop" : "cancel", projects: [] };
+    }
+    const text = exitWithProjectsText(uiLang(), projects.length, jobs);
+    const { response } = await dialog.showMessageBox(parent, {
+      type: "warning",
+      message: text.message,
+      detail: text.detail,
+      buttons: [text.cancel, text.keep, text.stop],
+      defaultId: 0,
+      cancelId: 0,
+    });
+    const action = response === 1 ? "keep" : response === 2 ? "stop" : "cancel";
+    logs?.shell.line(`shell: exit choice=${action} projects=${projects.length} jobs=${jobs}`);
+    return { action, projects };
+  } finally {
+    exitDialogOpen = false;
+  }
 }
 
 // showWindow brings it back from wherever it went. Show alone is a no-op on a
@@ -582,7 +745,7 @@ const primary = app.requestSingleInstanceLock();
 if (!primary) {
   // The ordinary second launch: the running instance raises its own window.
   logs.shell.line(`shell: another instance holds the lock (instance=${identity || "(unknown)"}); leaving`);
-  app.quit();
+  quitFrom("second-instance");
 } else {
   app.on("second-instance", showWindow);
   // macOS reopens an existing app through activation, without a second process.
@@ -591,7 +754,7 @@ if (!primary) {
     packaged: app.isPackaged,
     onLost: () => {
       logs.shell.line("shell: launcher gone; quitting");
-      app.quit();
+      quitFrom("launcher-lost");
     },
   });
   grants = stripPackageGrants(hostBinary, { ...where, execPath: process.execPath });
@@ -650,7 +813,7 @@ async function hostLastWords() {
 // Before the handshake the only window is the starting one, and the launch
 // decides for itself whether to go on.
 app.on("window-all-closed", () => {
-  if (handshaken) app.quit();
+  if (handshaken) quitFrom("window-all-closed");
 });
 
 // Closing this end of the pipe is what tells the kernel to drain. Without it a
@@ -659,23 +822,67 @@ app.on("window-all-closed", () => {
 // than a copy of it.
 module.exports = { current: () => ({ win, tray, client, origin }) };
 
-const drainCua = createQuitGate(() => cua, () => app.quit(), error => logs.shell.line(`CUA cleanup: ${error.message}`));
+const drainCua = createQuitGate(() => cua, () => quitFrom("cua-cleanup"), error => logs.shell.line(`CUA cleanup: ${error.message}`));
 
 // Quitting is asked for as well: the same work loses its owner the same way.
 let quitConfirmed = false;
+
+// A kernel that drains and exits with code 0 while the shell is still alive
+// leaves the window without a backend. Rather than silently closing the app
+// (which loses the person's place) or leaving a zombie that answers every
+// click with "Failed to fetch", ask once and cleanly relaunch on their choice.
+let kernelStopDialog = false;
+async function offerKernelRestart(code, signal) {
+  if (kernelStopDialog || quitting) return;
+  kernelStopDialog = true;
+  const how = signal ? `signal ${signal}` : `code ${code}`;
+  const recorded = await recordedProjectFiles();
+  const text = kernelStopText(uiLang(), how, recorded.length);
+  const hasProjects = recorded.length > 0;
+  try {
+    const { response, checkboxChecked } = await dialog.showMessageBox(win && !win.isDestroyed() ? win : null, {
+      type: "warning",
+      message: text.message,
+      detail: text.detail,
+      buttons: [text.restart, text.quit],
+      defaultId: 0,
+      cancelId: 0,
+      ...(hasProjects ? { checkboxLabel: text.keep, checkboxChecked: true } : {}),
+    });
+    if (response === 0) {
+      logs.shell.line("shell: restarting after kernel exit");
+      app.relaunch();
+    }
+    if (hasProjects && checkboxChecked === false) {
+      logs.shell.line(`shell: closing ${recorded.length} project(s) after kernel exit`);
+      await stopRecordedProjects(recorded);
+    } else if (hasProjects) {
+      logs.shell.line(`shell: keeping ${recorded.length} project(s) running after kernel exit`);
+    }
+  } catch (err) {
+    logs.shell.line(`kernel exit dialog: ${err?.message || err}`);
+  }
+  quitConfirmed = true;
+  quitFrom("kernel-exit");
+}
+
 app.on("before-quit", event => {
   if (!quitConfirmed) {
     event.preventDefault();
     void (async () => {
-      if (!(await confirmQuitWithRunningWork())) return;
+      const decision = await askExitDecision();
+      if (decision.action === "cancel") return;
       quitConfirmed = true;
-      app.quit();
+      if (decision.action === "stop" && decision.projects.length) {
+        await stopRunningProjects(decision.projects);
+      }
+      quitFrom("before-quit-decision");
     })();
     return;
   }
   quitting = true;
   windowShortcut?.close();
-  logs.shell.line("shell: quitting");
+  logs.shell.line(`shell: quitting (source=${quitSource})`);
   drainCua(event);
   browserRelay?.stop();
   powerGuard?.close();

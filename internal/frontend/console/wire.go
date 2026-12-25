@@ -63,6 +63,9 @@ type Status struct {
 	Listening bool         `json:"listening"`
 	Owners    []int        `json:"owners,omitempty"`
 	Since     string       `json:"since,omitempty"`
+	// ExternalMatch says a foreign listener on this port answered with this
+	// project's own name: the project is running outside the console.
+	ExternalMatch bool `json:"externalMatch,omitempty"`
 }
 
 // BuildState is the last compile outcome and whether sources moved since.
@@ -191,6 +194,7 @@ type Project struct {
 	PreLaunchCommand string          `json:"preLaunchCommand,omitempty"`
 	URL              string          `json:"url,omitempty"`
 	Warnings         []string        `json:"warnings,omitempty"`
+	DependsOn        []string        `json:"dependsOn,omitempty"`
 	App              AppInfo         `json:"app"`
 	Web              *WebInfo        `json:"web,omitempty"`
 	Legacy           *LegacyInfo     `json:"legacy,omitempty"`

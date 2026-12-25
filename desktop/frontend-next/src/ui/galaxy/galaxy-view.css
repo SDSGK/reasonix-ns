@@ -32,6 +32,7 @@
 }
 
 .studio-galaxy-view-bar {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 16px;
@@ -41,10 +42,21 @@
   flex: none;
 }
 
+/* The artistic wordmark sits centered in the navigation bar's content row,
+   independent of the tabs and stats either side. */
 .studio-galaxy-view-brand {
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  position: absolute;
+  inset: calc(var(--chrome-h, 45px) + 6px) 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
   white-space: nowrap;
+}
+.studio-galaxy-view-brand .studio-galaxy-name {
+  font-size: clamp(15px, 1.5cqw, 19px);
+  letter-spacing: .14em;
+  padding-left: .14em;
 }
 
 .studio-galaxy-view-tabs {
@@ -73,6 +85,23 @@
   color: var(--muted, #9aa6c0);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.studio-galaxy-view-stopall {
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.14));
+  background: transparent;
+  color: var(--muted, #9aa6c0);
+  padding: 5px 10px;
+  border-radius: 8px;
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.studio-galaxy-view-stopall:hover,
+.studio-galaxy-view-stopall[data-armed] {
+  border-color: var(--err, #f07c70);
+  color: var(--err, #f07c70);
+  background: color-mix(in srgb, var(--err, #f07c70) 10%, transparent);
 }
 
 .studio-galaxy-view-close {
@@ -142,6 +171,8 @@
     gap: 8px;
     padding: 8px 10px;
   }
+
+  .studio-galaxy-view-brand { inset: 8px 0; }
 
   .studio-galaxy-view-stat {
     order: 3;

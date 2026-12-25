@@ -15,11 +15,11 @@ function elide(dir: string): string {
 // word is kept for the row's title, where there is room to spell it.
 const MARK: Record<string, string> = { M: "panels.modified", A: "ext.added", "??": "ext.added", D: "panels.deleted", R: "common.renamed" };
 
-// "??" is two characters wide and every other code is one, so the badge takes
-// the first letter and untracked gets the single question mark it reads as.
+// Git's porcelain "??" means untracked, i.e. an added file. Show "A" like a
+// staged addition so every badge is one semantic letter (M/A/D/R).
 function badge(status: string): string {
   const s = status.trim();
-  return s === "??" ? "?" : s.slice(0, 1);
+  return s === "??" ? "A" : s.slice(0, 1);
 }
 
 // A rail panel is a read on the run, not a full manifest. A session that edits

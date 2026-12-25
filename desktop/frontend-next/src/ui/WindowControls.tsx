@@ -3,12 +3,15 @@ import { useEffect, useState } from "react";
 import { t } from "../i18n";
 import { host } from "../port/host";
 
-// Where the chrome is standing in for the title bar. Linux keeps its own frame,
+// Electron reports win32 and the page normalises it to windows; accept either
+// so a bar drawn before normalisation still zooms. Linux keeps its own frame,
 // and a browser tab has no window to zoom.
-const isTitleBar = () => {
-  const d = document.documentElement.dataset;
-  return d.titlebar === "app" && (d.platform === "darwin" || d.platform === "windows");
+const isWindows = () => {
+  const platform = document.documentElement.dataset.platform;
+  return platform === "windows" || platform === "win32";
 };
+
+const isTitleBar = () => document.documentElement.dataset.titlebar === "app" && (isWindows() || document.documentElement.dataset.platform === "darwin");
 
 // Double-clicking a title bar zooms the window on both platforms. The drag
 // region is drawn by the webview, so nothing native is left to hear the click.
@@ -22,13 +25,17 @@ export function zoomOnTitleBar(e: { target: EventTarget | null }) {
 // Frameless Windows has no native minimise/maximise/close, so a shell that goes
 // frameless without drawing these leaves a window that can only be closed from
 // the keyboard. Rendered on Windows alone: macOS keeps its own lights and Linux
-// its whole frame.
+// its whole frame. Inside a drag bar (the main chrome, the settings bar or the
+// onboarding bar) the group and its buttons must be no-drag, or Chromium gives
+// the clicks to the window mover instead of these handlers.
 export function WindowControls() {
   const [max, setMax] = useState(false);
+  const windows = isWindows();
   // The window owns this state, so read it back rather than inferring it from
   // our own click: the button is one of several ways it changes, alongside a
   // double-click on the bar, a snap and the keyboard.
   useEffect(() => {
+    if (!windows) return;
     const read = () => {
       void host().isWindowMaximised().then(setMax);
     };
@@ -38,14 +45,15 @@ export function WindowControls() {
     const ro = new ResizeObserver(read);
     ro.observe(document.body);
     return () => ro.disconnect();
-  }, []);
-  if (document.documentElement.dataset.platform !== "windows") return null;
+  }, [windows]);
+  if (!windows) return null;
   return (
     <div className="winctl" role="group" aria-label={t("common.window")}>
-      <button className="wc" data-action="window.minimize" onClick={() => host().minimiseWindow()} aria-label={t("app.minimize")}>
+      <button type="button" className="wc" data-action="window.minimize" onClick={() => host().minimiseWindow()} aria-label={t("app.minimize")}>
         <StudioIcon name="minus" />
       </button>
       <button
+        type="button"
         className="wc"
         data-action="window.maximize"
         onClick={() => host().toggleMaximiseWindow()}
@@ -53,7 +61,7 @@ export function WindowControls() {
       >
         <StudioIcon name={max ? "copy" : "stop"} />
       </button>
-      <button className="wc close" data-action="window.close" onClick={() => host().closeWindow()} aria-label={t("common.close")}>
+      <button type="button" className="wc close" data-action="window.close" onClick={() => host().closeWindow()} aria-label={t("common.close")}>
         <StudioIcon name="close" />
       </button>
     </div>

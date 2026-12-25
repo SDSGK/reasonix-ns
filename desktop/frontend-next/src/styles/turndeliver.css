@@ -1,7 +1,5 @@
-/* The turn's own deliveries, hovered above the input like the plan strip is.
-   It is position:absolute so it never grows the composer — the input box keeps
-   its height whether the card is collapsed or showing a diff. The card lifts
-   away when the turn ends, leaving the frozen delivery card in the transcript. */
+/* Hovered above the input like the plan strip; position:absolute keeps the
+   composer's height fixed. The frozen transcript card holds the turn's record. */
 
 .turndeliver {
   position: absolute;
@@ -29,9 +27,13 @@
    data-plan flag, which stays set while the strip yields to a visible plan
    card or a pending question. Without this, the change card hangs in mid-air
    once the strip disappears. */
-.compose:has(> .studio-todo) .turndeliver {
-  bottom: calc(100% + 41px);
-}
+.compose:has(> .studio-todo) .turndeliver { bottom: calc(100% + 41px); }
+/* An expanded plan or a live notice owns the space above the composer; hide
+   the floating change card so it covers neither. It returns once they clear. */
+.compose:has(> .studio-todo[data-open]) .turndeliver,
+.compose:has(> .composenotes:not(:empty)) .turndeliver,
+body:has(.toasts) .turndeliver { display: none; }
+.compose:has(> .studio-todo[data-open]) .studio-todo { border-top: 1px solid var(--border); border-radius: var(--r-md); }
 
 /* The two cards read as one stack: the upper one drops its lower corners and
    the lower one drops its upper corners, so the seam is a single straight line
@@ -91,8 +93,7 @@
   color: var(--muted);
 }
 
-/* The body folds with a grid-rows transition: 0fr hides it, 1fr reveals it,
-   and the browser animates the height without a hardcoded pixel value. */
+/* Grid-rows folds the body (0fr→1fr) without a hardcoded height. */
 .turndeliver-body {
   display: grid;
   grid-template-rows: 0fr;

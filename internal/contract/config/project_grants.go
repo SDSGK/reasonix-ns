@@ -114,6 +114,68 @@ func (s *ProjectGrantStore) Update(root string, edit func(ProjectGrant) (Project
 	return nil
 }
 
+// UpdateMany replaces several roots' grants together under one lock, so a swap
+// between the primary and an auxiliary folder cannot leave half of the change
+// recorded if the two sides are written separately.
+func (s *ProjectGrantStore) UpdateMany(roots []string, edit func(map[string]ProjectGrant) error) error {
+	keys := make([]string, 0, len(roots))
+	seen := map[string]bool{}
+	for _, root := range roots {
+		ws := workspaceid.PathFingerprint(root)
+		if s.path == "" || ws == "" {
+			return fmt.Errorf("%w: no Reasonix home or workspace", ErrProjectGrantsUnavailable)
+		}
+		if !seen[ws] {
+			seen[ws] = true
+			keys = append(keys, ws)
+		}
+	}
+	if len(keys) == 0 {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
+		return fmt.Errorf("%w: %w", ErrProjectGrantsUnavailable, err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	unlock, err := filelock.Acquire(ctx, filepath.Join(filepath.Dir(s.path), projectGrantsLockFile))
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrProjectGrantsUnavailable, err)
+	}
+	defer unlock()
+	file, err := s.load()
+	if err != nil {
+		return err
+	}
+	selected := make(map[string]ProjectGrant, len(keys))
+	for _, ws := range keys {
+		current := file.Workspaces[ws]
+		selected[ws] = ProjectGrant{Allow: slices.Clone(current.Allow), AllowWrite: slices.Clone(current.AllowWrite), Trust: current.Trust}
+	}
+	if err := edit(selected); err != nil {
+		return err
+	}
+	for _, grant := range selected {
+		for _, rule := range grant.Allow {
+			if _, ok := permrule.Parse(rule); !ok {
+				return fmt.Errorf("invalid permission rule %q (want \"ToolName\" or \"ToolName(glob)\")", rule)
+			}
+		}
+	}
+	for _, ws := range keys {
+		file.Workspaces[ws] = selected[ws]
+	}
+	file.Version = projectGrantsVersion
+	data, err := json.MarshalIndent(file, "", "  ")
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrProjectGrantsUnavailable, err)
+	}
+	if err := fileutil.AtomicWriteFile(s.path, append(data, '\n'), 0o600); err != nil {
+		return fmt.Errorf("%w: %w", ErrProjectGrantsUnavailable, err)
+	}
+	return nil
+}
+
 func (s *ProjectGrantStore) load() (projectGrantFile, error) {
 	file := projectGrantFile{Version: projectGrantsVersion, Workspaces: map[string]ProjectGrant{}}
 	if s.path == "" {

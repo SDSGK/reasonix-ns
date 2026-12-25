@@ -18,6 +18,8 @@ export interface ProjectLogsProps {
   project: GalaxyProject;
   sources: GalaxyLogSource[];
   lines?: GalaxyLogLine[];
+  /** Explains why the tail is empty (external start, empty file, or read error). */
+  notice?: string;
   /** E wires this to the console port's live tail; absent means a static view. */
   onSelectSource?: (source: GalaxyLogSource) => void;
   onDownload?: (source: GalaxyLogSource) => void;
@@ -53,7 +55,7 @@ function highlight(text: string, needle: string) {
   return parts.map((part) => part.toLowerCase() === query.toLowerCase() ? `<mark>${part}</mark>` : part).join("");
 }
 
-export function ProjectLogs({ project, sources, lines = [], onSelectSource, onDownload, onClear, onBack }: ProjectLogsProps) {
+export function ProjectLogs({ project, sources, lines = [], notice, onSelectSource, onDownload, onClear, onBack }: ProjectLogsProps) {
   const [sourceId, setSourceId] = useState(sources[0]?.id ?? "");
   const [level, setLevel] = useState<LevelFilter>("all");
   const [search, setSearch] = useState("");
@@ -128,9 +130,10 @@ export function ProjectLogs({ project, sources, lines = [], onSelectSource, onDo
         </div>
         <div className="studio-galaxy-log-view" ref={viewRef} role="log" aria-live="off" data-wrap={wrap}>
           {shown.length === 0 ? (
-            <div className="studio-galaxy-empty">
-              <strong>{counts.total === 0 ? t("还没有日志") : t("没有匹配的日志")}</strong>
-              <span>{source ? source.path ?? t("等待日志输出…") : t("请选择一个日志源")}</span>
+            <div className="studio-galaxy-empty" data-empty-reason={notice ? "notice" : counts.total === 0 ? "no-lines" : "filtered"}>
+              <strong>{counts.total === 0 ? (notice ? t("session.galaxy_log_no_content") : t("还没有日志")) : t("没有匹配的日志")}</strong>
+              <span>{notice ?? (source ? source.path ?? t("等待日志输出…") : t("请选择一个日志源"))}</span>
+              {notice && source?.path && <span className="studio-galaxy-mono">{source.path}</span>}
             </div>
           ) : shown.map((line, i) => {
             const lv = levelOf(line.text);

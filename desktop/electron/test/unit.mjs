@@ -3966,3 +3966,599 @@ test("the quit guard asks in the interface's language, and staying is what the q
   assert.notEqual(zh.stay, en.stay, "each language names its own buttons");
   assert.ok(zh.stay && zh.leave && en.stay && en.leave, "the question offers staying and leaving");
 });
+
+// Plan 77: leaving the app with galaxy projects running must ask whether to
+// keep their detached process groups alive, and the keep choice must not touch
+// process.json or call the kernel's recall routes.
+const { activeProjects, exitWithProjectsText, kernelStopText } = require("../src/hostexit.js");
+
+test("activeProjects reads the kernel's live project view and ignores idle ones", () => {
+  const view = {
+    projects: [
+      { id: "f/alpha", status: { state: "running" } },
+      { id: "f/beta", status: { state: "starting" } },
+      { id: "f/gamma", status: { state: "stopped" } },
+      { id: "f/delta", status: { state: "conflict" } },
+      { status: { state: "running" } },
+    ],
+  };
+  assert.deepEqual(activeProjects(view).map((p) => p.id), ["f/alpha", "f/beta"]);
+  assert.deepEqual(activeProjects(null), []);
+  assert.deepEqual(activeProjects({ projects: "not a list" }), []);
+});
+
+test("the exit question offers keeping projects running in both languages", () => {
+  const zh = exitWithProjectsText("zh", 2, 3);
+  const en = exitWithProjectsText("en", 2, 3);
+  for (const text of [zh, en]) {
+    assert.ok(text.message.includes("2"), "the count of projects is in the question");
+    assert.ok(text.detail.includes("3"), "the count of other jobs is in the question");
+    assert.ok(text.keep && text.stop && text.cancel);
+    assert.notEqual(text.keep, text.stop);
+  }
+  assert.match(zh.keep, /保持项目启动/);
+  assert.match(zh.stop, /关闭项目/);
+  assert.match(en.keep, /keep projects running/i);
+  assert.match(en.stop, /stop projects/i);
+});
+
+test("the kernel-stop question defaults to keeping projects and explains both choices", () => {
+  const zh = kernelStopText("zh", "code 0", 2);
+  const en = kernelStopText("en", "code 0", 2);
+  assert.match(zh.keep, /保持项目运行/);
+  assert.match(en.keep, /keep projects running/i);
+  assert.ok(zh.detail.includes("2") && en.detail.includes("2"));
+  assert.ok(zh.detail.includes("code 0") && en.detail.includes("code 0"));
+  assert.equal(kernelStopText("zh", "code 0", 0).keep, zh.keep);
+});
+
+// Boots the real main.js against a stand-in electron and a fake kernel whose
+// /console/projects and recall routes record what the shell asks for.
+async function exitShellRig({ projects = [], jobs = { panes: 0, unknown: 0 }, answer }) {
+  const stateHome = fs.mkdtempSync(path.join(os.tmpdir(), "rx-exit-state-"));
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), "rx-exit-ud-"));
+  const Module = require("node:module");
+  const token = "e".repeat(48);
+  const stops = [];
+  const dialogs = [];
+  const quits = [];
+  const relaunches = [];
+  const handlers = {};
+  let sseRes = null;
+  let booted = false;
+  const server = http.createServer((req, res) => {
+    if (req.url === "/browser-host/stream") {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      sseRes = res;
+      booted = true;
+      return;
+    }
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+      const send = (obj) => {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify(obj));
+      };
+      if (req.url === "/tray/running") return send(jobs);
+      if (req.url === "/tray/prefs") return send({ icon: false, live: false, closeToTray: false });
+      if (req.url === "/tray/state") return send({ mood: "idle", panes: 0, working: 0, attention: 0, jobs: 0, busy: false, line: "", labels: {} });
+      if (req.url === "/console/projects") return send({ projects });
+      if (req.method === "POST" && req.url.startsWith("/console/projects/stop/")) {
+        stops.push(req.url.slice("/console/projects/stop/".length).split("/").map(decodeURIComponent).join("/"));
+        return send({ ok: true });
+      }
+      return send({});
+    });
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const host = path.join(stateHome, "fake-host.js");
+  const pidFile = path.join(stateHome, "host.pid");
+  fs.writeFileSync(
+    host,
+    [
+      "#!/usr/bin/env node",
+      `console.log(${JSON.stringify(JSON.stringify({ version: 1, origin, token }))});`,
+      `require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));`,
+      "setInterval(() => {}, 1000);",
+    ].join("\n"),
+    { mode: 0o755 },
+  );
+  const primary = { workArea: { x: 0, y: 0, width: 1440, height: 900 }, workAreaSize: { width: 1440, height: 900 }, scaleFactor: 1 };
+  class FakeWindow extends EventEmitter {
+    constructor() {
+      super();
+      this.webContents = Object.assign(new EventEmitter(), {
+        isFocused: () => false,
+        setWindowOpenHandler: () => {},
+        isCrashed: () => false,
+        reload: () => {},
+        reloadIgnoringCache: () => {},
+      });
+    }
+    isDestroyed() { return false; }
+    isMinimized() { return false; }
+    isFullScreen() { return false; }
+    isMaximized() { return false; }
+    isVisible() { return true; }
+    getNormalBounds() { return { x: 0, y: 0, width: 1440, height: 900 }; }
+    setBackgroundColor() {}
+    loadURL() { return Promise.resolve(); }
+    show() {}
+    hide() {}
+    focus() { return true; }
+    restore() {}
+    maximize() {}
+    unmaximize() {}
+  }
+  const inert = new Proxy(function () {}, { get: (_t, key) => (key === "then" ? undefined : inert), apply: () => inert });
+  const app = new Proxy({}, {
+    get: (_t, key) => {
+      if (key === "on") return (name, fn) => { (handlers[name] ??= []).push(fn); };
+      if (key === "requestSingleInstanceLock") return () => true;
+      if (key === "whenReady") return () => Promise.resolve();
+      if (key === "getPath") return () => userData;
+      if (key === "getVersion") return () => "9.9.9";
+      if (key === "getLocale") return () => "zh-CN";
+      if (key === "getPreferredSystemLanguages") return () => ["zh-CN"];
+      if (key === "isPackaged") return false;
+      if (key === "quit") return () => {
+        // Electron emits before-quit on the first app.quit(); that is where
+        // main.js stops its relay and closes the kernel's stdin lease. The
+        // confirmed quit it calls afterwards does not re-open the question.
+        if (quits.length === 0) {
+          quits.push(1);
+          for (const fn of handlers["before-quit"] ?? []) fn({ preventDefault: () => {} });
+        }
+      };
+      if (key === "relaunch") return () => relaunches.push(1);
+      return inert;
+    },
+  });
+  const dialog = {
+    showMessageBox: async (_parent, opts) => {
+      dialogs.push(opts);
+      return answer(opts, dialogs.length) ?? { response: 0 };
+    },
+  };
+  const fake = {
+    app, dialog, BrowserWindow: FakeWindow,
+    screen: { getPrimaryDisplay: () => primary, getAllDisplays: () => [primary], on: () => {}, removeListener: () => {} },
+    session: {
+      defaultSession: {
+        cookies: { set: async () => {}, get: async () => [], on: () => {}, removeListener: () => {} },
+        webRequest: { onCompleted: () => {} },
+      },
+      fromPartition: () => ({}),
+    },
+    nativeTheme: { shouldUseDarkColors: false, themeSource: "system", on: () => {} },
+    powerSaveBlocker: { start: () => 1, stop: () => {} },
+    globalShortcut: { register: () => true, unregister: () => {} },
+    ipcMain: { handle: () => {}, on: () => {} },
+    Menu: { buildFromTemplate: (t) => t, setApplicationMenu: () => {}, getApplicationMenu: () => null },
+    nativeImage: {
+      createFromBuffer: () => ({ isEmpty: () => true }),
+      createFromPath: () => ({ isEmpty: () => true }),
+      createFromBitmap: () => ({ isEmpty: () => true }),
+    },
+    Tray: class {},
+    WebContentsView: class {},
+    shell: { openPath: async () => "", showItemInFolder: () => {}, trashItem: async () => {} },
+  };
+  const fakeProxy = new Proxy(fake, { get: (t, key) => t[key] ?? inert });
+  const load = Module._load;
+  const main = require.resolve("../src/main.js");
+  const keys = ["REASONIX_STUDIO_HOST", "REASONIX_STATE_HOME", "REASONIX_HOME", "REASONIX_OZONE_PLATFORM"];
+  const savedEnv = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+  Module._load = function (request, ...rest) {
+    return request === "electron" ? fakeProxy : load.call(this, request, ...rest);
+  };
+  Object.assign(process.env, { REASONIX_STUDIO_HOST: host, REASONIX_STATE_HOME: stateHome, REASONIX_OZONE_PLATFORM: "linux" });
+  delete process.env.REASONIX_HOME;
+  try {
+    delete require.cache[main];
+    require(main);
+  } finally {
+    delete require.cache[main];
+  }
+  const restoreEnv = () => {
+    for (const [k, v] of Object.entries(savedEnv)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  };
+  const waitUntil = async (pred, ms = 8000) => {
+    const until = Date.now() + ms;
+    while (!pred() && Date.now() < until) await new Promise((r) => setTimeout(r, 25));
+    assert.ok(pred(), "timed out waiting for the shell");
+  };
+  await waitUntil(() => fs.existsSync(pidFile));
+  // The pid file is written before the handshake finishes; only the browser
+  // relay proves the shell's client, window and exit handlers are all armed.
+  await waitUntil(() => booted);
+  await new Promise((r) => setTimeout(r, 80));
+  return {
+    stateHome, stops, dialogs, quits, relaunches, handlers, waitUntil,
+    killHost: () => {
+      try {
+        process.kill(Number(fs.readFileSync(pidFile, "utf8")), "SIGKILL");
+      } catch {}
+    },
+    cleanup: (extra = () => {}) => {
+      Module._load = load;
+      restoreEnv();
+      extra();
+      try {
+        process.kill(Number(fs.readFileSync(pidFile, "utf8")), "SIGKILL");
+      } catch {}
+      if (sseRes) sseRes.end();
+      server.closeAllConnections?.();
+      server.close();
+      fs.rmSync(stateHome, { recursive: true, force: true });
+      fs.rmSync(userData, { recursive: true, force: true });
+    },
+  };
+}
+
+test("closing with running projects offers to keep them and calls no recall route when kept", async () => {
+  const rig = await exitShellRig({
+    projects: [{ id: "f/alpha", status: { state: "running" } }],
+    answer: () => ({ response: 1 }),
+  });
+  try {
+    let prevented = false;
+    for (const fn of rig.handlers["before-quit"] ?? []) fn({ preventDefault: () => { prevented = true; } });
+    await rig.waitUntil(() => rig.dialogs.length === 1 && rig.quits.length === 1);
+    assert.equal(prevented, true);
+    assert.equal(rig.dialogs[0].buttons.length, 3);
+    assert.match(rig.dialogs[0].buttons[1], /保持项目启动/);
+    assert.deepEqual(rig.stops, []);
+  } finally {
+    rig.cleanup();
+  }
+});
+
+test("choosing to stop projects recalls only running ones before quitting", async () => {
+  const rig = await exitShellRig({
+    projects: [
+      { id: "folder/alpha app", status: { state: "running" } },
+      { id: "f/beta", status: { state: "starting" } },
+      { id: "f/idle", status: { state: "stopped" } },
+    ],
+    answer: () => ({ response: 2 }),
+  });
+  try {
+    for (const fn of rig.handlers["before-quit"] ?? []) fn({ preventDefault: () => {} });
+    await rig.waitUntil(() => rig.dialogs.length === 1 && rig.quits.length === 1 && rig.stops.length === 2);
+    assert.deepEqual(rig.stops, ["folder/alpha app", "f/beta"]);
+  } finally {
+    rig.cleanup();
+  }
+});
+
+test("cancelling the project question neither quits nor recalls anything", async () => {
+  const rig = await exitShellRig({
+    projects: [{ id: "f/alpha", status: { state: "running" } }],
+    answer: () => ({ response: 0 }),
+  });
+  try {
+    for (const fn of rig.handlers["before-quit"] ?? []) fn({ preventDefault: () => {} });
+    await rig.waitUntil(() => rig.dialogs.length === 1);
+    await new Promise((r) => setTimeout(r, 60));
+    assert.deepEqual(rig.quits, []);
+    assert.deepEqual(rig.stops, []);
+  } finally {
+    rig.cleanup();
+  }
+});
+
+test("a kernel that stops keeps recorded projects by default and stops them only when unchecked", { skip: process.platform === "win32" }, async () => {
+  for (const keep of [true, false]) {
+    const rig = await exitShellRig({ projects: [], answer: () => ({ response: 1, checkboxChecked: keep }) });
+    const child = require("node:child_process").spawn(process.execPath, ["-e", "setTimeout(()=>{},60000)"], { detached: true, stdio: "ignore" });
+    const dir = path.join(rig.stateHome, "console", "runtime", "f", "alpha");
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, "process.json");
+    fs.writeFileSync(file, JSON.stringify({ pid: child.pid, mode: "web" }));
+    const cleanupChild = () => {
+      try {
+        process.kill(-child.pid, "SIGKILL");
+      } catch {}
+      try {
+        process.kill(child.pid, "SIGKILL");
+      } catch {}
+    };
+    try {
+      rig.killHost();
+      await rig.waitUntil(() => rig.dialogs.length === 1 && rig.quits.length === 1);
+      assert.equal(rig.dialogs[0].checkboxChecked, true);
+      assert.match(rig.dialogs[0].checkboxLabel, /保持项目运行/);
+      let alive = true;
+      try {
+        process.kill(child.pid, 0);
+      } catch {
+        alive = false;
+      }
+      assert.equal(fs.existsSync(file), keep, keep ? "the keep choice removed process.json" : "the stop choice left process.json");
+      assert.equal(alive, keep, keep ? "the keep choice killed the project" : "the stop choice left the project alive");
+    } finally {
+      rig.cleanup(cleanupChild);
+    }
+  }
+});
+
+// t15: the agent's pointer is shown on a transparent click-through overlay in
+// screen coordinates, never inside the page's DOM or capture, and a real person's
+// own clicks and keys are reported back to the kernel.
+function t15Rig() {
+  const Module = require("node:module");
+  const load = Module._load;
+  class FakeOverlay extends EventEmitter {
+    constructor(options) {
+      super();
+      this.options = options;
+      this.bounds = null;
+      this.visible = false;
+      this.mouseIgnored = null;
+      this.urls = [];
+      this.scripts = [];
+      FakeOverlay.instances.push(this);
+    }
+    setIgnoreMouseEvents(ignore) { this.mouseIgnored = ignore; }
+    loadURL(url) { this.urls.push(url); return Promise.resolve(); }
+    setBounds(bounds) { this.bounds = { ...bounds }; }
+    show() { this.visible = true; }
+    hide() { this.visible = false; }
+    isVisible() { return this.visible; }
+    isDestroyed() { return this.destroyed === true; }
+    close() { this.destroyed = true; this.emit("closed"); }
+    get webContents() {
+      const self = this;
+      return { executeJavaScript: async (code) => (self.scripts.push(code), "") };
+    }
+  }
+  FakeOverlay.instances = [];
+  const created = [];
+  class FakeContents extends EventEmitter {
+    constructor() {
+      super();
+      this.probes = [];
+      this.sent = [];
+      this.debugger = {
+        attach() {},
+        on() {},
+        sendCommand: async (method, params) => (this.sent.push([method, params]), {}),
+      };
+    }
+    isDestroyed() { return false; }
+    loadURL() { return Promise.resolve(); }
+    setWindowOpenHandler() {}
+    close() {}
+    executeJavaScriptInIsolatedWorld(_world, scripts) {
+      this.probes.push(scripts[0].code);
+      return Promise.resolve({ tag: "button", text: "Save", value: "x".repeat(500), selector: "button#save", extra: "drop", bad: 7 });
+    }
+  }
+  class FakeView {
+    constructor() {
+      this.webContents = new FakeContents();
+      created.push(this);
+    }
+    setBorderRadius() {}
+    setBounds() {}
+  }
+  const fakeElectron = {
+    WebContentsView: FakeView,
+    BrowserWindow: FakeOverlay,
+    session: { fromPartition: () => Object.assign(new EventEmitter(), {
+      setPermissionRequestHandler() {}, setPermissionCheckHandler() {}, webRequest: { onBeforeRequest() {} },
+    }) },
+  };
+  Module._load = function (request, ...rest) {
+    return request === "electron" ? fakeElectron : load.call(this, request, ...rest);
+  };
+  let api;
+  try {
+    delete require.cache[require.resolve("../src/virtualcursor.js")];
+    delete require.cache[require.resolve("../src/browserviews.js")];
+    api = {
+      ...require("../src/virtualcursor.js"),
+      ...require("../src/browserviews.js"),
+    };
+  } finally {
+    Module._load = load;
+  }
+  const state = { visible: true, minimized: false };
+  const win = Object.assign(new EventEmitter(), {
+    bounds: { x: 100, y: 50, width: 1200, height: 800 },
+    getContentBounds() { return { ...this.bounds }; },
+    isDestroyed: () => false,
+    isVisible: () => state.visible,
+    isMinimized: () => state.minimized,
+    webContents: Object.assign(new EventEmitter(), { isFocused: () => false }),
+    contentView: { addChildView() {}, removeChildView() {} },
+  });
+  return { ...api, FakeOverlay, FakeContents, win, state, created };
+}
+
+test("the virtual cursor's arrow tip lands on the pixel the model sent at the view's own scale", () => {
+  const rig = t15Rig();
+  const cursor = new rig.VirtualCursor({ win: rig.win, BrowserWindow: rig.FakeOverlay });
+  const overlay = rig.FakeOverlay.instances[0];
+  assert.equal(overlay.options.transparent, true, "the overlay is not transparent");
+  assert.equal(overlay.options.frame, false);
+  assert.equal(overlay.options.focusable, false);
+  assert.equal(overlay.mouseIgnored, true, "the overlay would swallow clicks");
+  assert.match(overlay.urls[0], /^data:text\/html;charset=utf-8,/, "the arrow is not a self-contained data page");
+  assert.match(decodeURIComponent(overlay.urls[0].slice("data:text/html;charset=utf-8,".length)), /<svg/);
+
+  const panel = { x: 380, y: 60, width: 560, height: 620 };
+  const emulated = { width: 1280, height: 900 };
+  const { at, scale } = rig.placement(panel, emulated);
+  const sent = rig.scaleInput("Input.dispatchMouseEvent", { type: "mousePressed", x: 1200, y: 800, button: "left" }, scale);
+  cursor.follow({ at }, sent);
+  assert.deepEqual(cursor.last, { x: at.x + sent.x, y: at.y + sent.y }, "the view and overlay disagree on the point");
+  assert.deepEqual(cursor.rect, rig.cursorScreenRect(rig.win.getContentBounds(), cursor.last.x, cursor.last.y));
+  assert.equal(cursor.rect.x + rig.HOTSPOT.x, rig.win.getContentBounds().x + cursor.last.x, "the arrow tip is off horizontally");
+  assert.equal(cursor.rect.y + rig.HOTSPOT.y, rig.win.getContentBounds().y + cursor.last.y, "the arrow tip is off vertically");
+  assert.equal(cursor.visible, true);
+  assert.deepEqual(overlay.bounds, cursor.rect);
+  assert.ok(overlay.scripts.some((s) => s.includes("press()")), "a press showed no click feedback");
+
+  cursor.follow({ at }, { type: "mouseReleased", x: sent.x, y: sent.y });
+  assert.ok(overlay.scripts.some((s) => s.includes("release()")), "a release kept the pressed state");
+
+  // Window moves and resizes carry the overlay with the page; hiding the window
+  // or a person taking over hides it until the model moves the pointer again.
+  rig.win.bounds = { x: 240, y: 90, width: 1200, height: 800 };
+  rig.win.emit("move");
+  assert.equal(overlay.bounds.x + rig.HOTSPOT.x, 240 + cursor.last.x);
+  rig.win.emit("resize");
+  assert.equal(overlay.bounds.y + rig.HOTSPOT.y, 90 + cursor.last.y);
+  rig.win.emit("hide");
+  assert.equal(cursor.visible, false);
+  assert.equal(overlay.visible, false);
+  rig.win.emit("show");
+  assert.equal(cursor.visible, false, "a hidden cursor reappeared without a model event");
+  cursor.follow({ at }, { type: "mouseMoved", x: sent.x, y: sent.y });
+  assert.equal(cursor.visible, true);
+  rig.win.emit("minimize");
+  assert.equal(cursor.visible, false);
+  rig.state.minimized = false;
+  rig.win.emit("restore");
+  assert.equal(cursor.visible, false);
+  cursor.hold();
+  assert.equal(cursor.visible, false);
+  cursor.follow({ at }, { type: "mouseMoved", x: sent.x, y: sent.y });
+  assert.equal(cursor.visible, false, "model movement reappeared over the person's own hand");
+  cursor.follow({ at }, { type: "mousePressed", x: sent.x, y: sent.y });
+  assert.equal(cursor.visible, true, "a fresh model press did not resume showing the pointer");
+  cursor.destroy();
+  assert.equal(rig.win.listenerCount("move"), 0);
+});
+
+test("dispatch tracks the post-scale point on the overlay and hides it on navigation and tab changes", async () => {
+  const rig = t15Rig();
+  const views = new rig.BrowserViews({ win: rig.win, kernelOrigin: "http://127.0.0.1:1" });
+  const commands = [];
+  const contents = Object.assign(new EventEmitter(), {
+    isDestroyed: () => false,
+    debugger: { sendCommand: async (method, params) => (commands.push([method, params]), {}) },
+    executeJavaScriptInIsolatedWorld: async () => null,
+  });
+  const { at, scale } = rig.placement({ x: 380, y: 60, width: 560, height: 620 }, { width: 1280, height: 900 });
+  const entry = { targetId: "t1", at, scale, view: { webContents: contents, setBounds() {} }, attached: true, pending: new Set() };
+  views.entries.set("t1", entry);
+  views.shown = "t1";
+  views.report = () => {};
+  views.watchLoads("t1", entry);
+  const cursor = views.virtualCursor;
+
+  await views.dispatch(entry, "Input.dispatchMouseEvent", { type: "mouseMoved", x: 1200, y: 800 });
+  assert.deepEqual(commands.at(-1)[1], { type: "mouseMoved", x: 1200 * scale, y: 800 * scale }, "dispatch sent the scaled point");
+  assert.deepEqual(cursor.last, { x: at.x + 1200 * scale, y: at.y + 800 * scale }, "the overlay did not use the post-scale point");
+  assert.deepEqual(cursor.rect, rig.cursorScreenRect(rig.win.getContentBounds(), cursor.last.x, cursor.last.y));
+  assert.equal(cursor.visible, true);
+
+  contents.emit("did-start-navigation", { isMainFrame: true });
+  assert.equal(cursor.visible, false, "navigation left the pointer over the old page");
+  cursor.follow(entry, { type: "mouseMoved", x: 100, y: 100 });
+  assert.equal(cursor.visible, true);
+  views.hide();
+  assert.equal(cursor.visible, false, "hiding the page left the pointer behind");
+  cursor.follow(entry, { type: "mouseMoved", x: 100, y: 100 });
+  views.show("t1", { x: 380, y: 60, width: 560, height: 620 });
+  assert.equal(cursor.visible, false, "switching tabs left the pointer behind");
+  entry.close = () => {};
+  views.closeAll();
+});
+
+test("real user input is reported in CSS pixels with a clipped element and merged when repeated", async () => {
+  const rig = t15Rig();
+  let clock = 10_000;
+  const frames = [];
+  const views = new rig.BrowserViews({ win: rig.win, kernelOrigin: "http://127.0.0.1:1", now: () => clock,
+    onUserInput: (userInput) => frames.push(userInput) });
+  const scale = 0.5;
+  const at = { x: 380, y: 173, width: 560, height: 394 };
+  // Going through create()/spawn() exercises the real user-input listener wiring.
+  const handle = views.create({
+    partition: "t15", url: "https://page.test/",
+    onEvent() {}, onClosed() {}, onPopup() {}, onDownload() {},
+  });
+  const entry = views.entries.get(handle.targetId);
+  const contents = entry.view.webContents;
+  const probed = contents.probes;
+  entry.at = at;
+  entry.scale = scale;
+  views.shown = entry.targetId;
+  views.virtualCursor.follow(entry, { type: "mouseMoved", x: 100, y: 100 });
+  assert.equal(views.virtualCursor.visible, true);
+
+  contents.emit("input-event", {}, { type: "mouseDown", x: 430, y: 198 });
+  assert.equal(views.virtualCursor.visible, false, "user takeover did not hide the agent cursor");
+  await new Promise((r) => setImmediate(r));
+  assert.equal(frames.length, 1);
+  assert.equal(frames[0].tab, handle.targetId);
+  assert.equal(frames[0].action, "click");
+  assert.equal(frames[0].x, 100, "the x coordinate is not in the page's CSS pixels");
+  assert.equal(frames[0].y, 50, "the y coordinate is not in the page's CSS pixels");
+  assert.equal(frames[0].at, 10_000);
+  assert.deepEqual(frames[0].element, { tag: "button", text: "Save", selector: "button#save", value: "x".repeat(200) });
+  assert.match(probed[0], /document\.elementFromPoint\(100, 50\)/, "the isolated probe did not use the CSS point");
+
+  // A CDP-driven mouseDown arrives on input-event too, and must not be reported.
+  entry.synthUntil = clock + 250;
+  contents.emit("input-event", {}, { type: "mouseDown", x: 430, y: 198 });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(frames.length, 1, "a synthetic click was reported as the user's");
+  entry.synthUntil = 0;
+
+  contents.emit("before-input-event", {}, { type: "keyDown", key: "Escape" });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(frames.length, 2);
+  assert.equal(frames[1].action, "key");
+  assert.equal(frames[1].key, "Escape");
+  assert.equal(frames[1].x, 100, "a key lost the last user pointer position");
+  assert.match(probed[1], /document\.elementFromPoint\(100, 50\)/);
+  entry.lastUserPoint = null;
+  clock = 10_050;
+  contents.emit("before-input-event", {}, { type: "keyDown", key: "Enter" });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(frames.length, 3);
+  assert.equal(frames[2].x, null);
+  assert.equal(frames[2].y, null);
+  assert.match(probed[2], /document\.activeElement/, "a key without coordinates should inspect the focused element");
+
+  // Repeated input inside the merge window sends the leading value and the
+  // last one, never every intermediate drag position.
+  clock = 10_100;
+  contents.emit("input-event", {}, { type: "mouseMove", x: 430, y: 198 });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(frames.length, 4, "a drag flooded the kernel before the merge window closed");
+  clock = 10_200;
+  contents.emit("input-event", {}, { type: "mouseMove", x: 530, y: 298 });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(frames.length, 4, "a trailing drag position was sent immediately");
+  await new Promise((r) => setTimeout(r, 240));
+  await new Promise((r) => setImmediate(r));
+  assert.equal(frames.length, 5);
+  assert.equal(frames[4].action, "input");
+  assert.equal(frames[4].x, 300);
+  assert.equal(frames[4].y, 250);
+  assert.equal(frames[4].at, 10_200);
+  views.closeAll();
+});
+
+test("the element probe is safe to parse and its answer is clipped to known strings", () => {
+  const rig = t15Rig();
+  assert.doesNotThrow(() => new Function(rig.userElementScript(12.5, 34)), "the coordinate probe did not parse");
+  assert.match(rig.userElementScript(null, null), /document\.activeElement/);
+  assert.deepEqual(rig.cleanUserElement(null), null);
+  assert.deepEqual(rig.cleanUserElement({ tag: "button", extra: "drop", bad: 5 }), { tag: "button" });
+  assert.deepEqual(rig.cleanUserElement({ text: "x".repeat(500), selector: "y".repeat(500) }), {
+    text: "x".repeat(200), selector: "y".repeat(300),
+  });
+  assert.equal(rig.USER_INPUT_MERGE_MS, 300);
+});

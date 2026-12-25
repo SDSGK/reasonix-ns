@@ -3,6 +3,7 @@ package browser
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"image"
 	"image/color"
@@ -143,7 +144,7 @@ func TestClickDoesNotRestorePointerAfterNavigation(t *testing.T) {
 	}
 }
 
-func TestScreenshotPointerMarkerIsVisible(t *testing.T) {
+func TestScreenshotDoesNotDrawPointerMarker(t *testing.T) {
 	src := image.NewRGBA(image.Rect(0, 0, 40, 40))
 	for y := range 40 {
 		for x := range 40 {
@@ -154,17 +155,42 @@ func TestScreenshotPointerMarkerIsVisible(t *testing.T) {
 	if err := jpeg.Encode(&raw, src, &jpeg.Options{Quality: 100}); err != nil {
 		t.Fatal(err)
 	}
-	marked, err := markPointer(raw.Bytes(), 20, 20)
+	page := &fakePage{answers: func(msg wireMessage) (any, bool) {
+		switch msg.Method {
+		case "Page.captureScreenshot":
+			return map[string]any{"data": base64.StdEncoding.EncodeToString(raw.Bytes())}, true
+		case "Runtime.evaluate":
+			if strings.Contains(string(msg.Params), "devicePixelRatio") {
+				return map[string]any{"result": map[string]any{"value": 1}}, true
+			}
+		}
+		return nil, false
+	}}
+	s, tb := newFakeSession(t, page)
+	tb.pointer = pointerState{x: 20, y: 30, visible: true}
+	data, _, err := s.Screenshot(context.Background(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, _, err := image.Decode(bytes.NewReader(marked))
+	encoded, ok := strings.CutPrefix(data, "data:image/jpeg;base64,")
+	if !ok {
+		t.Fatalf("screenshot prefix = %q", data[:min(len(data), 40)])
+	}
+	shot, err := base64.StdEncoding.DecodeString(encoded)
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, g, b, _ := got.At(20, 20).RGBA()
-	if r < 0xd000 || g < 0xd000 || b < 0xd000 {
-		t.Fatalf("marker center = %#04x %#04x %#04x, want a visible light center", r, g, b)
+	got, _, err := image.Decode(bytes.NewReader(shot))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// With markPointer removed, the pixel under the live pointer stays the
+	// page's own gray instead of getting a white center or dark ring.
+	for _, pt := range []image.Point{{20, 20}, {20, 30}, {13, 20}} {
+		r, g, b, _ := got.At(pt.X, pt.Y).RGBA()
+		if r < 0x7000 || r > 0x9000 || g < 0x7000 || g > 0x9000 || b < 0x7000 || b > 0x9000 {
+			t.Fatalf("screenshot at %v = %#04x %#04x %#04x, want untouched gray", pt, r, g, b)
+		}
 	}
 }
 

@@ -1,63 +1,34 @@
-import { useSyncExternalStore } from "react";
+// Compatibility surface for the corner notices. Every producer and reader
+// now goes through the single subscription-backed centre in notices.ts; these
+// helpers only pin the corner slot so older call sites keep working unchanged.
+import {
+  clearNotices,
+  dismissNotice,
+  emitNotice,
+  MAX_PER_SLOT,
+  readNoticesIn,
+  useNotices,
+  type Notice,
+} from "./notices";
 
-// The small notices a failed action leaves in the window's corner. The stack
-// itself only stores them; the corner clears each on a timer (longer for a
-// failure than a note, see useAutoDismiss) or when the person dismisses it. A
-// fourth one pushes the oldest out, so the corner never grows past what fits
-// beside the work.
-export interface Toast {
-  id: number;
-  text: string;
-  // A note tells the person what the window did on its own; it is not a failure.
-  tone?: "note";
-  // A way out the notice offers; running it dismisses the notice.
-  action?: { label: string; run: () => void };
-}
+export type Toast = Notice;
+export const MAX_TOASTS = MAX_PER_SLOT.corner;
 
-export const MAX_TOASTS = 3;
-
-let toasts: readonly Toast[] = [];
-let serial = 0;
-const listeners = new Set<() => void>();
-
-const publish = (next: readonly Toast[]) => {
-  toasts = next;
-  for (const listener of listeners) listener();
-};
-
-/** Adds a notice, unless the same words are already showing. */
 export function pushToast(text: string): void {
-  if (!text.trim() || toasts.some((toast) => toast.text === text)) return;
-  publish([...toasts, { id: ++serial, text }].slice(-MAX_TOASTS));
+  emitNotice({ text, tone: "error", slot: "corner" });
 }
 
-/** Adds a note about something the window did by itself: drawn calmly, no report button, never takes focus. */
+/** A note about something the window did by itself: no report button, never takes focus. */
 export function pushNote(text: string): void {
-  if (!text.trim() || toasts.some((toast) => toast.text === text)) return;
-  publish([...toasts, { id: ++serial, text, tone: "note" as const }].slice(-MAX_TOASTS));
+  emitNotice({ text, tone: "note", slot: "corner" });
 }
 
 /** A note with one button that does what the note offers. */
 export function pushOffer(text: string, action: { label: string; run: () => void }): void {
-  if (!text.trim() || toasts.some((toast) => toast.text === text)) return;
-  publish([...toasts, { id: ++serial, text, tone: "note" as const, action }].slice(-MAX_TOASTS));
+  emitNotice({ text, tone: "note", slot: "corner", action });
 }
 
-export function dismissToast(id: number): void {
-  publish(toasts.filter((toast) => toast.id !== id));
-}
-
-export function clearToasts(): void {
-  publish([]);
-}
-
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => void listeners.delete(listener);
-};
-
-export const readToasts = (): readonly Toast[] => toasts;
-
-export function useToasts(): readonly Toast[] {
-  return useSyncExternalStore(subscribe, readToasts, readToasts);
-}
+export const dismissToast = dismissNotice;
+export const clearToasts = () => clearNotices("corner");
+export const readToasts = (): readonly Toast[] => readNoticesIn("corner");
+export const useToasts = (): readonly Toast[] => useNotices("corner");

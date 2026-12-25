@@ -40,7 +40,7 @@ export interface CatalogPageProps {
 
 type GroupMode = "folder" | "type";
 type StatusFilter = "all" | "running" | "starting" | "stopped" | "conflict" | "building" | "unrunnable";
-type SortKey = "active" | "uses" | "name" | "port" | "recent" | "status";
+type SortKey = "live" | "active" | "uses" | "name" | "port" | "recent" | "status";
 
 const STATUS_DEFS: { id: Exclude<StatusFilter, "all">; label: string }[] = [
   { id: "running", label: "运行中 Running" },
@@ -51,6 +51,7 @@ const STATUS_DEFS: { id: Exclude<StatusFilter, "all">; label: string }[] = [
   { id: "unrunnable", label: "不可运行 Unrunnable" },
 ];
 const SORT_DEFS: { id: SortKey; label: string }[] = [
+  { id: "live", label: "运行优先" },
   { id: "active", label: "活跃度" },
   { id: "uses", label: "使用次数" },
   { id: "name", label: "名称" },
@@ -74,6 +75,16 @@ function bucket(p: ProjectView): Exclude<StatusFilter, "all"> {
 const inOrbit = (p: ProjectView) => p.status?.state === "running" || p.status?.state === "starting";
 const canLaunch = (p: ProjectView) => p.runnable !== false && p.enabled !== false && p.status?.state !== "conflict" && !p.build?.running;
 
+/** Running → starting → building → everything else; ties keep the original active order. */
+const RUN_PRIORITY: Record<Exclude<StatusFilter, "all">, number> = {
+  running: 0, starting: 1, building: 2, conflict: 3, stopped: 3, unrunnable: 3,
+};
+const runPriority = (p: ProjectView) => RUN_PRIORITY[bucket(p)];
+const compareActive = (x: ProjectView, y: ProjectView) =>
+  (y.usage?.score ?? 0) - (x.usage?.score ?? 0) ||
+  (y.usage?.count ?? 0) - (x.usage?.count ?? 0) ||
+  x.name.localeCompare(y.name);
+
 function matches(p: ProjectView, q: string): boolean {
   if (!q) return true;
   return [p.name, p.id, String(p.port ?? ""), p.notes ?? "", p.dir ?? "", p.rel ?? "", p.group ?? ""]
@@ -92,14 +103,14 @@ function ago(lastAt?: string): string {
   return `${Math.round(hours / 24)} 天前`;
 }
 
-interface Section { id: string; label: string; hint: string; projects: GalaxyProject[]; rank: number }
+interface Section { id: string; label: string; hint: string; projects: GalaxyProject[]; rank: number; priority: number }
 
 export function CatalogPage({ projects, onLaunch, onRecall, onOpenDetail, onOpenLogs, onLaunchAll, onRecallAll }: CatalogPageProps) {
   const [search, setSearch] = useState("");
   const [groupMode, setGroupMode] = useState<GroupMode>("folder");
   const [status, setStatus] = useState<StatusFilter>("all");
   const [types, setTypes] = useState<string[]>([]);
-  const [sort, setSort] = useState<SortKey>("active");
+  const [sort, setSort] = useState<SortKey>("live");
 
   const statusCounts = useMemo(() => {
     const out: Record<Exclude<StatusFilter, "all">, number> = {
@@ -141,12 +152,13 @@ export function CatalogPage({ projects, onLaunch, onRecall, onOpenDetail, onOpen
     return [...list].sort((a, b) => {
       const x = view(a), y = view(b);
       switch (sort) {
+        case "live": return runPriority(x) - runPriority(y) || compareActive(x, y);
         case "uses": return (y.usage?.count ?? 0) - (x.usage?.count ?? 0) || (y.usage?.score ?? 0) - (x.usage?.score ?? 0);
         case "name": return x.name.localeCompare(y.name) || x.id.localeCompare(y.id);
         case "port": return (x.port ?? Number.MAX_SAFE_INTEGER) - (y.port ?? Number.MAX_SAFE_INTEGER);
         case "recent": return recent(y) - recent(x);
         case "status": return bucket(x).localeCompare(bucket(y)) || x.name.localeCompare(y.name);
-        default: return (y.usage?.score ?? 0) - (x.usage?.score ?? 0) || (y.usage?.count ?? 0) - (x.usage?.count ?? 0) || x.name.localeCompare(y.name);
+        default: return compareActive(x, y);
       }
     });
   }, [projects, search, status, types, sort]);
@@ -159,15 +171,18 @@ export function CatalogPage({ projects, onLaunch, onRecall, onOpenDetail, onOpen
       let section = buckets.get(key);
       if (!section) {
         section = groupMode === "folder"
-          ? { id: `folder:${key}`, label: v.group || t("未分组"), hint: v.dir ? v.dir.slice(0, v.dir.length - (v.rel || "").length) : "", projects: [], rank: 0 }
-          : { id: `type:${key}`, label: TYPE_LABEL[v.type ?? "unknown"] ?? (v.type ?? "unknown"), hint: "", projects: [], rank: TYPE_ORDER.indexOf(v.type ?? "unknown") };
+          ? { id: `folder:${key}`, label: v.group || t("未分组"), hint: v.dir ? v.dir.slice(0, v.dir.length - (v.rel || "").length) : "", projects: [], rank: 0, priority: 3 }
+          : { id: `type:${key}`, label: TYPE_LABEL[v.type ?? "unknown"] ?? (v.type ?? "unknown"), hint: "", projects: [], rank: TYPE_ORDER.indexOf(v.type ?? "unknown"), priority: 3 };
         buckets.set(key, section);
       }
       section.projects.push(p);
+      section.priority = Math.min(section.priority, runPriority(v));
     }
-    return [...buckets.values()].sort((a, b) =>
-      groupMode === "type" ? a.rank - b.rank : a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
-  }, [filtered, groupMode]);
+    return [...buckets.values()].sort((a, b) => {
+      const byGroup = groupMode === "type" ? a.rank - b.rank : a.label.localeCompare(b.label) || a.id.localeCompare(b.id);
+      return sort === "live" ? a.priority - b.priority || byGroup : byGroup;
+    });
+  }, [filtered, groupMode, sort]);
 
   const toggleType = (id: string) => setTypes((prev) => prev.includes(id) ? prev.filter((t) => t !== id) : [...prev, id]);
   const shownTypes = TYPE_ORDER.filter((t) => (typeCounts.get(t) ?? 0) > 0 || types.includes(t));

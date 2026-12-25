@@ -95,9 +95,13 @@ function launchBlocked(v: ProjectView): string {
 }
 
 function Sparkline({ values, tone }: { values: (number | null)[]; tone: string }) {
-  const pts = values.filter((n): n is number => typeof n === "number" && Number.isFinite(n));
+  // Keep missing samples as gaps at their real x position instead of shifting
+  // later points left; scale by the series' own peak so heap/RSS show shape.
+  const pts = values.map((n, i) => ({ n, i }))
+    .filter((p): p is { n: number; i: number } => typeof p.n === "number" && Number.isFinite(p.n));
+  const peak = Math.max(1, ...pts.map((p) => p.n));
   const path = pts.length > 1
-    ? pts.map((n, i) => `${(i / (pts.length - 1)) * 100},${40 - Math.max(0, Math.min(40, n * 0.4))}`).join(" ")
+    ? pts.map(({ n, i }) => `${(i / Math.max(1, values.length - 1)) * 100},${38 - Math.max(0, Math.min(36, (n / peak) * 36))}`).join(" ")
     : "";
   return (
     <svg viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label={t("{p0} 趋势", { p0: (tone) })}>
@@ -149,7 +153,10 @@ export function ProjectDetail({ project, settings, onAction, onSaveSettings, onO
   const blocked = launchBlocked(v);
   const busy = !!v.build?.running;
   const primaryLabel = busy ? "编译中…" : running ? (v.build?.stale ? "编译并重启" : "重启") : (v.build?.stale ? "编译并启动" : "启动");
-  const health = running ? (v.metrics?.cpuPercent != null ? Math.max(0, Math.min(100, Math.round(v.metrics.cpuPercent))) : 100) : 0;
+  // A missing CPU sample is "unknown", never 100% load.
+  const health = running && v.metrics?.cpuPercent != null
+    ? Math.max(0, Math.min(100, Math.round(v.metrics.cpuPercent)))
+    : 0;
 
   const fire = (action: ProjectAction, options?: { clean?: boolean }) => {
     setMenuOpen(false);
@@ -223,6 +230,11 @@ export function ProjectDetail({ project, settings, onAction, onSaveSettings, onO
       </header>
 
       {blocked && !live && <div className="studio-galaxy-notice" role="status">⚠ {blocked}</div>}
+      {live && !v.status?.since && (
+        <div className="studio-galaxy-notice" role="status">
+          {t("session.galaxy_detail_external")}
+        </div>
+      )}
       {!!v.warnings?.length && (
         <section className="studio-galaxy-panel">
           <div className="studio-galaxy-section-head"><h2>{t("告警")}</h2><span className="studio-galaxy-warn">{v.warnings.length}{t("条")}</span></div>
@@ -237,7 +249,7 @@ export function ProjectDetail({ project, settings, onAction, onSaveSettings, onO
         </div>
         <div className="studio-galaxy-row" style={{ marginBottom: "var(--sp-5)" }}>
           <div className="studio-galaxy-health" data-state={v.status?.state} aria-label={t("健康度 {p0}%", { p0: (health) })}>{health}%</div>
-          <span className="studio-galaxy-dim">{t("CPU 占用映射为健康环；停止状态显示为空。")}</span>
+          <span className="studio-galaxy-dim">{t("session.galaxy_cpu_ring_hint")}</span>
         </div>
         <div className="studio-galaxy-metrics">
           <div className="studio-galaxy-metric"><div className="studio-galaxy-metric-k">CPU</div><div className="studio-galaxy-metric-v">{v.metrics?.cpuPercent != null ? v.metrics.cpuPercent.toFixed(1) : "—"}<small> %</small></div></div>

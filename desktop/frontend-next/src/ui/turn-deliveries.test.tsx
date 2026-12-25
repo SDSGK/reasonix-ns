@@ -160,3 +160,14 @@ describe("the floating turn deliveries card above the input box", () => {
     expect(container.querySelector(".turndeliver")).toBeNull();
   });
 });
+
+describe("floating change card vs expanded plan and notices", () => {
+  it("hides the card while the plan is expanded or a notice is visible", () => {
+    const cssMap = import.meta.glob("../styles/turndeliver.css", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+    const css = cssMap["../styles/turndeliver.css"]!;
+    expect(css).toMatch(/\.compose:has\(> \.studio-todo\[data-open\]\) \.turndeliver,\s*\.compose:has\(> \.composenotes:not\(:empty\)\) \.turndeliver,\s*body:has\(\.toasts\) \.turndeliver \{ display: none; \}/);
+    expect(css).toMatch(/\.compose:has\(> \.studio-todo\[data-open\]\) \.studio-todo \{ border-top:/);
+    const notes = import.meta.glob("../design/notices.css", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+    expect(notes["../design/notices.css"]!).toMatch(/\.composenotes \{[^}]*z-index: 12;/);
+  });
+});

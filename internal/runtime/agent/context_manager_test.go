@@ -1,10 +1,13 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"reasonix/internal/state/sessionstore"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -71,5 +74,24 @@ func TestPrepareThresholdSkipsExtensionInterceptors(t *testing.T) {
 	if prepareHits.Load() != 1 || providerHits.Load() != 1 {
 		t.Fatalf("sampling path interceptors: prepare=%d provider=%d, want 1 each",
 			prepareHits.Load(), providerHits.Load())
+	}
+}
+
+func TestLogPrepareSkipEmitsDiagnosticsAboveFold(t *testing.T) {
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	defer slog.SetDefault(prev)
+	w := &contextWindow{}
+	w.logPrepareSkip("blocked", 1_600_000, 1_600_000, 838_900, 1_600_000, 950_000, CompactionTriggerPressure, "summary failed")
+	for _, want := range []string{"context prepare skipped", "reason=blocked", "est=1600000", "fold=838900", "pressure=1600000"} {
+		if !strings.Contains(buf.String(), want) {
+			t.Fatalf("diagnostic log %q missing %q", buf.String(), want)
+		}
+	}
+	buf.Reset()
+	w.logPrepareSkip("below-threshold", 10, 10, 838_900, 10, 950_000, CompactionTriggerPressure, "")
+	if buf.Len() != 0 {
+		t.Fatalf("below-fold skip should stay quiet, got %q", buf.String())
 	}
 }

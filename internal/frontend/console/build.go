@@ -253,13 +253,19 @@ func buildPomPath(p Project) string {
 	return ""
 }
 
-// buildJavaHome resolves the JDK home: project override, settings default,
-// then the JAVA_HOME environment variable.
+// buildJavaHome resolves the JDK home: project override, a pom.xml-derived JDK
+// when the project asks for a newer Java than settings.defaultJdk, settings
+// default, then the JAVA_HOME environment variable.
 func buildJavaHome(p Project, settings Settings) string {
 	if home := strings.TrimSpace(p.JDKHome); home != "" {
 		return home
 	}
 	key := strings.TrimSpace(p.JDK)
+	if key == "" && pomJavaVersion(p) > 0 {
+		if _, home := scanResolveJDK(p, "", settings, DefaultSettings()); home != "" {
+			return home
+		}
+	}
 	if key == "" {
 		key = settings.DefaultJDK
 	}

@@ -6,6 +6,7 @@ const { guestNavigationAllowed, typed } = require("./browserguard");
 const { ARM, STOP } = require("./elementpick");
 const { InputWake } = require("./inputwake");
 const { KeyboardKeeper } = require("./keyboard");
+const { VirtualCursor } = require("./virtualcursor");
 
 // The size a page lays out at while nobody is looking at it: the kernel drives
 // pages whether or not the panel is open, and a page sized to nothing reads as
@@ -38,6 +39,13 @@ const MARKUP_CLIP = 6000;
 const VALUE_CLIP = 500;
 const ATTR_LIMIT = 64;
 const STYLE_CLIP = 200;
+// Two real user actions of the same kind inside this window are merged: a held
+// key or a continuous drag must not flood the kernel, and the last value wins.
+const USER_INPUT_MERGE_MS = 300;
+const USER_ELEMENT_CLIP = 200;
+const USER_SELECTOR_CLIP = 300;
+const USER_ELEMENT_FIELDS = ["tag", "aria-label", "role", "name", "placeholder", "text", "value", "selector"];
+
 const ELEMENT_STRINGS = ["pageUrl", "pageTitle", "tagName", "role", "accessibleName", "selector", "xpath", "text", "nearbyText", "htmlExcerpt"];
 const STYLE_KEYS = ["backgroundColor", "color", "display", "fontFamily", "fontSize", "fontWeight"];
 const SELECTOR_BASIS = ["testid", "aria-label", "id", "class"];
@@ -53,9 +61,11 @@ const ENABLE_SHAPE = /^[A-Za-z]+\.enable$/;
 // view on its own partition, never the session the window's credential lives in.
 // An unwatched page is parked at a one-pixel corner; an idle one sleeps whole.
 class BrowserViews {
-  constructor({ win, kernelOrigin, sleepAfterMs = 15 * 60_000, sweepMs = 60_000, maxAwake = 6 }) {
+  constructor({ win, kernelOrigin, sleepAfterMs = 15 * 60_000, sweepMs = 60_000, maxAwake = 6, onUserInput = null, now = Date.now }) {
     this.win = win;
     this.kernelOrigin = kernelOrigin;
+    this.onUserInput = onUserInput;
+    this.now = now;
     this.entries = new Map();
     this.guarded = new Set();
     this.logins = new Map();
@@ -65,6 +75,9 @@ class BrowserViews {
     this.shown = "";
     this.keyboard = new KeyboardKeeper({ win });
     this.inputWake = new InputWake({ win });
+    // The agent's pointer is drawn on a separate transparent window, so it is
+    // visible to the person in real time and absent from every page capture.
+    this.virtualCursor = new VirtualCursor({ win });
     // A page whose renderer has sat untouched for sleepAfterMs is slept by the
     // sweep: a slept page keeps its entry and its targetId, so the kernel's
     // handle outlives the sleep.
@@ -78,10 +91,15 @@ class BrowserViews {
     // not put away a page shown since.
     this.placed = 0;
     win.on("resize", () => {
+      this.virtualCursor.sync();
       for (const [id, entry] of this.entries) {
         if (id !== this.shown && entry.view) this.putAway(entry.view);
       }
     });
+    win.on("move", () => this.virtualCursor.sync());
+    win.on("hide", () => this.virtualCursor.hide());
+    win.on("minimize", () => this.virtualCursor.hide());
+    win.on("closed", () => this.virtualCursor.destroy());
     // A page in a minimized window keeps its widget hidden, and a hidden widget
     // drops the input the agent sends it — the protocol call does not even
     // answer. Attaching the view again is what brings the widget back.
@@ -154,6 +172,8 @@ class BrowserViews {
       showing: false,
       dialog: false,
       closed: false,
+      lastUserPoint: null,
+      userWindows: new Map(),
     };
     // The burial of a target is the one thing the kernel is told of, so it
     // lives on the entry rather than on the view: a page that sleeps and wakes
@@ -163,6 +183,8 @@ class BrowserViews {
       entry.closed = true;
       this.entries.delete(targetId);
       clearTimeout(entry.returning);
+      for (const bucket of entry.userWindows?.values() || []) clearTimeout(bucket.timer);
+      entry.userWindows?.clear();
       if (entry.attached && !this.win.isDestroyed() && entry.view) this.win.contentView.removeChildView(entry.view);
       entry.attached = false;
       const contents = entry.view && entry.view.webContents;
@@ -243,6 +265,7 @@ class BrowserViews {
       entry.onEvent(method, params);
     });
     this.keyboard.watch(contents, () => Date.now() < entry.synthUntil);
+    this.watchUserInput(entry, contents, () => this.now() < entry.synthUntil);
     // The picker's key belongs to the page while the page holds the keyboard:
     // a press that went there never reaches the window's own page, so it is
     // taken here and the picker is started where the person is looking.
@@ -298,6 +321,9 @@ class BrowserViews {
     } catch (e) {
       return Promise.reject(e);
     }
+    // params are now in view coordinates at entry.at's own scale, the exact same
+    // basis as entry.at, so the overlay's tip lands on what the page received.
+    if (method === "Input.dispatchMouseEvent") this.virtualCursor.follow(entry, params);
     // A capture puts the page's emulation back without its scale.
     if (method === "Page.captureScreenshot") return this.command(entry, method, params).finally(() => void this.fit(entry, true));
     if (!method.startsWith("Input.")) return this.command(entry, method, params);
@@ -474,6 +500,7 @@ class BrowserViews {
     // already has is work for every one of those.
     if (this.shown === targetId && sameRect(entry.panel, at)) return;
     this.placed++;
+    if (this.shown !== targetId) this.virtualCursor.hide();
     for (const [id, other] of this.entries) {
       if (id !== targetId && other.view) this.putAway(other.view, other);
     }
@@ -539,6 +566,7 @@ class BrowserViews {
   }
 
   reattach() {
+    this.virtualCursor.sync();
     for (const [id, entry] of this.entries) {
       if (this.win.isDestroyed() || !entry.view || entry.view.webContents.isDestroyed() || !entry.attached) continue;
       this.win.contentView.removeChildView(entry.view);
@@ -598,6 +626,7 @@ class BrowserViews {
   hide() {
     this.placed++;
     this.shown = "";
+    this.virtualCursor.hide();
     for (const entry of this.entries.values()) {
       if (entry.view) this.putAway(entry.view, entry);
     }
@@ -847,6 +876,7 @@ class BrowserViews {
     const contents = entry.view.webContents;
     contents.on("did-start-navigation", (details) => {
       if (!details.isMainFrame || details.isSameDocument) return;
+      if (targetId === this.shown) this.virtualCursor.hide();
       this.report(targetId, null);
       this.leave(entry);
     });
@@ -945,7 +975,140 @@ class BrowserViews {
     }
     for (const id of [...this.logins.keys()]) this.answerLogin(id);
     for (const entry of [...this.entries.values()]) entry.close();
+    this.virtualCursor.destroy();
   }
+
+  // watchUserInput marks the half of before-input-event and input-event that
+  // came from the person rather than from the agent's debugger calls. The
+  // synthetic() predicate is the same one KeyboardKeeper uses: a CDP Input.*
+  // call holds synthUntil open for 250ms, and its own input-event is not ours.
+  watchUserInput(entry, contents, synthetic) {
+    contents.on("before-input-event", (_event, input) => {
+      if (!input || synthetic()) return;
+      const type = String(input.type || "");
+      if (type !== "keyDown" && type !== "rawKeyDown" && type !== "char") return;
+      const key = String(input.key || "");
+      if (!key) return;
+      this.userInput(entry, { action: "key", key, input });
+    });
+    contents.on("input-event", (_event, input) => {
+      if (!input || synthetic()) return;
+      const type = String(input.type || "");
+      const action = type === "mouseDown" || type === "touchStart"
+        ? "click"
+        : ["mouseMove", "mouseUp", "mouseWheel", "touchMove"].includes(type) ? "input" : "";
+      if (action) this.userInput(entry, { action, input });
+    });
+  }
+
+  // userInput turns a real interaction into one bounded frame for the kernel:
+  // the tab, the action, CSS-pixel coordinates on the same basis the model
+  // sends, a clipped description of the element under the pointer or focused,
+  // and a timestamp. Repeats inside USER_INPUT_MERGE_MS are merged.
+  userInput(entry, { action, key = "", input = {} }) {
+    if (!entry || entry.closed || !entry.at) return;
+    // The person took over the pointer: hide the agent's cursor immediately.
+    this.virtualCursor.hold();
+    const scale = entry.scale || 1;
+    const rawX = Number.isFinite(input?.x) ? input.x : entry.lastUserPoint?.x;
+    const rawY = Number.isFinite(input?.y) ? input.y : entry.lastUserPoint?.y;
+    if (Number.isFinite(rawX) && Number.isFinite(rawY)) entry.lastUserPoint = { x: rawX, y: rawY };
+    const x = Number.isFinite(rawX) ? Math.round(((rawX - entry.at.x) / scale) * 100) / 100 : null;
+    const y = Number.isFinite(rawY) ? Math.round(((rawY - entry.at.y) / scale) * 100) / 100 : null;
+    const payload = { tab: entry.targetId, action, x, y, element: null, at: this.now() };
+    if (key) payload.key = key;
+    const mergeKey = action === "key" ? `key:${key}` : action;
+    if (!entry.userWindows) entry.userWindows = new Map();
+    let bucket = entry.userWindows.get(mergeKey);
+    if (!bucket) {
+      bucket = { lastPost: -Infinity, lastPayload: null, pending: null, timer: null };
+      entry.userWindows.set(mergeKey, bucket);
+    }
+    const now = this.now();
+    if (now - bucket.lastPost >= USER_INPUT_MERGE_MS) {
+      bucket.lastPost = now;
+      bucket.lastPayload = payload;
+      void this.flushUserInput(entry, payload);
+      return;
+    }
+    bucket.pending = payload;
+    if (bucket.timer) clearTimeout(bucket.timer);
+    const wait = Math.max(10, USER_INPUT_MERGE_MS - (now - bucket.lastPost));
+    bucket.timer = setTimeout(() => {
+      bucket.timer = null;
+      const last = bucket.pending;
+      bucket.pending = null;
+      if (!last || sameUserInput(last, bucket.lastPayload)) return;
+      bucket.lastPost = this.now();
+      bucket.lastPayload = last;
+      void this.flushUserInput(entry, last);
+    }, wait);
+    if (typeof bucket.timer.unref === "function") bucket.timer.unref();
+  }
+
+  async flushUserInput(entry, payload) {
+    if (!entry || entry.closed || typeof this.onUserInput !== "function") return;
+    const element = await this.readUserElement(entry, payload.x, payload.y);
+    if (entry.closed) return;
+    this.onUserInput({ ...payload, element });
+  }
+
+  async readUserElement(entry, x, y) {
+    const contents = entry.view && entry.view.webContents;
+    if (!contents || contents.isDestroyed?.()) return null;
+    try {
+      const raw = await contents.executeJavaScriptInIsolatedWorld(PICK_WORLD, [{ code: userElementScript(x, y) }]);
+      return cleanUserElement(raw);
+    } catch {
+      return null;
+    }
+  }
+}
+
+function sameUserInput(a, b) {
+  return !!a && !!b && a.action === b.action && a.key === b.key && a.x === b.x && a.y === b.y;
+}
+
+// Read from the shell's own isolated world so a page script cannot forge the
+// answer. Only known strings are kept, and all of them are clipped.
+function userElementScript(x, y) {
+  const target = Number.isFinite(x) && Number.isFinite(y)
+    ? `document.elementFromPoint(${x}, ${y})`
+    : `document.activeElement`;
+  return `(() => {
+    const el = ${target};
+    if (!el || el.nodeType !== 1) return null;
+    const clip = (v, n) => typeof v === "string" ? v.slice(0, n) : "";
+    const attr = (name) => { try { return clip(el.getAttribute(name) || "", ${USER_ELEMENT_CLIP}); } catch { return ""; } };
+    const tag = clip(String(el.tagName || "").toLowerCase(), 60);
+    const parts = [tag];
+    if (el.id) parts.push("#" + clip(String(el.id), 60));
+    if (typeof el.className === "string") {
+      const cls = el.className.trim().split(/\\s+/).filter(Boolean).slice(0, 3).join(".");
+      if (cls) parts.push("." + clip(cls, 60));
+    }
+    const value = (typeof el.value === "string" || typeof el.value === "number") ? String(el.value) : "";
+    return {
+      tag,
+      "aria-label": attr("aria-label"),
+      role: attr("role"),
+      name: attr("name"),
+      placeholder: attr("placeholder"),
+      text: clip((el.innerText || el.textContent || "").trim(), ${USER_ELEMENT_CLIP}),
+      value: clip(value, ${USER_ELEMENT_CLIP}),
+      selector: clip(parts.join(""), ${USER_SELECTOR_CLIP}),
+    };
+  })()`;
+}
+
+function cleanUserElement(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const out = {};
+  for (const field of USER_ELEMENT_FIELDS) {
+    if (typeof raw[field] !== "string") continue;
+    out[field] = clip(raw[field], field === "selector" ? USER_SELECTOR_CLIP : USER_ELEMENT_CLIP);
+  }
+  return Object.keys(out).length ? out : null;
 }
 
 function hostOf(raw) {
@@ -1016,4 +1179,14 @@ function validRect(rect) {
   return rect && [rect.x, rect.y, rect.width, rect.height].every(Number.isFinite) && rect.width > 0 && rect.height > 0;
 }
 
-module.exports = { BrowserViews, AGENT_VIEWPORT, LEAVE_LIMIT_MS, placement, scaleInput };
+module.exports = {
+  BrowserViews,
+  AGENT_VIEWPORT,
+  LEAVE_LIMIT_MS,
+  USER_INPUT_MERGE_MS,
+  placement,
+  scaleInput,
+  userElementScript,
+  cleanUserElement,
+  sameUserInput,
+};

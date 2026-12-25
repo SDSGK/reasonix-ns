@@ -33,6 +33,7 @@ func (h *Hub) registerTreeRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /tree/events/replay", h.treeEventsReplay)
 	mux.HandleFunc("POST /tree/workspaces", h.addWorkspace)
 	mux.HandleFunc("POST /tree/workspaces/extra-roots", h.editProjectExtraRoots)
+	mux.HandleFunc("POST /tree/workspaces/swap-primary", h.editProjectPrimarySwap)
 	mux.HandleFunc("POST /tree/workspaces/remove", h.removeWorkspace)
 	mux.HandleFunc("POST /tree/workspaces/move", h.moveWorkspace)
 	mux.HandleFunc("GET /tree/workspaces/wiki", h.workspaceWiki)

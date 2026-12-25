@@ -215,6 +215,8 @@ export function GalaxyHome(props: GalaxyHomeProps) {
       />
       <div className="studio-galaxy-vignette" aria-hidden="true" />
 
+      {/* Centered wordmark floats above the star field; the top HUD below it
+          owns only search and zoom, so the left rail keeps its full width. */}
       <aside className="studio-galaxy-dock" aria-label={t("快捷栏")}>
         {!dockOpen ? (
           <button type="button" className="studio-galaxy-dock-toggle" title={t("展开快捷栏")} onClick={() => setDockOpen(true)}>
@@ -267,17 +269,6 @@ export function GalaxyHome(props: GalaxyHomeProps) {
       </aside>
 
       <header className="studio-galaxy-hud studio-galaxy-hud-top">
-        <div className="studio-galaxy-brand">
-          <span className="studio-galaxy-mark" aria-hidden="true">✦</span>
-          <div>
-            <div className="studio-galaxy-name">PROJECT <span>{t("星图")}</span></div>
-            <div className="studio-galaxy-sub" data-testid="galaxy-hud">
-              {t("母港")} <b data-testid="galaxy-home-count">{home.length}</b> {t("· 在轨")} <b data-testid="galaxy-orbit-count">{orbit.length}</b> {t("· 累计")} <b data-testid="galaxy-total-count">{totalUses}</b>
-              {orbit.length > 0 && <i className="studio-galaxy-live" aria-hidden="true" />}
-            </div>
-          </div>
-        </div>
-
         <div className="studio-galaxy-search">
           <input
             type="search"

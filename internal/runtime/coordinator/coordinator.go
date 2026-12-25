@@ -3,6 +3,7 @@ package coordinator
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"reasonix/internal/runtime/agent"
 	"reasonix/internal/state/sessionstore"
 	"strings"
@@ -327,6 +328,11 @@ func (c *Coordinator) Run(ctx context.Context, input string) error {
 	// that resets on a start.
 	if _, hosted := agent.HostTurnBoundaryFrom(ctx); !hosted {
 		c.sink.Emit(event.Event{Kind: event.TurnStarted, ModelRef: c.executor.ModelRef()})
+	}
+	// Fold a long conversation before the turn's first model call; sampling
+	// still handles overflow if this best-effort prepare cannot free anything.
+	if err := c.executor.PrepareContext(ctx); err != nil {
+		slog.Warn("coordinator: turn-start context prepare", "err", err)
 	}
 	// A turn starts owing nothing to the last one's plan; deliverPlan installs
 	// this turn's plan only once the executor is actually about to run it.

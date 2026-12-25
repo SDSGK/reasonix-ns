@@ -7,39 +7,145 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
 // ExternalService is a process listening on a TCP port from inside a project
 // directory. It was started outside the console (a terminal, an IDE, a script),
 // so there is no process.json; the galaxy still needs to show it as running.
+// Dir is the listening PID's cwd, which is the authoritative owner of Port.
 type ExternalService struct {
 	Dir  string
 	PID  int
 	Port int
 }
 
+const (
+	externalProbeTimeout = 1500 * time.Millisecond
+	externalCacheTTL     = 600 * time.Millisecond
+	externalMaxWorkers   = 12
+)
+
+type externalListener struct {
+	pid  int
+	port int
+}
+
+// externalProbe injects the two lsof probes so tests can exercise attribution
+// and concurrency without spawning real processes.
+type externalProbe struct {
+	listeners func(context.Context) ([]byte, error)
+	cwd       func(context.Context, int) (string, error)
+	home      string
+	workers   int
+}
+
+var (
+	externalCacheMu  sync.Mutex
+	externalCached   []ExternalService
+	externalCachedAt time.Time
+)
+
 // DiscoverExternalServices finds processes listening on TCP whose working
 // directory looks like a project. Best effort: every probe is bounded and
 // unreadable processes are skipped. Only directories under the user's home
 // are considered so system daemons never appear on the star map.
+// A short cache absorbs event-driven reload bursts without outliving a poll.
 func DiscoverExternalServices() []ExternalService {
-	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+	externalCacheMu.Lock()
+	if externalCachedAt.IsZero() || time.Since(externalCachedAt) > externalCacheTTL {
+		externalCacheMu.Unlock()
+		services := discoverExternalServices(externalProbe{
+			listeners: func(ctx context.Context) ([]byte, error) {
+				return exec.CommandContext(ctx, "lsof", "-nP", "-iTCP", "-sTCP:LISTEN", "-Fpcn").Output()
+			},
+			cwd:     processWorkingDir,
+			workers: externalMaxWorkers,
+		})
+		externalCacheMu.Lock()
+		externalCached = services
+		externalCachedAt = time.Now()
+	}
+	out := externalCached
+	externalCacheMu.Unlock()
+	return append([]ExternalService(nil), out...)
+}
+
+func discoverExternalServices(probe externalProbe) []ExternalService {
+	if probe.listeners == nil || probe.cwd == nil {
+		return nil
+	}
+	home := probe.home
+	if home == "" {
+		var err error
+		home, err = os.UserHomeDir()
+		if err != nil || home == "" {
+			return nil
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), externalProbeTimeout)
 	defer cancel()
-	// -Fpcn prints one field per line: p<pid>, c<cmd>, n<endpoint>.
-	out, err := exec.CommandContext(ctx, "lsof", "-nP", "-iTCP", "-sTCP:LISTEN", "-Fpcn").Output()
+	out, err := probe.listeners(ctx)
 	if err != nil {
 		return nil
 	}
-	home, err := os.UserHomeDir()
-	if err != nil || home == "" {
+	listeners := parseExternalListeners(out)
+	if len(listeners) == 0 {
 		return nil
 	}
-	type listener struct {
-		pid  int
-		port int
+	pids := make([]int, 0, len(listeners))
+	pidSeen := map[int]bool{}
+	for _, l := range listeners {
+		if !pidSeen[l.pid] {
+			pidSeen[l.pid] = true
+			pids = append(pids, l.pid)
+		}
 	}
-	var listeners []listener
+	cwds := make(map[int]string, len(pids))
+	var mu sync.Mutex
+	workers := probe.workers
+	if workers <= 0 || workers > len(pids) {
+		workers = len(pids)
+	}
+	sem := make(chan struct{}, workers)
+	var wg sync.WaitGroup
+	for _, pid := range pids {
+		wg.Add(1)
+		sem <- struct{}{}
+		go func(pid int) {
+			defer wg.Done()
+			defer func() { <-sem }()
+			cwd, err := probe.cwd(ctx, pid)
+			if err == nil && cwd != "" {
+				mu.Lock()
+				cwds[pid] = cwd
+				mu.Unlock()
+			}
+		}(pid)
+	}
+	wg.Wait()
+
+	seen := map[string]bool{}
+	services := make([]ExternalService, 0)
+	for _, l := range listeners {
+		cwd := cwds[l.pid]
+		if cwd == "" || !strings.HasPrefix(cwd, home+string(os.PathSeparator)) || seen[cwd] {
+			continue
+		}
+		if !looksLikeProject(cwd) {
+			continue
+		}
+		seen[cwd] = true
+		services = append(services, ExternalService{Dir: cwd, PID: l.pid, Port: l.port})
+	}
+	return services
+}
+
+// parseExternalListeners reads lsof -Fpcn output into unique (pid, port) pairs.
+func parseExternalListeners(out []byte) []externalListener {
+	var listeners []externalListener
+	seen := map[externalListener]bool{}
 	pid := 0
 	for line := range strings.SplitSeq(string(out), "\n") {
 		if len(line) < 2 {
@@ -49,7 +155,7 @@ func DiscoverExternalServices() []ExternalService {
 		case 'p':
 			pid, _ = strconv.Atoi(line[1:])
 		case 'n':
-			if pid <= 0 || !strings.HasPrefix(line, "n") {
+			if pid <= 0 {
 				continue
 			}
 			// n*:8080 or n127.0.0.1:8080 or n[::1]:8080
@@ -62,26 +168,14 @@ func DiscoverExternalServices() []ExternalService {
 			if err != nil || port <= 0 {
 				continue
 			}
-			listeners = append(listeners, listener{pid: pid, port: port})
+			l := externalListener{pid: pid, port: port}
+			if !seen[l] {
+				seen[l] = true
+				listeners = append(listeners, l)
+			}
 		}
 	}
-	seen := map[string]bool{}
-	var services []ExternalService
-	for _, l := range listeners {
-		cwd, err := processWorkingDir(ctx, l.pid)
-		if err != nil || cwd == "" || !strings.HasPrefix(cwd, home+string(os.PathSeparator)) {
-			continue
-		}
-		if seen[cwd] {
-			continue
-		}
-		if !looksLikeProject(cwd) {
-			continue
-		}
-		seen[cwd] = true
-		services = append(services, ExternalService{Dir: cwd, PID: l.pid, Port: l.port})
-	}
-	return services
+	return listeners
 }
 
 // processWorkingDir reads a process's cwd with lsof (macOS/BSD). Linux uses
