@@ -110,7 +110,6 @@ export function chooseFpsTier(avgMs: number, current: FpsTier, cap: FpsTier = 60
   const next: FpsTier = current === 15 ? 30 : 60;
   return current < cap && avgMs < FPS_BUDGET_MS[next] * 0.5 && (gapMs <= 0 || gapMs < FPS_BUDGET_MS[next] * 1.3) ? next : current;
 }
-
 function layoutOf(stars: Star[], portrait: boolean): Layout {
   const total = stars.reduce((s, p) => s + p.uses, 0);
   const homeR = HOME_MIN + (HOME_MAX - HOME_MIN) * (1 - Math.exp(-(total / HOME_NAMES.length) / GROWTH));
@@ -140,7 +139,8 @@ class Engine {
   private stars = new Map<string, Star>(); private order: Star[] = []; private slots: Star[] = []; private waves: Wave[] = [];
   private layout: Layout = layoutOf([], false); private layoutView: Layout = cloneLayout(this.layout);
   private bounds: Bounds = boundsOf(this.layout); private boundsView: Bounds = boundsOf(this.layoutView);
-  private layoutInit = false; private time = 0; private zoom = 1; private zoomGoal = 1; private panX = 0; private panY = 0;
+  private layoutInit = false; private layoutSettled = false; private viewSettling = true;
+  private time = 0; private zoom = 1; private zoomGoal = 1; private panX = 0; private panY = 0;
   private followId: string | null = null;
   private focusTween: { fromZoom: number; fromPan: Vec; elapsed: number; dur: number } | null = null;
   private w = 1; private h = 1; private dpr = 1; private last = 0; private raf = 0;
@@ -158,7 +158,6 @@ class Engine {
   private backdrop: HTMLCanvasElement | null = null; private backdropKey = "";
   private orbCaches = createOrbSpriteCaches(); private haze = new Map<string, HTMLCanvasElement>();
   private coreSprites = new Map<string, HTMLCanvasElement>();
-
   constructor(
     private readonly canvas: HTMLCanvasElement,
     private readonly ctx: CanvasRenderingContext2D,
@@ -354,7 +353,6 @@ class Engine {
     this.orbitCount = this.slots.filter((s) => s.target === "orbit").length;
     this.invalidate();
   }
-
   /** Moons occupy no slot of their own: they orbit their host's live position,
    *  so a host launch/recall carries its satellites along automatically. */
   private placeSatellites() {
@@ -535,6 +533,8 @@ class Engine {
   /** Two separate movement layers: short-lived particles emitted while moving,
    *  and a sparse world-space track that lingers for 60 s before fading out. */
   private emitMotion(dt: number) {
+    // Initial layout/slot easing is camera settling, not a real star flight.
+    if (this.viewSettling) { for (const s of this.order) { s.lastPos = { ...s.pos }; s.track = []; s.trackDist = 0; } this.particles = []; return; }
     let total = 0;
     for (const s of this.order) total += s.track.length;
     for (const s of this.order) {
@@ -593,6 +593,7 @@ class Engine {
       const settled = near(V.orbit.x, T.orbit.x) && near(V.orbit.y, T.orbit.y) &&
         near(V.homeR, T.homeR) && near(V.orbitR, T.orbitR) &&
         V.homes.every((h, i) => near(h.x, T.homes[i].x) && near(h.y, T.homes[i].y));
+      this.layoutSettled = settled;
       V.arms = T.arms; V.twist = T.twist; V.squash = T.squash;
       V.orbitTilt = T.orbitTilt; V.homeTilt = T.homeTilt; V.portrait = T.portrait;
       V.orbit.x = settled ? T.orbit.x : V.orbit.x + (T.orbit.x - V.orbit.x) * blend;
@@ -619,6 +620,11 @@ class Engine {
         s.homeU += dU * slotBlend;
         active = true;
       }
+    }
+    if (this.viewSettling && this.layoutSettled && this.slots.every((s) =>
+      Math.abs(angleDelta(s.phase, s.phaseGoal)) + Math.abs(s.ringGoal - s.ring) +
+      Math.abs(angleDelta(s.homeAngle, s.homeAngleGoal)) + Math.abs(s.homeUGoal - s.homeU) < 1e-3)) {
+      this.viewSettling = false; for (const s of this.order) { s.lastPos = { ...s.pos }; s.track = []; }
     }
     for (const s of this.order) {
       if (s.flying) {
@@ -735,7 +741,6 @@ class Engine {
     if (!this.reduced && !document.hidden) this.invalidate();
     else if (active && !this.reduced) this.invalidate();
   };
-
   /** Blend into the destination hue only near that galaxy, over 0.8s. */
   private advanceBodyColors(dt: number) {
     for (const s of this.stars.values()) {
@@ -748,7 +753,6 @@ class Engine {
       if (s.bodyBlend >= 1) this.invalidate();
     }
   }
-
   private backdropMargin() {
     return Math.max(140, Math.round(Math.max(this.w, this.h) * 0.24));
   }
@@ -782,7 +786,6 @@ class Engine {
     }
     this.backdrop = c;
   }
-
   private drawField() {
     const c = this.ctx, P = this.palette, t = this.time;
     c.fillStyle = P.dust;
@@ -798,7 +801,6 @@ class Engine {
     }
     c.globalAlpha = 1;
   }
-
   private hazeSprite(which: "home" | "orbit", port = 0): HTMLCanvasElement {
     const L = this.layout, P = this.palette, D = domainOf(which, port);
     const R = Math.round(which === "home" ? L.homeR : L.orbitR);
@@ -836,7 +838,6 @@ class Engine {
     for (let cap = 0; cap < this.slots.length; rings++) cap += ORBIT_FIRST + ORBIT_STEP * rings;
     return Math.max(1, rings);
   }
-
   private starColor(s: Star): string {
     const P = this.palette;
     if (s.state === "conflict") return P.bad;
@@ -846,7 +847,6 @@ class Engine {
     if (s.color === "webroot") return WEBROOT_STAR;
     return P.other;
   }
-
   private drawGalaxy(which: "home" | "orbit", port = 0) {
     const c = this.ctx, P = this.palette, L = this.layoutView, k = this.k(), D = domainOf(which, port);
     const center = which === "home" ? this.homeCenter(port) : L.orbit;
