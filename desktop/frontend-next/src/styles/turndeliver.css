@@ -27,7 +27,7 @@
    data-plan flag, which stays set while the strip yields to a visible plan
    card or a pending question. Without this, the change card hangs in mid-air
    once the strip disappears. */
-.compose:has(> .studio-todo) .turndeliver { bottom: calc(100% + 41px); }
+.compose:has(> .studio-todo) .turndeliver { bottom: calc(100% + 40px); }
 /* An expanded plan or a live notice owns the space above the composer; hide
    the floating change card so it covers neither. It returns once they clear. */
 .compose:has(> .studio-todo[data-open]) .turndeliver,
@@ -40,7 +40,7 @@ body:has(.toasts) .turndeliver { display: none; }
    rather than two rounded cards with a gap between them. */
 .compose:has(> .turndeliver) .studio-todo {
   border-radius: 0 0 var(--r-md) var(--r-md);
-  border-top: 0;
+  border-top: 0; box-shadow: none;
 }
 .compose:has(> .turndeliver):not(:has(> .studio-todo)) {
   border-radius: 0 0 var(--r-lg) var(--r-lg);

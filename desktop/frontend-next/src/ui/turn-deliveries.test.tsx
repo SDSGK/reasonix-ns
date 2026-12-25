@@ -167,6 +167,7 @@ describe("floating change card vs expanded plan and notices", () => {
     const css = cssMap["../styles/turndeliver.css"]!;
     expect(css).toMatch(/\.compose:has\(> \.studio-todo\[data-open\]\) \.turndeliver,\s*\.compose:has\(> \.composenotes:not\(:empty\)\) \.turndeliver,\s*body:has\(\.toasts\) \.turndeliver \{ display: none; \}/);
     expect(css).toMatch(/\.compose:has\(> \.studio-todo\[data-open\]\) \.studio-todo \{ border-top:/);
+    expect(css).toMatch(/\.compose:has\(> \.studio-todo\) \.turndeliver \{ bottom: calc\(100% \+ 40px\); \}/);
     const notes = import.meta.glob("../design/notices.css", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
     expect(notes["../design/notices.css"]!).toMatch(/\.composenotes \{[^}]*z-index: 12;/);
   });
