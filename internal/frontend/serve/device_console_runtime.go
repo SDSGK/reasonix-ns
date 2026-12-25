@@ -271,26 +271,39 @@ func (k *kernelConsoleRuntime) InspectDirs(dirs []string) []console.Project {
 			p.Port, p.URL, p.Metrics = livePort, liveURL, liveMetrics
 		}
 	}
-	for _, dir := range dirs {
-		p, err := console.InspectProject(dir, k.store.Root())
-		if err != nil {
-			continue
-		}
-		applySaved(&p)
-		k.workspaceDirsMu.Lock()
-		if k.workspaceDirs == nil {
-			k.workspaceDirs = map[string]string{}
-		}
-		k.workspaceDirs[p.ID] = p.Dir
-		k.workspaceDirsMu.Unlock()
-		out = append(out, p)
-		// A workspace is often a small monorepo. Surface its runnable child
-		// folders as their own stars so front end / back end / client can be
-		// launched and classified separately.
-		for _, child := range console.InspectWorkspaceChildren(dir, k.store.Root()) {
-			applySaved(&child)
-			out = append(out, child)
-		}
+	// Inspecting a directory probes its port, process and children; on Windows
+	// each probe is an external command. Bound concurrency and keep input order.
+	results := make([][]console.Project, len(dirs))
+	sem := make(chan struct{}, 6)
+	var wg sync.WaitGroup
+	for i, dir := range dirs {
+		wg.Add(1)
+		sem <- struct{}{}
+		go func(i int, dir string) {
+			defer wg.Done()
+			defer func() { <-sem }()
+			p, err := console.InspectProject(dir, k.store.Root())
+			if err != nil {
+				return
+			}
+			applySaved(&p)
+			k.workspaceDirsMu.Lock()
+			if k.workspaceDirs == nil {
+				k.workspaceDirs = map[string]string{}
+			}
+			k.workspaceDirs[p.ID] = p.Dir
+			k.workspaceDirsMu.Unlock()
+			list := []console.Project{p}
+			for _, child := range console.InspectWorkspaceChildren(dir, k.store.Root()) {
+				applySaved(&child)
+				list = append(list, child)
+			}
+			results[i] = list
+		}(i, dir)
+	}
+	wg.Wait()
+	for _, list := range results {
+		out = append(out, list...)
 	}
 	return out
 }

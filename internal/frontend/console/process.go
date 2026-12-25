@@ -572,11 +572,11 @@ func PortOwners(port int) ([]int, error) {
 		return nil, fmt.Errorf("console: port out of range: %d", port)
 	}
 	if runtime.GOOS == "windows" {
-		out, err := exec.Command("netstat", "-ano").Output()
+		owners, err := windowsPortOwners(port)
 		if err != nil {
 			return nil, fmt.Errorf("console: netstat: %w", err)
 		}
-		return procParseNetstatListening(string(out), port), nil
+		return owners, nil
 	}
 	out, err := exec.Command("lsof", "-nP", "-iTCP:"+strconv.Itoa(port), "-sTCP:LISTEN", "-t").Output()
 	if err != nil {
@@ -623,8 +623,7 @@ func procAlive(pid int) bool {
 		return false
 	}
 	if runtime.GOOS == "windows" {
-		out, err := exec.Command("tasklist", "/FI", fmt.Sprintf("PID eq %d", pid), "/NH").Output()
-		return err == nil && strings.Contains(string(out), strconv.Itoa(pid))
+		return windowsProcAlive(pid)
 	}
 	return exec.Command("kill", "-0", strconv.Itoa(pid)).Run() == nil
 }

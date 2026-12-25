@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -64,8 +65,12 @@ func InspectProject(dir, runtimeRoot string) (Project, error) {
 	if alive {
 		p.Status = Status{State: StateRunning, Listening: port > 0, Since: since, ExternalMatch: externalMatch}
 		p.Status.PID = &showPID
-		if m, merr := SampleMetrics(showPID, p.Type); merr == nil {
-			p.Metrics = m
+		// On Windows SampleMetrics launches PowerShell CIM per project (1–3s);
+		// the detail/logs view polls /console/metrics instead.
+		if runtime.GOOS != "windows" {
+			if m, merr := SampleMetrics(showPID, p.Type); merr == nil {
+				p.Metrics = m
+			}
 		}
 	} else {
 		p.Status = Status{State: StateStopped}
