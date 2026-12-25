@@ -4055,16 +4055,15 @@ async function exitShellRig({ projects = [], jobs = { panes: 0, unknown: 0 }, an
   const origin = `http://127.0.0.1:${server.address().port}`;
   const host = path.join(stateHome, "fake-host.js");
   const pidFile = path.join(stateHome, "host.pid");
-  fs.writeFileSync(
-    host,
-    [
-      "#!/usr/bin/env node",
-      `console.log(${JSON.stringify(JSON.stringify({ version: 1, origin, token }))});`,
-      `require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));`,
-      "setInterval(() => {}, 1000);",
-    ].join("\n"),
-    { mode: 0o755 },
-  );
+  // Windows cannot spawn a .js shebang directly; route the stand-in kernel
+  // through node -e while leaving main.js's own host.start path untouched.
+  const hostScript = [
+    `console.log(${JSON.stringify(JSON.stringify({ version: 1, origin, token }))});`,
+    `require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));`,
+    "setInterval(() => {}, 1000);",
+  ].join("\n");
+  const hostModule = require("../src/host.js");
+  const realStart = hostModule.start;
   const primary = { workArea: { x: 0, y: 0, width: 1440, height: 900 }, workAreaSize: { width: 1440, height: 900 }, scaleFactor: 1 };
   class FakeWindow extends EventEmitter {
     constructor() {
@@ -4156,10 +4155,13 @@ async function exitShellRig({ projects = [], jobs = { panes: 0, unknown: 0 }, an
   };
   Object.assign(process.env, { REASONIX_STUDIO_HOST: host, REASONIX_STATE_HOME: stateHome, REASONIX_OZONE_PLATFORM: "linux" });
   delete process.env.REASONIX_HOME;
+  hostModule.start = (binary, args, opts) =>
+    binary === host ? realStart(process.execPath, ["-e", hostScript], opts) : realStart(binary, args, opts);
   try {
     delete require.cache[main];
     require(main);
   } finally {
+    hostModule.start = realStart;
     delete require.cache[main];
   }
   const restoreEnv = () => {
