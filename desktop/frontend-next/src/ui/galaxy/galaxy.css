@@ -48,37 +48,38 @@
 .studio-galaxy-hud-top { top: 0; align-items: center; }
 .studio-galaxy-hud-bottom { bottom: 0; justify-content: center; }
 
-/* Local-serif display stack: no network font request, consistent CJK/Latin
-   fallback across macOS, Windows and Linux. */
+/* Mono display lockup with the opening scene's gold-to-blue luminescence. */
 .studio-galaxy-name {
-  font-family: "Iowan Old Style", "Palatino Linotype", Palatino, "Songti SC", "STSong",
-    "Noto Serif CJK SC", "Source Han Serif SC", "Noto Sans SC var", Georgia, serif;
+  font-family: var(--mono), ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: clamp(28px, 4.2cqw, 44px);
-  font-weight: 700;
+  font-weight: var(--w-med, 600);
   line-height: 1.15;
-  letter-spacing: .18em;
-  padding-left: .18em;
-  background-image: linear-gradient(100deg, var(--net-ink), var(--accent-ink) 50%, var(--net-ink));
-  background-size: 200% 100%;
+  letter-spacing: .24em;
+  padding-left: .24em;
+  text-transform: uppercase;
+  background-image: linear-gradient(100deg, #f7dca3 0%, #ffffff 26%, #9cc8ff 52%, #f7dca3 78%, #ffffff 100%);
+  background-size: 220% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 2px 12px color-mix(in srgb, var(--page) 90%, transparent))
-    drop-shadow(0 0 18px color-mix(in srgb, var(--net) 45%, transparent));
+  filter: drop-shadow(0 0 10px color-mix(in srgb, var(--net, #3a86ff) 55%, transparent))
+    drop-shadow(0 0 3px color-mix(in srgb, #f7d68a 35%, transparent));
   animation: galaxy-logo-shimmer 7s ease-in-out infinite alternate,
-    galaxy-logo-float 5.5s ease-in-out infinite,
-    galaxy-logo-glow 4.2s ease-in-out infinite;
+    galaxy-logo-bloom 5.5s ease-in-out infinite;
   white-space: nowrap;
 }
 .studio-galaxy-name span {
-  font-style: italic;
-  letter-spacing: .08em;
-  background-image: linear-gradient(100deg, var(--accent-ink), var(--net-ink) 55%, var(--accent-ink));
-  background-size: 200% 100%;
+  font-weight: var(--w-semi, 700);
+  letter-spacing: .12em;
+  background-image: linear-gradient(100deg, #9cc8ff 0%, #fff6dc 48%, #9cc8ff 100%);
+  background-size: 220% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
   animation: galaxy-logo-shimmer 7s ease-in-out infinite alternate-reverse;
+}
+.studio-galaxy-view[data-entering] .studio-galaxy-view-brand .studio-galaxy-name {
+  animation: galaxy-logo-arrive .9s var(--ease-out, ease-out) .2s both;
 }
 @supports not (background-clip: text) {
   .studio-galaxy-name, .studio-galaxy-name span { color: var(--text); }
@@ -423,19 +424,18 @@
   from { background-position: 0% 50%; }
   to { background-position: 100% 50%; }
 }
-@keyframes galaxy-logo-float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-2px); }
+@keyframes galaxy-logo-arrive {
+  from { opacity: 0; transform: translateY(10px) scale(.96); filter: blur(6px) }
+  to { opacity: 1; transform: none; filter: none }
 }
-@keyframes galaxy-logo-glow {
+@keyframes galaxy-logo-bloom {
   0%, 100% {
-    filter: drop-shadow(0 2px 12px color-mix(in srgb, var(--page) 90%, transparent))
-      drop-shadow(0 0 14px color-mix(in srgb, var(--net) 40%, transparent));
+    filter: drop-shadow(0 0 10px color-mix(in srgb, var(--net, #3a86ff) 55%, transparent))
+      drop-shadow(0 0 3px color-mix(in srgb, #f7d68a 35%, transparent));
   }
-  50% {
-    filter: drop-shadow(0 2px 12px color-mix(in srgb, var(--page) 90%, transparent))
-      drop-shadow(0 0 28px color-mix(in srgb, var(--net) 75%, transparent))
-      drop-shadow(0 0 10px color-mix(in srgb, var(--accent-ink, #e8c27a) 55%, transparent));
+  42% {
+    filter: drop-shadow(0 0 24px color-mix(in srgb, var(--net, #3a86ff) 85%, transparent))
+      drop-shadow(0 0 12px color-mix(in srgb, #f7d68a 70%, transparent)) brightness(1.15);
   }
 }
 .studio-galaxy-view[data-entering] .studio-galaxy-brand {

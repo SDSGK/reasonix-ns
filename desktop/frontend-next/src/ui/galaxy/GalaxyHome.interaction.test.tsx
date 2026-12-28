@@ -83,16 +83,18 @@ describe("the centered artistic wordmark", () => {
     expect(screen.getByTestId("galaxy-search-count").textContent).toBe("1 / 2");
   });
 
-  it("renders the wordmark with local display fonts, gradient and glow", () => {
+  it("renders the wordmark with local mono display font, gold-blue gradient and glow", () => {
     const nameRule = rule(".studio-galaxy-name");
-    expect(nameRule).toMatch(/font-family:[\s\S]*?"Songti SC"/);
-    expect(nameRule).toMatch(/font-family:[\s\S]*?Georgia/);
+    expect(nameRule).toMatch(/font-family:\s*var\(--mono\)/);
     expect(nameRule).toMatch(/background-clip:\s*text/);
-    expect(nameRule).toMatch(/letter-spacing:\s*\.18em/);
+    expect(nameRule).toMatch(/letter-spacing:\s*\.24em/);
     expect(nameRule).toMatch(/galaxy-logo-shimmer/);
-    expect(nameRule).toMatch(/var\(--net-ink\)/);
-    expect(nameRule).toMatch(/var\(--accent-ink\)/);
+    expect(nameRule).toMatch(/galaxy-logo-bloom/);
+    expect(nameRule).toMatch(/#f7dca3/);
+    expect(nameRule).toMatch(/#9cc8ff/);
     expect(galaxyCss).toMatch(/@keyframes galaxy-logo-shimmer/);
+    expect(galaxyCss).toMatch(/@keyframes galaxy-logo-arrive/);
+    expect(galaxyCss).toMatch(/@keyframes galaxy-logo-bloom/);
     expect(galaxyCss).not.toMatch(/@import|fonts\.googleapis/);
   });
 });

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ZOOM_MAX, ZOOM_MIN, anchorPan, clampZoom, focusTargetZoom, FOCUS_ZOOM } from "./galaxy-zoom";
 import { RECALL_PULSE_DUR, burstRecallParticles, recallPush, recallRing, type RecallPulse } from "./galaxy-pulse";
 import type { MotionParticle } from "./canvasMath";
+import { backdropParallax } from "./galaxy-camera";
 
 describe("mouse-anchored zoom", () => {
   it("bounds zoom between 155% and 2000%", () => {
@@ -34,6 +35,14 @@ describe("mouse-anchored zoom", () => {
   it("ignores invalid scale ratios", () => {
     const pan = { x: 12, y: 34 };
     expect(anchorPan(pan, { x: 10, y: 10 }, { cx: 0, cy: 0 }, 0, 1)).toEqual(pan);
+  });
+});
+
+describe("backdrop parallax", () => {
+  it("moves the starfield in the same direction as the drag, just slower", () => {
+    expect(backdropParallax(-100, -80, 400)).toEqual({ x: -22, y: -17.6 });
+    expect(backdropParallax(100, 80, 400)).toEqual({ x: 22, y: 17.6 });
+    expect(backdropParallax(10000, -10000, 400)).toEqual({ x: 240, y: -240 });
   });
 });
 

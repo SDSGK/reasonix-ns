@@ -9,7 +9,7 @@ import { domainHarmony, domainOf } from "./palette";
 import { FOCUS_ZOOM, ZOOM_FIT_CAP, ZOOM_MIN, anchorPan, clampZoom, focusTargetZoom } from "./galaxy-zoom";
 export { FOCUS_ZOOM };
 import { RECALL_PULSE_DUR, burstRecallParticles, drawRecallPulse, recallPush, type RecallPulse } from "./galaxy-pulse";
-import { boundsOf, chooseFpsTier, cloneLayout, focusEase, layoutOf, type Bounds, type FpsTier, type Layout } from "./galaxy-camera";
+import { backdropParallax, boundsOf, chooseFpsTier, cloneLayout, focusEase, layoutOf, type Bounds, type FpsTier, type Layout } from "./galaxy-camera";
 export { focusEase, chooseFpsTier, type FpsTier };
 export interface GalaxyCanvasHandle {
   zoomBy: (factor: number) => void;
@@ -1044,8 +1044,7 @@ class Engine {
     if (this.backdrop) {
       const M = this.backdropMargin();
       const dx = this.reduced ? 0 : Math.sin(this.time * 0.05) * 14, dy = this.reduced ? 0 : Math.cos(this.time * 0.037) * 10;
-      const px = clamp(-this.panX * 0.22, -M * 0.6, M * 0.6);
-      const py = clamp(-this.panY * 0.22, -M * 0.6, M * 0.6);
+      const { x: px, y: py } = backdropParallax(this.panX, this.panY, M);
       c.drawImage(this.backdrop, px + dx - M, py + dy - M, this.w + M * 2, this.h + M * 2);
     }
     this.drawField();

@@ -199,6 +199,8 @@ export const EN_GALAXY: Record<string, string> = {
   "已抵达最高等级。": "Max tier reached.",
   "{p0} 趋势": "{p0} trend",
   "端口未分配": "Port unassigned",
+  "卫星目录": "Satellite folders",
+  "端口冲突": "Port conflicts",
   "重启：源码有更新时会自动先快速编译": "Restart: quick-builds first when sources changed",
   "启动：缺少产物或源码有更新时自动先快速编译": "Launch: quick-builds first when artifacts are missing or sources changed",
   "重启与编译": "Restart and build",

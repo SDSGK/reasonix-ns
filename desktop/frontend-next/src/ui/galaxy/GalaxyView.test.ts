@@ -318,9 +318,27 @@ describe("galaxy top bar", () => {
     expect(active).toMatch(/box-shadow/);
     expect(active).toMatch(/font-weight:\s*600/);
     const galaxyCss = styles["./galaxy.css"]!;
-    expect(galaxyCss).toMatch(/@keyframes galaxy-logo-float/);
-    expect(galaxyCss).toMatch(/@keyframes galaxy-logo-glow/);
-    expect(galaxyCss).toMatch(/galaxy-logo-shimmer[\s\S]*galaxy-logo-float[\s\S]*galaxy-logo-glow/);
+    expect(galaxyCss).toMatch(/@keyframes galaxy-logo-arrive/);
+    expect(galaxyCss).toMatch(/@keyframes galaxy-logo-bloom/);
+    expect(galaxyCss).toMatch(/galaxy-logo-shimmer[\s\S]*galaxy-logo-bloom/);
+    expect(galaxyCss).toMatch(/data-entering[\s\S]*galaxy-logo-arrive/);
+  });
+});
+
+describe("captain manual statistics", () => {
+  it("reports real project, group, running, launch, satellite and conflict counts", async () => {
+    const port = fakePort({
+      listProjects: vi.fn(async () => ({ projects: [
+        star("a", "/work/a", { group: "front", status: { state: "running", pid: 1, listening: true }, usage: { count: 7, score: 1 } }),
+        star("b", "/work/b", { group: "back", parentId: "a", status: { state: "conflict", listening: true }, usage: { count: 3, score: 1 } }),
+        star("c", "/work/c", { group: "front", usage: { count: 2, score: 0 } }),
+      ] })),
+    });
+    render(createElement(GalaxyView, { port, workspaces: [{ root: "/work/a" }], onClose: () => {} }));
+    fireEvent.click(await screen.findByRole("button", { name: "手册" }));
+    const panel = screen.getByLabelText("舰长手册");
+    const values = [...panel.querySelectorAll(".studio-galaxy-stat")].map((el) => el.querySelector("b")?.textContent);
+    expect(values).toEqual(["3", "2", "1", "12", "1", "1"]);
   });
 });
 

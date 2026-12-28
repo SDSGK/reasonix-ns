@@ -650,11 +650,11 @@ export function GalaxyView({ port, workspaces, onClose, onError, onCountChange, 
   );
   const home = projects.filter((p) => p.status?.state === "stopped").length;
   const uses = projects.reduce((n, p) => n + (p.usage?.count ?? 0), 0);
+  const groups = new Set(projects.map((p) => p.group).filter(Boolean)).size;
+  const satellites = projects.filter((p) => p.parentId).length;
 
-  // Entrance is staged: the star field shows first, the stars fade in on the
-  // canvas, then the top bar, quick rail and hint arrive one after another.
-  // The attribute drives CSS delays; it is dropped once the sequence finishes
-  // so it can replay the next time the galaxy is opened.
+  // Entrance is staged: star field, then stars, then navigation chrome.
+  // Dropped when done so it can replay the next time the galaxy opens.
   const [entering, setEntering] = useState(true);
   useEffect(() => {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -765,7 +765,7 @@ export function GalaxyView({ port, workspaces, onClose, onError, onCountChange, 
           />
         )}
         {view === "manual" && (
-          <ManualPage stats={{ projects: projects.length, running, totalUses: uses }} onOpenSettings={() => setView("settings")} />
+          <ManualPage stats={{ projects: projects.length, groups, running, totalUses: uses, satellites, conflicts: conflictWarnings.length }} onOpenSettings={() => setView("settings")} />
         )}
         {jobs.length > 0 && view === "home" && (
           <div className="studio-galaxy-jobs" aria-label={t("任务账本")}>

@@ -6,6 +6,8 @@ export interface ManualStats {
   groups?: number;
   running?: number;
   totalUses?: number;
+  satellites?: number;
+  conflicts?: number;
 }
 
 export interface ManualPageProps {
@@ -56,7 +58,7 @@ const RULES = [
   "扫描到的每颗恒星都是一项工程；启动（发射）后沿弧线飞入在轨星系并绕核公转，回收时飞回母港。",
   "母港星系随累计使用次数升级，在轨星系随项目总数预分配（启动/回收时星系本身不动，只有恒星飞入飞出）。",
   "恒星大小 = 累计使用次数；亮度 = 近 7 天半衰活跃度。",
-  "恒星颜色区分实现方式；轨道小行星表示运行中，闪烁环表示启动中，吸积盘表示编译中，红环表示端口冲突。",
+  "恒星颜色区分实现方式；绿色呼吸光晕表示运行中，琥珀光晕表示启动中，红色光晕表示端口冲突，飞行中的星球带粒子拖尾与渐隐轨迹。",
 ];
 
 export function ManualPage({ stats, onOpenSettings }: ManualPageProps) {
@@ -87,6 +89,8 @@ export function ManualPage({ stats, onOpenSettings }: ManualPageProps) {
             <div className="studio-galaxy-stat"><b>{stats?.groups ?? 0}</b><span>{t("归属旋臂")}</span></div>
             <div className="studio-galaxy-stat"><b className="studio-galaxy-good">{stats?.running ?? 0}</b><span>{t("在轨项目")}</span></div>
             <div className="studio-galaxy-stat"><b>{uses.toLocaleString()}</b><span>{t("累计发射")}</span></div>
+            <div className="studio-galaxy-stat"><b>{stats?.satellites ?? 0}</b><span>{t("卫星目录")}</span></div>
+            <div className="studio-galaxy-stat"><b className={stats?.conflicts ? "studio-galaxy-bad" : undefined}>{stats?.conflicts ?? 0}</b><span>{t("端口冲突")}</span></div>
           </div>
         </div>
         <div className="studio-galaxy-figure" aria-hidden="true"><i className="studio-galaxy-figure-core" /></div>

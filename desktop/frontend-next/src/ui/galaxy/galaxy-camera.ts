@@ -37,6 +37,13 @@ export function boundsOf(L: Layout): Bounds {
   }
   return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0 + 96 };
 }
+export function backdropParallax(panX: number, panY: number, margin: number): Vec {
+  const lim = margin * 0.6;
+  return {
+    x: Math.max(-lim, Math.min(lim, panX * 0.22)),
+    y: Math.max(-lim, Math.min(lim, panY * 0.22)),
+  };
+}
 export function cloneLayout(L: Layout): Layout {
   return { ...L, homes: L.homes.map((h) => ({ ...h })), orbit: { ...L.orbit } };
 }
