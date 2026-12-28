@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { seconds } from "../i18n/format";
 import { t } from "../i18n";
 import { StudioIcon } from "./StudioIcon";
+import { TreeSkeleton } from "./Skeleton";
 
 // A first read that has not answered by now is slower than anything ordinary.
 const STILL_READING_MS = 15_000;
@@ -20,6 +21,7 @@ export function TreeReading({ onRetry }: { onRetry?: () => void }) {
   const slow = ms >= STILL_READING_MS;
   return (
     <div className="ws-empty ws-reading" role="status" aria-busy="true">
+      <TreeSkeleton />
       <StudioIcon name="clock" />
       <span>{slow ? t("workbench.still_reading_the_first_read") : t("workbench.reading_folders")}</span>
       {/* Outside the live region's speech: a status that re-announces itself every second is noise. */}

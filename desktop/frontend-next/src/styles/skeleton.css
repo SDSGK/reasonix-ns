@@ -1,0 +1,26 @@
+@keyframes skeleton-sheen {
+  from { background-position: 180% 0; }
+  to { background-position: -80% 0; }
+}
+.rx-skeleton { display: flex; flex-direction: column; gap: 18px; padding: 20px 8px; pointer-events: none; }
+.rx-skeleton-chat { width: min(760px, 100%); margin: 0 auto; }
+.rx-skel-row { display: flex; align-items: flex-start; gap: 12px; }
+.rx-skel-row.right { justify-content: flex-end; }
+.rx-skel-bar, .rx-skel-avatar, .rx-skel-dot {
+  display: block;
+  border-radius: var(--r-sm, 7px);
+  background: linear-gradient(90deg, var(--surface-2, rgba(255,255,255,.05)) 20%, var(--border, rgba(255,255,255,.13)) 50%, var(--surface-2, rgba(255,255,255,.05)) 80%);
+  background-size: 220% 100%;
+  animation: skeleton-sheen 1.4s ease-in-out infinite;
+}
+.rx-skel-bar { height: 12px; margin: 5px 0; }
+.rx-skel-bar.short { width: 34%; height: 9px; opacity: .7; }
+.rx-skel-inline { width: 38%; height: 6px; margin: 5px 0 0; }
+.rx-skel-avatar { width: 28px; height: 28px; border-radius: 50%; flex: none; }
+.rx-skel-lines { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.rx-skeleton-tree { gap: 10px; padding: 8px 10px; }
+.rx-skel-tree-row { display: flex; align-items: center; gap: 10px; }
+.rx-skel-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+@media (prefers-reduced-motion: reduce) {
+  .rx-skel-bar, .rx-skel-avatar, .rx-skel-dot { animation: none; }
+}

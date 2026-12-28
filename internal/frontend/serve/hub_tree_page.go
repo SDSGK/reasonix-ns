@@ -40,7 +40,12 @@ func (h *Hub) projectPage(roots []string, name string, open map[string]string, w
 		if _, seen := byDir[dir]; seen {
 			continue
 		}
-		infos := h.listTreeSessions(dir, status, window.retryMetadata)
+		var infos []sessionstore.SessionInfo
+		if status != nil {
+			infos, _ = h.listTreeSessionsWindow(dir, status, window.retryMetadata, window, limit)
+		} else {
+			infos = h.listTreeSessions(dir, status, window.retryMetadata)
+		}
 		listed = append(listed, infos...)
 		titlesByDir[dir] = h.titleCacheFor(dir).snapshot()
 		byDir[dir] = make(map[string]sessionstore.SessionInfo, len(infos))

@@ -38,6 +38,7 @@ function draw(treeRead: boolean, retry?: () => void) {
 it("counts the seconds the first tree read has been pending", () => {
   render(draw(false));
   expect(screen.getByText("正在读取文件夹…")).toBeTruthy();
+  expect(document.querySelector(".rx-skeleton-tree")).not.toBeNull();
   expect(screen.queryByText(/^\ds$/)).toBeNull();
   act(() => vi.advanceTimersByTime(3000));
   expect(screen.getByText("3s")).toBeTruthy();

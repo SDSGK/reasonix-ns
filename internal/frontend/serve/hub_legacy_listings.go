@@ -1,9 +1,16 @@
 package serve
 
 import (
+	"context"
+	"errors"
 	"path/filepath"
+	"sync"
+
+	"reasonix/internal/base/backgroundwork"
 	"reasonix/internal/state/sessionstore"
 )
+
+var warmingSessionDirs sync.Map
 
 type hubLegacyListings struct {
 	service     *sessionstore.LegacyListings
@@ -67,6 +74,61 @@ func (h *Hub) listTreeSessions(dir string, status *sessionstore.ListingStatus, r
 		}
 	}
 	return infos
+}
+
+// listTreeSessionsWindow bounds the native sidecar reads to the visible window
+// and finishes the rest of the folder in the background, so the first /tree
+// answers before a cold folder's thousands of sessions are indexed.
+func (h *Hub) listTreeSessionsWindow(dir string, status *sessionstore.ListingStatus, retry bool, window treeWindow, limit int) ([]sessionstore.SessionInfo, bool) {
+	nativeLimit := limit
+	if window.query != "" || window.scope != "" || window.recent {
+		nativeLimit = 0
+	}
+	infos, complete, err := sessionstore.ListNativeSessionsWindow(dir, nativeLimit)
+	if retry {
+		h.legacyListings().Retry(dir)
+	}
+	legacy, progress := h.legacyListings().Snapshot(dir)
+	if err != nil {
+		progress.ListingState, progress.CountsComplete = "degraded", false
+		complete = false
+	}
+	combineListingStatus(status, progress)
+	if !complete {
+		status.ListingState = "indexing"
+		status.CountsComplete = false
+		h.warmSessionOrder(dir)
+	}
+	present := make(map[string]bool, len(infos))
+	for _, native := range infos {
+		present[native.Path] = true
+	}
+	for _, row := range legacy {
+		if !present[row.Path] {
+			infos = append(infos, row)
+		}
+	}
+	return infos, complete && progress.CountsComplete
+}
+
+func (h *Hub) warmSessionOrder(dir string) {
+	if _, running := warmingSessionDirs.LoadOrStore(dir, true); running {
+		return
+	}
+	go func() {
+		defer warmingSessionDirs.Delete(dir)
+		job, release, err := backgroundwork.Shared.Acquire(context.Background(), backgroundwork.Rebuild)
+		if err != nil {
+			return
+		}
+		defer release()
+		if _, err := sessionstore.ListSessionOrder(dir); err != nil && !errors.Is(err, context.Canceled) {
+			return
+		}
+		if job.Err() == nil {
+			h.treeChanged()
+		}
+	}()
 }
 
 func (h *Hub) prioritizeTreeRows(dirs map[string]map[string]sessionstore.SessionInfo, rows []treeSession) {

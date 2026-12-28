@@ -5,6 +5,7 @@ import type { Item, Waiting } from "../state/session";
 import type { ExtensionSurface } from "../port/wire";
 import type { AgentPort, ApprovalVerdict, Checkpoint, RewindPlan, RewindResult, RewindScope } from "../port/port";
 import { Hero } from "./Hero";
+import { ConversationSkeleton } from "./Skeleton";
 import { Await } from "./Await";
 import { ToolCard } from "./cards/ToolCardSafe";
 import { Boundary } from "./Boundary";
@@ -47,7 +48,6 @@ import { ScrollJump } from "./ScrollJump";
 import { landing as landingOf, type Direction } from "./jumpreach";
 import { chunkText, heldBlocks, type Held } from "./chunk_text";
 import { useBlockLens } from "./blocklens";
-
 interface Props {
   historyPaging?: HistoryPaging;
   items: Item[];
@@ -465,6 +465,7 @@ export function Transcript({ items: every, port, historyPaging, entering, onEnte
       <div className="flow" ref={flow} data-empty={items.length === 0 && !historyPaging?.hasMore && !historyPaging?.busy && !historyPaging?.failed ? "" : undefined}>
         <HistoryPageControl paging={historyPaging} load={loadOlder} />
         {earlierBar}
+        {items.length === 0 && (historyPaging?.busy || historyPaging?.hasMore) && <ConversationSkeleton />}
         {items.length === 0 && !historyPaging?.hasMore && !historyPaging?.busy && !historyPaging?.failed && (
           <Hero needsProject={needsProject} onOpen={onOpenProject} onKeep={onKeepHere} onSuggest={onSuggest} />
         )}
