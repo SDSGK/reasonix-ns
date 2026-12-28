@@ -65,7 +65,9 @@
   color: transparent;
   filter: drop-shadow(0 2px 12px color-mix(in srgb, var(--page) 90%, transparent))
     drop-shadow(0 0 18px color-mix(in srgb, var(--net) 45%, transparent));
-  animation: galaxy-logo-shimmer 9s ease-in-out infinite alternate;
+  animation: galaxy-logo-shimmer 7s ease-in-out infinite alternate,
+    galaxy-logo-float 5.5s ease-in-out infinite,
+    galaxy-logo-glow 4.2s ease-in-out infinite;
   white-space: nowrap;
 }
 .studio-galaxy-name span {
@@ -76,6 +78,7 @@
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  animation: galaxy-logo-shimmer 7s ease-in-out infinite alternate-reverse;
 }
 @supports not (background-clip: text) {
   .studio-galaxy-name, .studio-galaxy-name span { color: var(--text); }
@@ -419,6 +422,21 @@
 @keyframes galaxy-logo-shimmer {
   from { background-position: 0% 50%; }
   to { background-position: 100% 50%; }
+}
+@keyframes galaxy-logo-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
+}
+@keyframes galaxy-logo-glow {
+  0%, 100% {
+    filter: drop-shadow(0 2px 12px color-mix(in srgb, var(--page) 90%, transparent))
+      drop-shadow(0 0 14px color-mix(in srgb, var(--net) 40%, transparent));
+  }
+  50% {
+    filter: drop-shadow(0 2px 12px color-mix(in srgb, var(--page) 90%, transparent))
+      drop-shadow(0 0 28px color-mix(in srgb, var(--net) 75%, transparent))
+      drop-shadow(0 0 10px color-mix(in srgb, var(--accent-ink, #e8c27a) 55%, transparent));
+  }
 }
 .studio-galaxy-view[data-entering] .studio-galaxy-brand {
   animation: galaxy-fade-in .42s var(--ease-out, ease-out) .26s both;

@@ -2,10 +2,14 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import { listenAction } from "../listen";
 import type { GalaxyProject } from "./types";
-import { ORB_SCALE, PARTICLE_GLOBAL_MAX, SWAY_CLEAR_MARGIN, TAU, appendTrack, homeSway, mix, mulberry32, rgba, satelliteOrbit, satelliteRadius, starOrbRadius, stepParticles, type MotionParticle, type TrackPoint, type Vec } from "./canvasMath";
-import { HOME_DIRS, HOME_NAMES, ORBIT_FIRST, ORBIT_STEP, allocateHomeSlots, allocateOrbitSlots, angleDelta, hitStar, homeCompassDistance, homePortOf, planStarLabels, resolveSatellites } from "./galaxy-slots";
+import { ORB_SCALE, PARTICLE_GLOBAL_MAX, TAU, appendTrack, homeSway, mix, mulberry32, rgba, satelliteOrbit, satelliteRadius, starOrbRadius, stepParticles, type MotionParticle, type TrackPoint, type Vec } from "./canvasMath";
+import { HOME_NAMES, ORBIT_FIRST, ORBIT_STEP, allocateHomeSlots, allocateOrbitSlots, angleDelta, hitStar, homePortOf, planStarLabels, resolveSatellites } from "./galaxy-slots";
 import { ORBIT_CORE, ORBIT_GAP, ORB_LIGHT_ANGLE, bakeDomainHaze, clearOrbSpriteCaches, createOrbSpriteCaches, glowSprite, orbSprite, orbStyleOf, paintParticles, paintRing, paintTrack } from "./galaxy-orb-sprite";
 import { domainHarmony, domainOf } from "./palette";
+import { ZOOM_FIT_CAP, ZOOM_MIN, anchorPan, clampZoom } from "./galaxy-zoom";
+import { RECALL_PULSE_DUR, burstRecallParticles, drawRecallPulse, recallPush, type RecallPulse } from "./galaxy-pulse";
+import { boundsOf, chooseFpsTier, cloneLayout, focusEase, layoutOf, type Bounds, type FpsTier, type Layout } from "./galaxy-camera";
+export { focusEase, chooseFpsTier, type FpsTier };
 export interface GalaxyCanvasHandle {
   zoomBy: (factor: number) => void;
   resetView: () => void;
@@ -20,6 +24,8 @@ export interface GalaxyCanvasHandle {
   unfollow: () => void;
   /** Current adaptive paint tier (60 / 30 / 15). */
   fps: () => FpsTier;
+  /** Fire the centre shockwave that repels stars back to their home ports. */
+  pulseRecall: () => void;
 }
 export interface GalaxyCanvasProps {
   projects: GalaxyProject[];
@@ -34,7 +40,6 @@ export interface GalaxyCanvasProps {
   onView?: (zoom: number) => void;
 }
 interface Palette { bg0: string; bg1: string; bg2: string; dust: string; arm: string; orbit: string; text: string; dim: string; accent: string; good: string; warn: string; bad: string; boot: string; tomcat: string; web: string; webroot: string; other: string; nebula: [string, string, string] }
-const ZOOM_MIN = 0.5, ZOOM_MAX = 6, HOME_MIN = 240, HOME_MAX = 520, GROWTH = 700;
 /** Focus settles at a balanced 340% view regardless of the previous zoom. */
 export const FOCUS_ZOOM = 3.4;
 const GLOW_MAX_PX = 180;
@@ -79,8 +84,6 @@ interface Star {
   track: TrackPoint[]; trackAt: number; trackDist: number; partAt: number; lastPos: Vec;
 }
 interface Wave { x: number; y: number; t: number; dur: number; r: number; color: string }
-interface Layout { homes: Vec[]; orbit: Vec; homeR: number; orbitR: number; arms: number; twist: number; squash: number; orbitTilt: number; homeTilt: number; portrait: boolean }
-interface Bounds { cx: number; cy: number; w: number; h: number }
 interface Dust { x: number; y: number; r: number; a: number; sp: number; ph: number; layer: number }
 interface Meteor { ring: number; th: number; r: number; sp: number; size: number; spin: number; shape: number[] }
 function paletteOf(theme: string, dark: boolean): Palette {
@@ -97,50 +100,14 @@ function paletteOf(theme: string, dark: boolean): Palette {
   };
 }
 const homeBase = (L: Layout, port: number) => L.homes[port] ?? L.homes[0];
-/** Smooth invert ease for camera focus moves; 0 at start, 1 at arrival. */
-export const focusEase = (t: number): number =>
-  t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-export type FpsTier = 60 | 30 | 15;
-const FPS_BUDGET_MS: Record<FpsTier, number> = { 60: 1000 / 60, 30: 1000 / 30, 15: 1000 / 15 };
-/** Adaptive paint tier: downgrade above 85% of the current frame budget,
- *  upgrade only below half of the next tier's budget (hysteresis), capped at `cap`. */
-export function chooseFpsTier(avgMs: number, current: FpsTier, cap: FpsTier = 60, gapMs = 0): FpsTier {
-  const load = Math.max(avgMs, gapMs > 0 ? gapMs * 0.55 : 0);
-  if (load > FPS_BUDGET_MS[current] * 0.85) return current === 60 ? 30 : 15;
-  const next: FpsTier = current === 15 ? 30 : 60;
-  return current < cap && avgMs < FPS_BUDGET_MS[next] * 0.5 && (gapMs <= 0 || gapMs < FPS_BUDGET_MS[next] * 1.3) ? next : current;
-}
-function layoutOf(stars: Star[], portrait: boolean): Layout {
-  const total = stars.reduce((s, p) => s + p.uses, 0);
-  const homeR = HOME_MIN + (HOME_MAX - HOME_MIN) * (1 - Math.exp(-(total / HOME_NAMES.length) / GROWTH));
-  let rings = 0; // pre-size orbit for all projects so flights never shift its centre
-  for (let cap = 0; cap < stars.length; rings++) cap += ORBIT_FIRST + ORBIT_STEP * rings;
-  const orbitR = Math.max(110, ORBIT_CORE + ORBIT_GAP * rings + 38);
-  // Extra clearance absorbs the slow home sway so the >=420 gap always holds.
-  const dist = homeCompassDistance(homeR, orbitR, 420 + SWAY_CLEAR_MARGIN);
-  return {
-    homes: HOME_DIRS.map((d) => ({ x: d.x * dist, y: d.y * dist })), orbit: { x: 0, y: 0 },
-    homeR, orbitR, arms: 2, twist: 2.6, squash: 0.78, homeTilt: -0.32, orbitTilt: 0.38, portrait,
-  };
-}
-function boundsOf(L: Layout): Bounds {
-  const hw = L.homeR * 1.02, hh = L.homeR * L.squash * 1.06;
-  const ow = L.orbitR * 1.06, oh = L.orbitR * 0.86 * 1.06;
-  let x0 = L.orbit.x - ow, x1 = L.orbit.x + ow, y0 = L.orbit.y - oh, y1 = L.orbit.y + oh;
-  for (const h of L.homes) {
-    x0 = Math.min(x0, h.x - hw); x1 = Math.max(x1, h.x + hw); y0 = Math.min(y0, h.y - hh); y1 = Math.max(y1, h.y + hh);
-  }
-  return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0 + 96 };
-}
-function cloneLayout(L: Layout): Layout {
-  return { ...L, homes: L.homes.map((h) => ({ ...h })), orbit: { ...L.orbit } };
-}
 class Engine {
   private stars = new Map<string, Star>(); private order: Star[] = []; private slots: Star[] = []; private waves: Wave[] = [];
+  private recallPulse: RecallPulse | null = null;
   private layout: Layout = layoutOf([], false); private layoutView: Layout = cloneLayout(this.layout);
   private bounds: Bounds = boundsOf(this.layout); private boundsView: Bounds = boundsOf(this.layoutView);
   private layoutInit = false; private layoutSettled = false; private viewSettling = true;
-  private time = 0; private zoom = 1; private zoomGoal = 1; private panX = 0; private panY = 0;
+  private time = 0; private zoom = ZOOM_MIN; private zoomGoal = ZOOM_MIN; private panX = 0; private panY = 0;
+  private zoomAnchor: Vec | null = null;
   private followId: string | null = null;
   private focusTween: { fromZoom: number; fromPan: Vec; elapsed: number; dur: number } | null = null;
   private w = 1; private h = 1; private dpr = 1; private last = 0; private raf = 0;
@@ -366,21 +333,30 @@ class Engine {
   }
   zoomBy(factor: number, anchor?: Vec) {
     const a = anchor ?? { x: this.safe().cx, y: this.safe().cy };
-    this.zoomGoal = clamp(this.zoomGoal * factor, ZOOM_MIN, ZOOM_MAX);
-    if (this.reduced) { this.zoom = this.zoomGoal; this.applyZoomAnchor(a); }
+    this.zoomAnchor = a;
+    this.zoomGoal = clampZoom(this.zoomGoal * factor);
+    if (this.reduced) {
+      const before = this.k();
+      this.zoom = this.zoomGoal;
+      const p = anchorPan({ x: this.panX, y: this.panY }, a, this.safe(), before, this.k());
+      this.panX = p.x; this.panY = p.y;
+      this.zoomAnchor = null;
+    }
     this.invalidate();
   }
   resetView() {
     this.unfollow();
-    this.zoomGoal = 1; this.zoom = this.reduced ? 1 : this.zoom; this.panX = 0; this.panY = 0;
+    this.zoomAnchor = null;
+    this.zoomGoal = ZOOM_MIN; this.zoom = this.reduced ? ZOOM_MIN : this.zoom; this.panX = 0; this.panY = 0;
     this.invalidate();
   }
   focus(id: string) {
     const s = this.stars.get(id);
     if (!s) return;
+    this.zoomAnchor = null;
     this.followId = id;
     this.canvas.dataset.follow = id;
-    this.zoomGoal = clamp(FOCUS_ZOOM, ZOOM_MIN, ZOOM_MAX);
+    this.zoomGoal = clampZoom(FOCUS_ZOOM);
     if (this.reduced) {
       this.zoom = this.zoomGoal;
       const k = this.k();
@@ -405,13 +381,6 @@ class Engine {
     if (this.raf) cancelAnimationFrame(this.raf);
     // The React host removes the listeners via listenAction's disposer.
   }
-  private applyZoomAnchor(a: Vec) {
-    const o = this.origin(), before = this.k(), after = this.kTrue(this.zoom);
-    const wx = (a.x - o.x) / before, wy = (a.y - o.y) / before;
-    this.zoom = this.zoomGoal;
-    this.panX += a.x - wx * after - (a.x - wx * before);
-    this.panY += a.y - wy * after - (a.y - wy * before);
-  }
   private safe() {
     if (this.safeBox) return this.safeBox;
     const l = Math.min(56, this.w * 0.4), r = Math.min(72, this.w * 0.4);
@@ -420,7 +389,7 @@ class Engine {
   }
   private kTrue(zoom: number) {
     const s = this.safe();
-    return Math.max(0.05, Math.min(2.6, Math.min(s.w / this.boundsView.w, s.h / this.boundsView.h)) * zoom);
+    return Math.max(0.05, Math.min(ZOOM_FIT_CAP, Math.min(s.w / this.boundsView.w, s.h / this.boundsView.h)) * zoom);
   }
   private k() { return this.kTrue(this.zoom); }
   private origin() { const k = this.k(), s = this.safe(); return { x: s.cx + this.panX - this.boundsView.cx * k, y: s.cy + this.panY - this.boundsView.cy * k }; }
@@ -525,6 +494,19 @@ class Engine {
     s.swing = clamp(dist * 0.16, 24, 80); s.flying = true;
     if (target === "orbit") s.flash = 1;
   }
+  pulseRecall() {
+    if (this.reduced || !this.layoutInit) return;
+    const c = this.layoutView.orbit, P = this.palette;
+    this.recallPulse = { t: 0, x: c.x, y: c.y, color: P.accent, good: P.good };
+    for (const s of this.order) {
+      if (s.satelliteOf) continue;
+      const push = recallPush(c, s.pos);
+      s.pos.x += push.x; s.pos.y += push.y; s.lastPos = { ...s.pos };
+    }
+    this.placeSatellites();
+    burstRecallParticles(this.recallPulse, this.particles, PARTICLE_GLOBAL_MAX);
+    this.invalidate();
+  }
   private wave(x: number, y: number, color: string) {
     if (this.reduced) return;
     this.waves.push({ x, y, t: 0, dur: 0.7, r: 54, color });
@@ -581,9 +563,14 @@ class Engine {
     if (!this.reduced) {
       this.time += dt;
       if (!this.focusTween && Math.abs(this.zoom - this.zoomGoal) > 0.001) {
+        const before = this.k();
         this.zoom += (this.zoomGoal - this.zoom) * Math.min(1, dt * 12);
+        if (this.zoomAnchor) {
+          const p = anchorPan({ x: this.panX, y: this.panY }, this.zoomAnchor, this.safe(), before, this.k());
+          this.panX = p.x; this.panY = p.y;
+        }
         active = true;
-      } else if (!this.focusTween) this.zoom = this.zoomGoal;
+      } else if (!this.focusTween) { this.zoom = this.zoomGoal; this.zoomAnchor = null; }
     } else this.zoom = this.zoomGoal;
     // Ease layoutView toward the target so a ring-count change never snaps.
     if (this.layoutInit) {
@@ -716,6 +703,11 @@ class Engine {
     }
     for (const w of this.waves) { w.t += dt; if (w.t < w.dur) active = true; }
     this.waves = this.waves.filter((w) => w.t < w.dur);
+    if (this.recallPulse) {
+      this.recallPulse.t += dt;
+      if (this.recallPulse.t < RECALL_PULSE_DUR) active = true;
+      else this.recallPulse = null;
+    }
     for (const g of this.pointerTrail) {
       g.age += dt;
       g.y += dt * 14; // a gentle downward drift, like a falling star
@@ -1080,6 +1072,7 @@ class Engine {
       c.globalAlpha = 1 - w.t / w.dur; c.strokeStyle = w.color; c.lineWidth = 1.5;
       c.beginPath(); c.arc(p.x, p.y, w.r * k * (w.t / w.dur), 0, TAU); c.stroke();
     }
+    if (this.recallPulse) drawRecallPulse(this.ctx, this.recallPulse, o, k, this.dark);
     c.globalAlpha = 1; c.restore();
   }
 
@@ -1101,6 +1094,7 @@ class Engine {
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   }
   onDown = (e: PointerEvent) => {
+    this.zoomAnchor = null;
     const p = this.local(e);
     this.drag = { id: e.pointerId, x: p.x, y: p.y, px: this.panX, py: this.panY, moved: false };
     this.canvas.setPointerCapture?.(e.pointerId);
@@ -1159,6 +1153,7 @@ export const GalaxyCanvas = forwardRef<GalaxyCanvasHandle, GalaxyCanvasProps>(fu
     beginSpin: (id, target) => engine.current?.beginSpin(id, target),
     holdSpin: (id) => engine.current?.holdSpin(id),
     unfollow: () => engine.current?.unfollow(), fps: () => engine.current?.fps() ?? 60,
+    pulseRecall: () => engine.current?.pulseRecall(),
   }), []);
 
   useEffect(() => {

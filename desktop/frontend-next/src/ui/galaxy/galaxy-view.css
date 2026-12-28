@@ -74,10 +74,25 @@
   font: inherit;
 }
 
-.studio-galaxy-view-tabs button.on,
+.studio-galaxy-view-tabs .studio-galaxy-back {
+  font-size: inherit;
+  padding: 6px 12px;
+  border-color: color-mix(in srgb, var(--net, #69a8ff) 38%, transparent);
+  color: var(--text, #fff);
+}
 .studio-galaxy-view-tabs button:hover {
-  border-color: var(--border, rgba(255, 255, 255, 0.16));
-  background: var(--surface-2, rgba(255, 255, 255, 0.06));
+  border-color: var(--border, rgba(255, 255, 255, 0.2));
+  background: var(--surface-2, rgba(255, 255, 255, 0.08));
+}
+/* The active galaxy section reads as a lit module, not a faint pill. */
+.studio-galaxy-view-tabs button.on {
+  border-color: color-mix(in srgb, var(--net, #69a8ff) 65%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--net, #69a8ff) 24%, transparent), color-mix(in srgb, var(--net, #69a8ff) 10%, transparent));
+  color: var(--text, #fff);
+  font-weight: 600;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--net, #69a8ff) 22%, transparent),
+    0 0 16px color-mix(in srgb, var(--net, #69a8ff) 28%, transparent),
+    inset 0 -2px 0 var(--net, #69a8ff);
 }
 
 .studio-galaxy-view-stat {
@@ -102,22 +117,6 @@
   border-color: var(--err, #f07c70);
   color: var(--err, #f07c70);
   background: color-mix(in srgb, var(--err, #f07c70) 10%, transparent);
-}
-
-.studio-galaxy-view-close {
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font-size: 1.4rem;
-  line-height: 1;
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  cursor: pointer;
-}
-
-.studio-galaxy-view-close:hover {
-  background: var(--surface-2, rgba(255, 255, 255, 0.08));
 }
 
 .studio-galaxy-view-warning {

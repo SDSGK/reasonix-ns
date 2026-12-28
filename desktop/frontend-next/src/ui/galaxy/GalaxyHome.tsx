@@ -1,7 +1,8 @@
 import { t } from "../../i18n";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { GalaxyProject } from "./types";
 import { GalaxyCanvas, type GalaxyCanvasHandle } from "./GalaxyCanvas";
+import { ZOOM_MIN } from "./galaxy-zoom";
 import "./galaxy.css";
 
 export interface GalaxyHomeProps {
@@ -17,6 +18,7 @@ export interface GalaxyHomeProps {
   /** Projects whose stop is still in progress; their spin-up is held. */
   holdingStops?: string[];
   theme?: "nebula" | "mint" | "sunset";
+  canvasRef?: RefObject<GalaxyCanvasHandle | null>;
 }
 
 type FlightKind = "launch" | "recall";
@@ -76,10 +78,11 @@ async function copyText(text: string): Promise<void> {
  *  Self-contained: all data and callbacks arrive through props. */
 export function GalaxyHome(props: GalaxyHomeProps) {
   const { projects, loaded = true, onLaunch, onRecall, onOpenDetail, onOpenLogs, focusRequest, holdingStops = [], theme = "nebula" } = props;
-  const canvas = useRef<GalaxyCanvasHandle>(null);
+  const localCanvas = useRef<GalaxyCanvasHandle>(null);
+  const canvas = props.canvasRef ?? localCanvas;
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
-  const [zoom, setZoom] = useState(1);
+  const [zoom, setZoom] = useState(ZOOM_MIN);
   const [flight, setFlight] = useState<{ kind: FlightKind; name: string } | null>(null);
   const [dockOpen, setDockOpen] = useState(true);
   const [copiedConn, setCopiedConn] = useState(false);

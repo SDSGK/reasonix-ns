@@ -6,6 +6,7 @@ import type { ConsolePort } from "../../port/console";
 import type { GalaxyMetrics, GalaxyProject, LogSource } from "./types";
 import { mergeProjects } from "./data";
 import { GalaxyHome } from "./GalaxyHome";
+import type { GalaxyCanvasHandle } from "./GalaxyCanvas";
 import { CatalogPage } from "./CatalogPage";
 import { ProjectDetail, type ProjectAction } from "./ProjectDetail";
 import { ProjectLogs } from "./ProjectLogs";
@@ -17,9 +18,7 @@ import "./galaxy-view.css";
 
 type View = "home" | "catalog" | "detail" | "logs" | "settings" | "manual";
 
-// A Reasonix workspace is drawn as a star too, so projects added through
-// Studio's own sidebar show up in the galaxy. Its display name is the one the
-// user renamed in Studio, not the folder name on disk.
+// A workspace is drawn as a star too, named as the user renamed it in Studio.
 export interface WorkspaceRef { root: string; name?: string; workspaceRoots?: string[]; extraRoots?: string[] }
 
 /** A TCP listener with the cwd of its owning PID (the authoritative owner). */
@@ -235,6 +234,7 @@ export function GalaxyView({ port, workspaces, onClose, onError, onCountChange, 
   const [selectedId, setSelectedId] = useState("");
   const [confirm, setConfirm] = useState<ConfirmAction | null>(null);
   const [stopAllArmed, setStopAllArmed] = useState(false);
+  const canvasRef = useRef<GalaxyCanvasHandle>(null);
   const [settings, setSettings] = useState<Record<string, unknown>>({});
   const [toolchain, setToolchain] = useState<{ tomcat?: string; maven?: string; mavenHomes?: string[]; node?: string; nodeHomes?: string[]; jdks?: Record<string, string> }>({});
   const [logSources, setLogSources] = useState<LogSourceView[]>([]);
@@ -606,6 +606,7 @@ export function GalaxyView({ port, workspaces, onClose, onError, onCountChange, 
   const stopAll = useCallback(async () => {
     const live = projects.filter((p) => p.status?.state === "running" || p.status?.state === "starting");
     if (live.length === 0) return;
+    canvasRef.current?.pulseRecall();
     const results = await Promise.allSettled(live.map((p) =>
       p.source === "workspace"
         ? (p.dir ? port.stopPath(p.dir) : Promise.reject(new Error("This workspace has no directory to recall")))
@@ -675,11 +676,11 @@ export function GalaxyView({ port, workspaces, onClose, onError, onCountChange, 
           <span className="studio-galaxy-name">PROJECT <span>{t("星图")}</span></span>
         </div>
         <nav className="studio-galaxy-view-tabs" aria-label="Galaxy pages">
-          <button className="studio-galaxy-back" data-action="console.galaxy.back" title={t("返回 Studio")} onClick={onClose}>{t("← 返回")}</button>
-          <button data-action="console.galaxy.home" className={view === "home" ? "on" : ""} onClick={() => setView("home")}>{t("星系")}</button>
-          <button data-action="console.galaxy.catalog" className={view === "catalog" ? "on" : ""} onClick={() => setView("catalog")}>{t("目录")}</button>
-          <button data-action="console.galaxy.settings" className={view === "settings" ? "on" : ""} onClick={() => setView("settings")}>{t("设置")}</button>
-          <button data-action="console.galaxy.manual" className={view === "manual" ? "on" : ""} onClick={() => setView("manual")}>{t("手册")}</button>
+          <button className="studio-galaxy-back" data-action="console.galaxy.back" title={t("session.galaxy_back_workspace")} onClick={onClose}>{t("session.galaxy_back_workspace")}</button>
+          <button data-action="console.galaxy.home" className={view === "home" ? "on" : ""} aria-current={view === "home" ? "page" : undefined} onClick={() => setView("home")}>{t("星系")}</button>
+          <button data-action="console.galaxy.catalog" className={view === "catalog" ? "on" : ""} aria-current={view === "catalog" ? "page" : undefined} onClick={() => setView("catalog")}>{t("目录")}</button>
+          <button data-action="console.galaxy.settings" className={view === "settings" ? "on" : ""} aria-current={view === "settings" ? "page" : undefined} onClick={() => setView("settings")}>{t("设置")}</button>
+          <button data-action="console.galaxy.manual" className={view === "manual" ? "on" : ""} aria-current={view === "manual" ? "page" : undefined} onClick={() => setView("manual")}>{t("手册")}</button>
         </nav>
         <span className="studio-galaxy-view-stat">{t("母港")}{home}{t("· 在轨")}{running}{t("· 累计")}{uses}{t("次")}</span>
         {running > 0 && (
@@ -689,7 +690,6 @@ export function GalaxyView({ port, workspaces, onClose, onError, onCountChange, 
             {stopAllArmed ? t("session.galaxy_stop_all_confirm") : t("session.galaxy_stop_all")}
           </button>
         )}
-        <button className="studio-galaxy-view-close" data-action="console.galaxy.close" aria-label="Close" onClick={onClose}>×</button>
       </header>
       {warnings.length + conflictWarnings.length > 0 && view === "home" ? (
         <p className="studio-galaxy-view-warning" role="status">{[...warnings, ...conflictWarnings].join("；")}</p>
@@ -700,6 +700,7 @@ export function GalaxyView({ port, workspaces, onClose, onError, onCountChange, 
             projects={projects}
             loaded={loaded}
             theme={palette}
+            canvasRef={canvasRef}
             holdingStops={holdingStops}
             onLaunch={onLaunchId}
             onRecall={onRecallId}

@@ -295,10 +295,32 @@ describe("stop all from the top bar", () => {
       stopPath,
     });
     render(createElement(GalaxyView, { port, workspaces: [{ root: "/work/a" }, { root: "/work/b" }], onClose: () => {} }));
-    fireEvent.click(await screen.findByRole("button", { name: "全部关闭" }));
+    fireEvent.click(await screen.findByRole("button", { name: "停止所有项目" }));
     expect(stopPath).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "确认全部关闭？" }));
+    fireEvent.click(screen.getByRole("button", { name: "确认停止所有项目？" }));
     await vi.waitFor(() => expect(stopPath).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe("galaxy top bar", () => {
+  it("uses a return-to-workspace label, drops the close icon and lights the active tab", async () => {
+    const port = fakePort({ listProjects: vi.fn(async () => ({ projects: [] })) });
+    render(createElement(GalaxyView, { port, workspaces: [{ root: "/work/a" }], onClose: () => {} }));
+    expect(await screen.findByRole("button", { name: "← 返回工作区" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+    const home = screen.getByRole("button", { name: "星系" });
+    expect(home.className).toContain("on");
+    expect(home.getAttribute("aria-current")).toBe("page");
+    fireEvent.click(screen.getByRole("button", { name: "目录" }));
+    expect(screen.getByRole("button", { name: "目录" }).getAttribute("aria-current")).toBe("page");
+    const styles = import.meta.glob(["./galaxy-view.css", "./galaxy.css"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+    const active = styles["./galaxy-view.css"]!.match(/\.studio-galaxy-view-tabs button\.on\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(active).toMatch(/box-shadow/);
+    expect(active).toMatch(/font-weight:\s*600/);
+    const galaxyCss = styles["./galaxy.css"]!;
+    expect(galaxyCss).toMatch(/@keyframes galaxy-logo-float/);
+    expect(galaxyCss).toMatch(/@keyframes galaxy-logo-glow/);
+    expect(galaxyCss).toMatch(/galaxy-logo-shimmer[\s\S]*galaxy-logo-float[\s\S]*galaxy-logo-glow/);
   });
 });
 
