@@ -519,30 +519,33 @@ class Engine {
     let total = 0;
     for (const s of this.order) total += s.track.length;
     for (const s of this.order) {
+      // A parked star only sways or orbits its host; that is not a flight and
+      // must never leave a straight-line trail on first paint or on rescan.
+      if (!s.flying) {
+        s.lastPos = { ...s.pos }; s.track = []; s.trackDist = 0; continue;
+      }
       const dx = s.pos.x - s.lastPos.x, dy = s.pos.y - s.lastPos.y;
-      const moved = Math.hypot(dx, dy), flying = s.flying;
-      const speed = moved / Math.max(dt, 1e-3);
+      const moved = Math.hypot(dx, dy), speed = moved / Math.max(dt, 1e-3);
       s.trackDist += moved;
-      if (speed > 0.5 && this.time - s.partAt >= (flying ? 0.045 : 0.16)) {
+      if (speed > 0.5 && this.time - s.partAt >= 0.045) {
         s.partAt = this.time;
         const nx = moved > 1e-4 ? dx / moved : 1, ny = moved > 1e-4 ? dy / moved : 0;
-        for (let i = 0; i < (flying ? 2 : 1) && this.particles.length < PARTICLE_GLOBAL_MAX; i++) {
-          const spread = (Math.random() - 0.5) * (flying ? 2.2 : 1.4);
+        for (let i = 0; i < 2 && this.particles.length < PARTICLE_GLOBAL_MAX; i++) {
+          const spread = (Math.random() - 0.5) * 2.2;
           this.particles.push({
             x: s.pos.x - nx * s.radius * 0.5 + (Math.random() - 0.5) * s.radius * 0.6,
             y: s.pos.y - ny * s.radius * 0.5 + (Math.random() - 0.5) * s.radius * 0.6,
             vx: -nx * speed * (0.12 + Math.random() * 0.18) - ny * spread,
             vy: -ny * speed * (0.12 + Math.random() * 0.18) + nx * spread,
-            age: 0, life: flying ? 0.75 + Math.random() * 0.5 : 0.5 + Math.random() * 0.35,
-            size: Math.max(1.1, s.radius * (flying ? 0.22 : 0.13)) * (0.7 + Math.random() * 0.7),
-            color: s.body, spark: Math.random() < (flying ? 0.45 : 0.2),
+            age: 0, life: 0.75 + Math.random() * 0.5,
+            size: Math.max(1.1, s.radius * 0.22) * (0.7 + Math.random() * 0.7),
+            color: s.body, spark: Math.random() < 0.45,
           });
         }
       }
-      const w = flying ? 1 : 0.55;
-      if (s.trackDist > (flying ? 12 : 16) && this.time - s.trackAt >= (flying ? 0.2 : 0.5)) {
+      if (s.trackDist > 12 && this.time - s.trackAt >= 0.2) {
         s.trackAt = this.time; s.trackDist = 0;
-        total = appendTrack(s.track, s.pos.x, s.pos.y, this.time, w * (0.7 + 0.3 * s.heat), total);
+        total = appendTrack(s.track, s.pos.x, s.pos.y, this.time, 0.7 + 0.3 * s.heat, total);
       }
       s.lastPos.x = s.pos.x; s.lastPos.y = s.pos.y;
     }

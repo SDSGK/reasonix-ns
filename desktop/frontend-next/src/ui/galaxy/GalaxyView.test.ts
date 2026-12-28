@@ -672,6 +672,23 @@ describe("planet variety, continuous spin and motion effects", () => {
     expect(arcs.mock.calls.length).toBeGreaterThanOrEqual(7);
   });
 
+  it("only records motion trails for actual flights, never for parked stars on first paint", () => {
+    const sources = import.meta.glob("./GalaxyCanvas.tsx", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+    expect(sources["./GalaxyCanvas.tsx"]).toMatch(/if \(!s\.flying\) \{\s*s\.lastPos = \{ \.\.\.s\.pos \}; s\.track = \[\]; s\.trackDist = 0; continue;/);
+    const ctx = mockCtx();
+    const clear = vi.spyOn(ctx, "clearRect");
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx);
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => { frames.push(cb); return frames.length; });
+    const projects = Array.from({ length: 6 }, (_, i) => star(`p-${i}`, `/work/p-${i}`, { status: { state: "stopped", listening: false } }));
+    const { rerender } = render(createElement(GalaxyCanvas, { projects }));
+    let now = 1000;
+    for (let i = 0; i < 12; i++) { now += 1000 / 60; frames.splice(0).forEach((cb) => cb(now)); }
+    rerender(createElement(GalaxyCanvas, { projects: projects.map((p) => ({ ...p, usage: { count: 5, score: 1 } })) }));
+    for (let i = 0; i < 12; i++) { now += 1000 / 60; frames.splice(0).forEach((cb) => cb(now)); }
+    expect(clear).toHaveBeenCalled();
+  });
+
   it("animates 48 planets with particle trails and 60s tracks without breaking the canvas", () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(mockCtx());
     const frames: FrameRequestCallback[] = [];
