@@ -1,8 +1,14 @@
 import type { Vec } from "./canvasMath";
 
 export const ZOOM_MIN = 1.55;
-export const ZOOM_MAX = 10;
-export const ZOOM_FIT_CAP = 20;
+export const ZOOM_MAX = 20;
+export const ZOOM_FIT_CAP = 40;
+/** Focus settles at a balanced 340% view unless the person is already zoomed in further. */
+export const FOCUS_ZOOM = 3.4;
+
+export function focusTargetZoom(current: number): number {
+  return clampZoom(Math.max(current, FOCUS_ZOOM));
+}
 
 export function clampZoom(value: number): number {
   if (!Number.isFinite(value)) return ZOOM_MIN;

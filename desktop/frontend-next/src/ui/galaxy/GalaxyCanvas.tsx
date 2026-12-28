@@ -6,7 +6,8 @@ import { ORB_SCALE, PARTICLE_GLOBAL_MAX, TAU, appendTrack, homeSway, mix, mulber
 import { HOME_NAMES, ORBIT_FIRST, ORBIT_STEP, allocateHomeSlots, allocateOrbitSlots, angleDelta, hitStar, homePortOf, planStarLabels, resolveSatellites } from "./galaxy-slots";
 import { ORBIT_CORE, ORBIT_GAP, ORB_LIGHT_ANGLE, bakeDomainHaze, clearOrbSpriteCaches, createOrbSpriteCaches, glowSprite, orbSprite, orbStyleOf, paintParticles, paintRing, paintTrack } from "./galaxy-orb-sprite";
 import { domainHarmony, domainOf } from "./palette";
-import { ZOOM_FIT_CAP, ZOOM_MIN, anchorPan, clampZoom } from "./galaxy-zoom";
+import { FOCUS_ZOOM, ZOOM_FIT_CAP, ZOOM_MIN, anchorPan, clampZoom, focusTargetZoom } from "./galaxy-zoom";
+export { FOCUS_ZOOM };
 import { RECALL_PULSE_DUR, burstRecallParticles, drawRecallPulse, recallPush, type RecallPulse } from "./galaxy-pulse";
 import { boundsOf, chooseFpsTier, cloneLayout, focusEase, layoutOf, type Bounds, type FpsTier, type Layout } from "./galaxy-camera";
 export { focusEase, chooseFpsTier, type FpsTier };
@@ -40,8 +41,6 @@ export interface GalaxyCanvasProps {
   onView?: (zoom: number) => void;
 }
 interface Palette { bg0: string; bg1: string; bg2: string; dust: string; arm: string; orbit: string; text: string; dim: string; accent: string; good: string; warn: string; bad: string; boot: string; tomcat: string; web: string; webroot: string; other: string; nebula: [string, string, string] }
-/** Focus settles at a balanced 340% view regardless of the previous zoom. */
-export const FOCUS_ZOOM = 3.4;
 const GLOW_MAX_PX = 180;
 const WEB_STAR = "#4d9fec", WEBROOT_STAR = "#d9a24a";
 const FONT = 'Inter var, -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
@@ -356,7 +355,7 @@ class Engine {
     this.zoomAnchor = null;
     this.followId = id;
     this.canvas.dataset.follow = id;
-    this.zoomGoal = clampZoom(FOCUS_ZOOM);
+    this.zoomGoal = focusTargetZoom(this.zoomGoal);
     if (this.reduced) {
       this.zoom = this.zoomGoal;
       const k = this.k();

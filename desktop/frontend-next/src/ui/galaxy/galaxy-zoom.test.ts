@@ -1,15 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { ZOOM_MAX, ZOOM_MIN, anchorPan, clampZoom } from "./galaxy-zoom";
+import { ZOOM_MAX, ZOOM_MIN, anchorPan, clampZoom, focusTargetZoom, FOCUS_ZOOM } from "./galaxy-zoom";
 import { RECALL_PULSE_DUR, burstRecallParticles, recallPush, recallRing, type RecallPulse } from "./galaxy-pulse";
 import type { MotionParticle } from "./canvasMath";
 
 describe("mouse-anchored zoom", () => {
-  it("bounds zoom between 155% and 1000%", () => {
+  it("bounds zoom between 155% and 2000%", () => {
     expect(ZOOM_MIN).toBe(1.55);
-    expect(ZOOM_MAX).toBe(10);
+    expect(ZOOM_MAX).toBe(20);
     expect(clampZoom(0.2)).toBe(1.55);
-    expect(clampZoom(50)).toBe(10);
+    expect(clampZoom(50)).toBe(20);
     expect(clampZoom(Number.NaN)).toBe(1.55);
+  });
+
+  it("keeps a deeper zoom when focusing a star instead of snapping back to 340%", () => {
+    expect(FOCUS_ZOOM).toBe(3.4);
+    expect(focusTargetZoom(1.55)).toBe(3.4);
+    expect(focusTargetZoom(3.4)).toBe(3.4);
+    expect(focusTargetZoom(10)).toBe(10);
+    expect(focusTargetZoom(20)).toBe(20);
   });
 
   it("keeps the world point under the pointer fixed while zooming", () => {
