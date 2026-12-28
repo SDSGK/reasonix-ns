@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"sync/atomic"
 	"time"
 )
 
@@ -50,8 +51,9 @@ func RunGracefulHandler(ctx context.Context, ln net.Listener, handler http.Handl
 // seconds. Shared with the hub, which serves several runtimes behind one
 // listener and must shut them down the same way.
 func runGracefulListener(ctx context.Context, ln net.Listener, handler http.Handler) error {
+	guarded, closing := drainGate(handler)
 	srv := &http.Server{
-		Handler:           handler,
+		Handler:           guarded,
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}
@@ -66,6 +68,7 @@ func runGracefulListener(ctx context.Context, ln net.Listener, handler http.Hand
 		}
 		return err
 	case <-ctx.Done():
+		closing()
 		slog.Info("serve: shutting down gracefully")
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
@@ -78,4 +81,17 @@ func runGracefulListener(ctx context.Context, ln net.Listener, handler http.Hand
 		}
 		return err
 	}
+}
+
+// drainGate refuses requests that arrive on still-open keep-alive connections
+// after a drain has begun, so polling cannot keep starting slow scans.
+func drainGate(handler http.Handler) (http.Handler, func()) {
+	var closing atomic.Bool
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if closing.Load() {
+			refuse(w, http.StatusServiceUnavailable, "serve.shutting_down", "the kernel is shutting down", nil)
+			return
+		}
+		handler.ServeHTTP(w, r)
+	}), func() { closing.Store(true) }
 }

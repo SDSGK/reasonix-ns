@@ -161,6 +161,7 @@ async function launchKernel(args) {
     logs.shell.line(`host: pid ${current.child.pid ?? "(none)"}`);
     current.child.on("error", (err) => logs.shell.line(`host: spawn failed: ${err.message}`));
     current.child.stderr.on("close", () => logs.host.flush());
+    current.child.stdin.on("close", () => logs.shell.line(`host: stdin lease closed (source=${quitSource})`));
     try {
       return await current.ready;
     } catch (err) {

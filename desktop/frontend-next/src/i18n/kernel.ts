@@ -845,6 +845,7 @@ const SAID: Record<string, string> = {
   "loopback.unauthorized": "kernel.this_launchs_credential_is_missing",
   "loopback.misconfigured": "kernel.the_local_channel_was_never",
   "serve.host_rejected": "kernel.this_server_runs_without_authentication_2",
+  "serve.shutting_down": "kernel.the_kernel_is_shutting_down",
   "auth.launch_token_required": "kernel.this_server_runs_without_authentication",
 };
 

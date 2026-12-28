@@ -497,6 +497,7 @@ export const KERNEL: Messages = {
   "kernel.the_isolated_result_no_longer": { zh: "找不到该隔离结果，它可能已被应用或丢弃。未执行任何变更", en: "The isolated result no longer exists; it may have been applied or discarded. Nothing was changed" },
   "kernel.the_kernel_cannot_be_reached": { zh: "无法连接内核，这次操作可能没有送达，重试前请先确认", en: "The kernel cannot be reached; the action may not have been delivered - check before retrying" },
   "kernel.the_kernel_is_busy_the": { zh: "内核繁忙，这次操作可能没有被收到，重试前请先确认", en: "The kernel is busy; the action may not have been received - check before retrying" },
+  "kernel.the_kernel_is_shutting_down": { zh: "内核正在关闭，请稍后重试", en: "The kernel is shutting down; try again shortly" },
   "kernel.the_kernel_on_host_did": { zh: "{host} 上的内核没有接受这次请求：{detail}", en: "The kernel on {host} did not accept this request: {detail}" },
   "kernel.the_kernel_on_host_is": { zh: "{host} 上的内核没有应答，连接可能断了", en: "The kernel on {host} is not answering — the connection may be down" },
   "kernel.the_key_was_rejected_http": { zh: "key 被拒了 — HTTP {status}", en: "The key was rejected — HTTP {status}" },

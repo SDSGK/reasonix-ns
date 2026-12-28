@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -230,13 +231,25 @@ func run(lease io.Reader, handshakeTo, logs io.Writer, page string, shell shellI
 		defer driver.Close()
 	}
 	phases := newStartupPhases(logs, time.Now)
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
+	sigs := make(chan os.Signal, 2)
+	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(sigs)
+	go func() {
+		select {
+		case sig := <-sigs:
+			slog.Info("host: received shutdown signal", "signal", sig.String())
+			stop()
+		case <-ctx.Done():
+		}
+	}()
 	if lease != nil {
 		// The parent's end of the pipe closing is the parent going away, exit
 		// or crash alike. Nothing else says that on all three platforms.
 		go func() {
-			_, _ = io.Copy(io.Discard, lease)
+			_, err := io.Copy(io.Discard, lease)
+			slog.Info("host: stdin lease closed", "err", err)
 			stop()
 		}()
 	}
