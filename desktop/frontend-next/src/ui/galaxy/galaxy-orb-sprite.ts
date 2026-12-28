@@ -303,11 +303,39 @@ export function paintRing(
   g.save();
   g.translate(x, y); g.rotate(tilt);
   g.globalCompositeOperation = dark ? "lighter" : "source-over";
-  g.globalAlpha = alpha * (dark ? 0.42 : 0.3);
+  g.globalAlpha = alpha * (dark ? 0.11 : 0.08);
   g.strokeStyle = mix(color, "#ffffff", 0.35);
   for (const [rx, ry, lw] of [[1.85, 0.56, 0.09], [2.15, 0.66, 0.055], [2.48, 0.76, 0.04]]) {
     g.lineWidth = Math.max(0.6, r * lw);
     g.beginPath(); g.ellipse(0, 0, r * rx, r * ry, 0, 0, TAU); g.stroke();
+  }
+  g.restore();
+}
+
+export function paintAura(
+  g: CanvasRenderingContext2D, x: number, y: number, r: number,
+  color: string, t: number, phase: number, dark: boolean, alpha: number,
+) {
+  const breath = 0.5 + 0.5 * Math.sin(t * 1.8 + phase);
+  const reach = r * (1.7 + 0.45 * breath);
+  g.save();
+  if (dark) g.globalCompositeOperation = "lighter";
+  const glow = g.createRadialGradient(x, y, r * 0.55, x, y, reach);
+  glow.addColorStop(0, rgba(color, 0));
+  glow.addColorStop(0.45, rgba(color, (dark ? 0.24 : 0.16) * (0.6 + 0.4 * breath) * alpha));
+  glow.addColorStop(1, rgba(color, 0));
+  g.globalAlpha = 1;
+  g.fillStyle = glow;
+  g.beginPath(); g.arc(x, y, reach, 0, TAU); g.fill();
+  if (dark) {
+    for (let i = 0; i < 6; i++) {
+      const a = t * 0.55 + phase + (i / 6) * TAU;
+      const rr = r * (1.25 + 0.35 * ((i * 7 + phase) % 1));
+      const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr * 0.72;
+      g.globalAlpha = alpha * (0.22 + 0.4 * breath);
+      g.fillStyle = mix(color, "#ffffff", 0.4);
+      g.beginPath(); g.arc(px, py, Math.max(0.7, r * 0.07), 0, TAU); g.fill();
+    }
   }
   g.restore();
 }

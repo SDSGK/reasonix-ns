@@ -4,7 +4,7 @@ import { listenAction } from "../listen";
 import type { GalaxyProject } from "./types";
 import { ORB_SCALE, PARTICLE_GLOBAL_MAX, TAU, appendTrack, homeSway, mix, mulberry32, rgba, satelliteOrbit, satelliteRadius, starOrbRadius, stepParticles, type MotionParticle, type TrackPoint, type Vec } from "./canvasMath";
 import { HOME_NAMES, ORBIT_FIRST, ORBIT_STEP, allocateHomeSlots, allocateOrbitSlots, angleDelta, hitStar, homePortOf, planStarLabels, resolveSatellites } from "./galaxy-slots";
-import { ORBIT_CORE, ORBIT_GAP, ORB_LIGHT_ANGLE, bakeDomainHaze, clearOrbSpriteCaches, createOrbSpriteCaches, glowSprite, orbSprite, orbStyleOf, paintParticles, paintRing, paintTrack } from "./galaxy-orb-sprite";
+import { ORBIT_CORE, ORBIT_GAP, ORB_LIGHT_ANGLE, bakeDomainHaze, clearOrbSpriteCaches, createOrbSpriteCaches, glowSprite, orbSprite, orbStyleOf, paintAura, paintParticles, paintRing, paintTrack } from "./galaxy-orb-sprite";
 import { domainHarmony, domainOf } from "./palette";
 import { FOCUS_ZOOM, ZOOM_FIT_CAP, ZOOM_MIN, anchorPan, clampZoom, focusTargetZoom } from "./galaxy-zoom";
 export { FOCUS_ZOOM };
@@ -989,32 +989,24 @@ class Engine {
     }
     if (st === "running") {
       const rot = -0.4, rx = r * 1.9, ry = r * 1.9 * 0.62;
-      c.strokeStyle = rgba(P.good, this.dark ? 0.3 : 0.55); c.lineWidth = lw;
+      c.strokeStyle = rgba(P.good, this.dark ? 0.05 : 0.08); c.lineWidth = lw;
       c.beginPath(); c.ellipse(x, y, rx, ry, rot, 0, TAU); c.stroke();
-      if (!this.reduced) {
-        const a = t * 1.5 + s.phase;
-        const ex = Math.cos(a) * rx, ey = Math.sin(a) * ry;
-        const px = x + ex * Math.cos(rot) - ey * Math.sin(rot), py = y + ex * Math.sin(rot) + ey * Math.cos(rot);
-        c.fillStyle = P.good; c.beginPath(); c.arc(px, py, Math.max(1.3, r * 0.24), 0, TAU); c.fill();
-      }
+      paintAura(c, x, y, r, P.good, t, s.phase, this.dark, c.globalAlpha * (this.dark ? 0.85 : 0.45));
     } else if (st === "starting") {
-      c.strokeStyle = rgba(P.warn, 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(t * 7))); c.lineWidth = 1.5 * lw;
-      c.beginPath(); c.arc(x, y, r * 2.0, 0, TAU); c.stroke();
+      paintAura(c, x, y, r, P.warn, t * 3, s.phase, this.dark, c.globalAlpha);
     } else if (st === "conflict") {
-      c.strokeStyle = rgba(P.bad, 0.9); c.lineWidth = 2 * lw;
-      c.beginPath(); c.arc(x, y, r * (2.0 + 0.4 * Math.sin(t * 5)), 0, TAU); c.stroke();
+      paintAura(c, x, y, r, P.bad, t * 2, s.phase, this.dark, c.globalAlpha * 1.3);
     } else if (!s.enabled) {
-      c.strokeStyle = rgba(P.dim, this.dark ? 0.55 : 0.75); c.lineWidth = lw;
+      c.strokeStyle = rgba(P.dim, this.dark ? 0.16 : 0.22); c.lineWidth = lw;
       c.beginPath(); const rr = r * 1.7;
       for (let i = 0; i < 10; i++) { const a0 = (i / 10) * TAU; c.moveTo(x + Math.cos(a0) * rr, y + Math.sin(a0) * rr); c.arc(x, y, rr, a0, a0 + (TAU / 10) * 0.55); }
       c.stroke();
     }
     if (s.flash > 0) {
-      c.globalAlpha = s.flash * 0.6; c.strokeStyle = P.accent; c.lineWidth = 2;
-      c.beginPath(); c.arc(x, y, r * (1.8 + 3.2 * (1 - s.flash)), 0, TAU); c.stroke(); c.globalAlpha = 1;
+      paintAura(c, x, y, r * (1 + 1.2 * (1 - s.flash)), P.accent, t, s.phase, this.dark, c.globalAlpha * s.flash);
     }
     if (s.id === this.selected) {
-      c.globalAlpha = 1; c.strokeStyle = P.text; c.lineWidth = 1.5;
+      c.globalAlpha = 0.45; c.strokeStyle = P.text; c.lineWidth = 1.2;
       c.beginPath(); c.arc(x, y, r * 2.3, 0, TAU); c.stroke(); c.globalAlpha = 1;
     }
     const place = labels.get(s.id);

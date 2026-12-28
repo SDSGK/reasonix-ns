@@ -7,7 +7,7 @@ import { chooseFpsTier, FOCUS_ZOOM, focusEase, GalaxyCanvas } from "./GalaxyCanv
 import type { GalaxyCanvasHandle } from "./GalaxyCanvas";
 import type { ConsolePort } from "../../port/console";
 import type { GalaxyProject } from "./types";
-import { ORB_LIGHT_ANGLE, ORB_STYLE_COUNT, createOrbSpriteCaches, orbSprite, orbStyleOf, paintParticles, paintTrack } from "./galaxy-orb-sprite";
+import { ORB_LIGHT_ANGLE, ORB_STYLE_COUNT, createOrbSpriteCaches, orbSprite, orbStyleOf, paintAura, paintParticles, paintTrack } from "./galaxy-orb-sprite";
 import type { MotionParticle, TrackPoint } from "./canvasMath";
 
 const star = (id: string, dir: string, over: Partial<GalaxyProject> = {}): GalaxyProject => ({
@@ -641,6 +641,17 @@ describe("planet variety, continuous spin and motion effects", () => {
     const parts: MotionParticle[] = [{ x: 1, y: 1, vx: 0, vy: 0, age: 0, life: 1, size: 3, color: "#4d9fec", spark: true }];
     paintParticles(ctx, parts, createOrbSpriteCaches(), true, (v) => ({ x: v.x, y: v.y }), 1);
     expect(draws).toHaveBeenCalledTimes(1);
+  });
+
+  it("breathes a soft halo with drifting sparks instead of a stroked ring", () => {
+    const ctx = mockCtx();
+    const stroke = vi.spyOn(ctx, "stroke");
+    const arcs = vi.spyOn(ctx, "arc");
+    const gradient = vi.spyOn(ctx, "createRadialGradient");
+    paintAura(ctx, 40, 30, 12, "#7fd9a6", 1.2, 0.5, true, 0.8);
+    expect(stroke).not.toHaveBeenCalled();
+    expect(gradient).toHaveBeenCalled();
+    expect(arcs.mock.calls.length).toBeGreaterThanOrEqual(7);
   });
 
   it("animates 48 planets with particle trails and 60s tracks without breaking the canvas", () => {
