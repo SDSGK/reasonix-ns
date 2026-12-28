@@ -111,22 +111,23 @@ body:has(.toasts) .turndeliver { display: none; }
   /* A turn can touch dozens of files. Keep the expanded list from filling the
      screen above the input; scroll inside it, leaving the count and diff bar
      in view. */
-  max-height: min(34vh, 300px);
+  max-height: min(62vh, 520px);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
-.turndeliver-list li {
+.turndeliver-entry { font-size: var(--fs-micro); }
+.turndeliver-entry[data-active] { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.turndeliver-file-row {
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 3px 10px;
-  font-size: var(--fs-micro);
 }
 
 /* A file the turn just changed slides in so the list and the rolling count
    land together instead of the number moving while the row snaps in. */
-.turndeliver-list li:not(.turndeliver-hint) {
+.turndeliver-entry {
   animation: turndeliver-row-in 240ms var(--ease-out, ease-out) both;
 }
 
@@ -155,55 +156,42 @@ button.turndeliver-file {
 
 button.turndeliver-file[data-active] {
   color: var(--accent);
+  font-weight: var(--w-med, 600);
 }
+
+.turndeliver-open {
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--raised);
+  color: var(--muted);
+  font: inherit;
+  padding: 1px 6px;
+  cursor: pointer;
+}
+.turndeliver-open:hover { color: var(--text); }
 
 .turndeliver-hint {
   color: var(--muted);
   font-size: var(--fs-micro);
 }
 
-/* The diff flies out as its own hovered surface, to the side of the file list,
-   instead of expanding in place and covering everything above the input. */
+/* The diff expands right under the file row that was clicked, so the row
+   itself is the only label; grid-rows folds it without a hardcoded height. */
+.turndeliver-diff-wrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 240ms var(--ease-out, ease-out), opacity 180ms var(--ease-out, ease-out);
+}
+.turndeliver-diff-wrap[data-open] { grid-template-rows: 1fr; opacity: 1; }
+.turndeliver-diff-inner { min-height: 0; overflow: hidden; animation: turndeliver-diff-in 240ms var(--ease-out, ease-out) both; }
+@keyframes turndeliver-diff-in { from { opacity: 0; transform: translateY(-6px) } to { opacity: 1; transform: none } }
 .turndeliver-diff {
+  border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
   max-height: min(38vh, 320px);
   overflow: auto;
-  position: relative;
-}
-.turndeliver-diff-close {
-  flex: none;
-  width: 22px;
-  height: 22px;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: transparent;
-  color: var(--muted);
-  font-size: var(--fs-lead);
-  line-height: 1;
-  cursor: pointer;
-}
-.turndeliver-diff-close:hover { background: var(--overlay); color: var(--text); }
-
-.turndeliver-diff-bar {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 10px;
-  background: var(--raised);
-  border-bottom: 1px solid var(--line);
-}
-
-.turndeliver-diff-bar span {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--muted);
-  font: var(--w-med) var(--fs-micro)/1.4 var(--mono);
 }
 
 /* A finished turn's card sits inline under its reply, not floating above the
@@ -228,9 +216,7 @@ button.turndeliver-file[data-active] {
   max-height: min(42vh, 380px);
 }
 
-.turndeliver[data-frozen] .turndeliver-list li:not(.turndeliver-hint) {
-  animation: none;
-}
+.turndeliver[data-frozen] .turndeliver-entry { animation: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .turndeliver { animation: none }

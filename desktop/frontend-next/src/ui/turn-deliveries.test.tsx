@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { TurnDeliveries, deliveriesOf, changeRowAbovePlan } from "./TurnDeliveries";
 import type { Item } from "../state/session";
 
@@ -135,14 +135,22 @@ describe("the floating turn deliveries card above the input box", () => {
     expect(container.querySelector(".turndeliver-body")!.hasAttribute("data-open")).toBe(false);
   });
 
-  it("shows the diff above the file list so the next change stays one click away", () => {
+  it("expands the diff inline under the clicked file row without a duplicate title or close button", () => {
     const items = [user(), writerTool("a.go", "diff-a"), writerTool("b.go", "diff-b")];
-    const { container } = render(<TurnDeliveries items={items} running />);
+    const { container } = render(<TurnDeliveries items={items} running onOpenDiff={vi.fn()} />);
     fireEvent.click(container.querySelector('[data-action="deliveries.toggle"]')!);
-    fireEvent.click(container.querySelectorAll('[data-action="deliveries.view"]')[0]);
     const inner = container.querySelector(".turndeliver-body-inner")!;
-    expect(inner.firstElementChild!.classList.contains("turndeliver-diff")).toBe(true);
-    expect(inner.children[1]!.classList.contains("turndeliver-list")).toBe(true);
+    expect(inner.firstElementChild!.classList.contains("turndeliver-list")).toBe(true);
+    const rows = container.querySelectorAll('[data-action="deliveries.view"]');
+    expect(container.querySelector(".turndeliver-diff-wrap")).toBeNull();
+    fireEvent.click(rows[0]);
+    const wrap = container.querySelector(".turndeliver-diff-wrap")!;
+    expect(wrap.hasAttribute("data-open")).toBe(true);
+    expect(container.querySelector(".turndeliver-diff-bar")).toBeNull();
+    expect(container.querySelector(".turndeliver-diff-close")).toBeNull();
+    expect(container.querySelector('[data-action="deliveries.open-in-workbench"]')).not.toBeNull();
+    fireEvent.click(rows[0]);
+    expect(wrap.hasAttribute("data-open")).toBe(false);
   });
 
   it("renders nothing when the turn changed no files", () => {

@@ -75,6 +75,13 @@ export function TurnDeliveries({ items, running = false, frozen = false, onOpenD
   const deliveries = deliveriesOf(items);
   const [open, setOpen] = useState(false);
   const [viewing, setViewing] = useState("");
+  // Keep the last opened diff mounted while it folds closed, so the collapse
+  // has real content to animate instead of vanishing on the first frame.
+  const [shown, setShown] = useState<{ path: string; diff: string } | null>(null);
+  const current = deliveries.find((x) => x.path === viewing && x.diff);
+  if (current?.diff && (shown?.path !== current.path || shown.diff !== current.diff)) {
+    setShown({ path: current.path, diff: current.diff });
+  }
   const root = useRef<HTMLDivElement>(null);
   // A click anywhere outside the card collapses it. The card is a transient
   // peek, not a dialog: opening it must not trap the reader in it.
@@ -92,7 +99,6 @@ export function TurnDeliveries({ items, running = false, frozen = false, onOpenD
   if ((!running && !frozen) || deliveries.length === 0) return null;
   const up = deliveries.reduce((n, d) => n + (d.added ?? 0), 0);
   const down = deliveries.reduce((n, d) => n + (d.removed ?? 0), 0);
-  const viewed = deliveries.find((d) => d.path === viewing && d.diff);
   return (
     <div className="turndeliver" ref={root} data-open={open || undefined} data-live={running ? "" : undefined} data-frozen={frozen ? "" : undefined} role={frozen ? undefined : "status"}>
       <button
@@ -115,61 +121,53 @@ export function TurnDeliveries({ items, running = false, frozen = false, onOpenD
       </button>
       <div className="turndeliver-body" data-open={open || undefined}>
         <div className="turndeliver-body-inner">
-          {/* The diff hovers above the list: picking a file keeps the list in
-              place so the reader can step through changes without the panel
-              jumping or leaving the conversation. */}
-          {viewed?.diff && (
-            <div className="turndeliver-diff">
-              <div className="turndeliver-diff-bar">
-                <span>{viewed.path}</span>
-                <button
-                  type="button"
-                  className="turndeliver-diff-close"
-                  aria-label={t("common.close")}
-                  title={t("common.close")}
-                  onClick={() => setViewing("")}
-                >
-                  ×
-                </button>
-                <button
-                  type="button"
-                  className="studio-galaxy-btn"
-                  data-action="deliveries.open-in-workbench"
-                  data-small="true"
-                  title={t("在工作台打开改动")}
-                  disabled={!onOpenDiff}
-                  onClick={() => onOpenDiff?.(viewed.path, viewed.diff!)}
-                >
-                  {t("侧边栏打开")}
-                </button>
-              </div>
-              <DiffView diff={viewed.diff} path={viewed.path} />
-            </div>
-          )}
           <ul className="turndeliver-list">
-            {deliveries.map((d) => (
-              <li key={d.path}>
-                {d.diff ? (
-                  <button
-                    type="button"
-                    className="turndeliver-file"
-                    data-action="deliveries.view"
-                    data-active={viewing === d.path || undefined}
-                    title={t("查看 {path} 的改动", { path: d.path })}
-                    onClick={() => setViewing(viewing === d.path ? "" : d.path)}
-                  >
-                    {d.path}
-                  </button>
-                ) : (
-                  <span className="turndeliver-file">{d.path}</span>
-                )}
-                {(d.added !== undefined || d.removed !== undefined) && (
-                  <span className="turndeliver-io">
-                    <i data-io="up">+{tokens(d.added ?? 0)}</i> <i data-io="down">−{tokens(d.removed ?? 0)}</i>
-                  </span>
-                )}
-              </li>
-            ))}
+            {deliveries.map((d) => {
+              const active = viewing === d.path && !!d.diff;
+              return (
+                <li className="turndeliver-entry" key={d.path} data-active={active || undefined}>
+                  <div className="turndeliver-file-row">
+                    {d.diff ? (
+                      <button
+                        type="button"
+                        className="turndeliver-file"
+                        data-action="deliveries.view"
+                        data-active={active || undefined}
+                        title={t("查看 {path} 的改动", { path: d.path })}
+                        onClick={() => setViewing(active ? "" : d.path)}
+                      >
+                        {d.path}
+                      </button>
+                    ) : (
+                      <span className="turndeliver-file">{d.path}</span>
+                    )}
+                    {(d.added !== undefined || d.removed !== undefined) && (
+                      <span className="turndeliver-io">
+                        <i data-io="up">+{tokens(d.added ?? 0)}</i> <i data-io="down">−{tokens(d.removed ?? 0)}</i>
+                      </span>
+                    )}
+                    {active && onOpenDiff && (
+                      <button
+                        type="button"
+                        className="turndeliver-open"
+                        data-action="deliveries.open-in-workbench"
+                        title={t("在工作台打开改动")}
+                        onClick={() => onOpenDiff(d.path, d.diff!)}
+                      >
+                        {t("侧边栏打开")}
+                      </button>
+                    )}
+                  </div>
+                  {d.diff && shown?.path === d.path && (
+                    <div className="turndeliver-diff-wrap" data-open={active || undefined}>
+                      <div className="turndeliver-diff-inner">
+                        <div className="turndeliver-diff"><DiffView diff={shown.diff} path={d.path} /></div>
+                      </div>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
             <li className="turndeliver-hint">{t("点击文件名查看改动")}</li>
           </ul>
         </div>
