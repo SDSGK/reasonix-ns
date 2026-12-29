@@ -16,11 +16,9 @@ import (
 type kernelConsoleRuntime struct {
 	store *console.Store
 	root  string
-	// workspaceDirs maps a workspace star's id back to its directory. Console
-	// stars resolve through find(); workspace stars only exist in the window's
-	// tree, so this is how their log/start actions locate a project. InspectDirs
-	// is polled by the window, so concurrent inspects rewrite this map — guard
-	// it against concurrent map writes and against readers in Logs/saveConfig.
+	// workspaceDirs maps a workspace star's id back to its directory for
+	// log/metric/start actions. Guarded because InspectDirs rewrites it
+	// concurrently while the window polls directories.
 	workspaceDirsMu sync.RWMutex
 	workspaceDirs   map[string]string
 }
@@ -73,6 +71,26 @@ func (k *kernelConsoleRuntime) find(id string) (console.Project, console.Setting
 		}
 	}
 	return console.Project{}, console.Settings{}, "", fmt.Errorf("no such project: %s", id)
+}
+
+// resolveByID finds either a console-scanned project or a workspace star whose
+// id→dir was recorded by InspectDirs. Metrics, logs and probes all need this
+// fallback: workspace stars are not in the console scan list.
+func (k *kernelConsoleRuntime) resolveByID(id string) (console.Project, error) {
+	if p, _, _, err := k.find(id); err == nil {
+		return p, nil
+	}
+	k.workspaceDirsMu.RLock()
+	dir, ok := k.workspaceDirs[id]
+	k.workspaceDirsMu.RUnlock()
+	if !ok {
+		return console.Project{}, fmt.Errorf("no such project: %s", id)
+	}
+	settings, err := k.settings()
+	if err != nil {
+		return console.Project{}, err
+	}
+	return k.workspaceProject(dir, settings)
 }
 
 func (k *kernelConsoleRuntime) Start(id string) error {
@@ -260,16 +278,18 @@ func (k *kernelConsoleRuntime) InspectDirs(dirs []string) []console.Project {
 	cfgs, _ := k.store.LoadProjects()
 	settings, _ := k.settings()
 	applySaved := func(p *console.Project) {
-		// Show the saved overrides (notably preLaunchCommand) in the detail
-		// page, but keep the runtime truth InspectProject just read: the real
-		// port, live status and metrics must not be replaced by config values.
-		if cfg, ok := cfgs[p.ID]; ok {
-			live := p.Status
-			livePort, liveURL, liveMetrics := p.Port, p.URL, p.Metrics
-			console.ApplyProjectConfig(p, cfg, settings)
-			p.Status = live
-			p.Port, p.URL, p.Metrics = livePort, liveURL, liveMetrics
+		// Apply saved overrides or inherited global defaults so the detail page
+		// echoes what launch will use. Keep the runtime truth InspectProject
+		// just read: real port, live status and metrics.
+		cfg, ok := cfgs[p.ID]
+		if !ok {
+			cfg = console.ProjectConfig{Enabled: p.Enabled}
 		}
+		live := p.Status
+		livePort, liveURL, liveMetrics := p.Port, p.URL, p.Metrics
+		console.ApplyProjectConfig(p, cfg, settings)
+		p.Status = live
+		p.Port, p.URL, p.Metrics = livePort, liveURL, liveMetrics
 	}
 	// Inspecting a directory probes its port, process and children; on Windows
 	// each probe is an external command. Bound concurrency and keep input order.
@@ -308,6 +328,19 @@ func (k *kernelConsoleRuntime) InspectDirs(dirs []string) []console.Project {
 	return out
 }
 
+// ProjectConfig returns the saved per-project overrides (empty when none),
+// so the detail page can tell inherited defaults from individual choices.
+func (k *kernelConsoleRuntime) ProjectConfig(id string) (console.ProjectConfig, error) {
+	if err := console.ValidateProjectID(id); err != nil {
+		return console.ProjectConfig{}, err
+	}
+	cfgs, err := k.store.LoadProjects()
+	if err != nil {
+		return console.ProjectConfig{}, err
+	}
+	return cfgs[id], nil
+}
+
 // SaveProjectConfig persists one project's run overrides to projects.json.
 func (k *kernelConsoleRuntime) SaveProjectConfig(id string, cfg console.ProjectConfig) error {
 	if err := console.ValidateProjectID(id); err != nil {
@@ -319,9 +352,8 @@ func (k *kernelConsoleRuntime) SaveProjectConfig(id string, cfg console.ProjectC
 	}
 	old := cfgs[id]
 	// A port change is written back to the file that declared it (vite.config
-	// / application.properties), so the galaxy field and the project config
-	// stay in sync. Only a real change triggers a write; saving other settings
-	// never rewrites a config file.
+	// / application.properties). Only a real change triggers a write; other
+	// settings never rewrite a config file.
 	portChanged := cfg.Port != nil && (old.Port == nil || *old.Port != *cfg.Port)
 	if portChanged {
 		p, _, _, err := k.find(id)
@@ -430,7 +462,7 @@ func (k *kernelConsoleRuntime) StopAll(projects []console.Project) map[string]er
 
 // Probe returns reachability of a project's configured port.
 func (k *kernelConsoleRuntime) Probe(id string) (bool, error) {
-	p, _, _, err := k.find(id)
+	p, err := k.resolveByID(id)
 	if err != nil {
 		return false, err
 	}
@@ -440,16 +472,15 @@ func (k *kernelConsoleRuntime) Probe(id string) (bool, error) {
 	return console.Ping(*p.Port)
 }
 
-// Metrics samples a running project's process.
+// Metrics samples a running project's process. InspectProject expects the
+// store root (it joins "runtime/<id>" itself); passing RuntimeBase() added a
+// second "runtime" segment and made every telemetry poll miss process.json.
 func (k *kernelConsoleRuntime) Metrics(id string) (*console.Metrics, error) {
-	p, _, base, err := k.find(id)
+	p, err := k.resolveByID(id)
 	if err != nil {
 		return nil, err
 	}
-	// find() returns a freshly scanned project whose Status is empty; the real
-	// PID lives in process.json. InspectProject reads that file and samples the
-	// live process, so use it here instead of checking the empty Status.
-	live, err := console.InspectProject(p.Dir, base)
+	live, err := console.InspectProject(p.Dir, k.store.Root())
 	if err != nil {
 		return nil, err
 	}
@@ -464,22 +495,9 @@ func (k *kernelConsoleRuntime) Metrics(id string) (*console.Metrics, error) {
 
 // Logs lists the log sources discovered for a project.
 func (k *kernelConsoleRuntime) Logs(id string) ([]console.LogSource, error) {
-	p, _, _, err := k.find(id)
+	p, err := k.resolveByID(id)
 	if err != nil {
-		// Workspace stars are not in the console scan list; resolve them from
-		// the id→dir map the galaxy populated while inspecting the tree.
-		k.workspaceDirsMu.RLock()
-		dir, ok := k.workspaceDirs[id]
-		k.workspaceDirsMu.RUnlock()
-		if ok {
-			settings, _ := k.settings()
-			if wp, werr := k.workspaceProject(dir, settings); werr == nil {
-				p, err = wp, nil
-			}
-		}
-		if err != nil {
-			return nil, err
-		}
+		return nil, err
 	}
 	return console.DiscoverLogSourcesIn(p, k.store.Root()), nil
 }

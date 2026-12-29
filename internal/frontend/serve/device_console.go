@@ -100,6 +100,7 @@ func (c *ConsoleRoutes) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /console/jobs", c.jobs)
 	mux.HandleFunc("GET /console/settings", c.getSettings)
 	mux.HandleFunc("PUT /console/settings", c.putSettings)
+	mux.HandleFunc("GET /console/config/{id...}", c.getProjectConfig)
 	mux.HandleFunc("PUT /console/config/{id...}", c.putProjectConfig)
 	mux.HandleFunc("PUT /console/quick-commands", c.putQuickCommands)
 	mux.HandleFunc("PUT /console/workspace-roots", c.putWorkspaceRoots)

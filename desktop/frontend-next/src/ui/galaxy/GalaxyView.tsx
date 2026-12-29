@@ -8,7 +8,8 @@ import { mergeProjects } from "./data";
 import { GalaxyHome } from "./GalaxyHome";
 import type { GalaxyCanvasHandle } from "./GalaxyCanvas";
 import { CatalogPage } from "./CatalogPage";
-import { ProjectDetail, type ProjectAction } from "./ProjectDetail";
+import { ProjectDetail, type ProjectAction, type ProjectSettings } from "./ProjectDetail";
+import { inheritedDefaults } from "./galaxy-detail-config";
 import { ProjectLogs } from "./ProjectLogs";
 import { GalaxySettings as GalaxySettingsPage } from "./GalaxySettings";
 import { readGalaxyPalette, writeGalaxyPalette, type GalaxyPaletteId } from "./palette";
@@ -178,9 +179,7 @@ export function withWorkspaceParents(workspaces: WorkspaceRef[], projects: Galax
   return projects.map((p) => parents.has(p.id) ? { ...p, parentId: parents.get(p.id) } : p);
 }
 
-// The star map only re-renders when a project's identity, label, port or live
-// state actually changes. A periodic scan that returns the same list must not
-// rebuild the canvas slots or restart flight animations.
+// Re-render only when identity, label, port or live state changes.
 function sameProjects(a: readonly GalaxyProject[], b: readonly GalaxyProject[]): boolean {
   if (a.length !== b.length) return false;
   const sig = (p: GalaxyProject) => [
@@ -198,6 +197,12 @@ function sameProjects(a: readonly GalaxyProject[], b: readonly GalaxyProject[]):
 export function auxStartTargets(projects: readonly GalaxyProject[], id: string): GalaxyProject[] {
   const live = (p: GalaxyProject) => p.status?.state === "running" || p.status?.state === "starting";
   return projects.filter((p) => p.parentId === id && !live(p));
+}
+
+/** Live auxiliary folders to recall together with their primary project. */
+export function auxStopTargets(projects: readonly GalaxyProject[], id: string): GalaxyProject[] {
+  const live = (p: GalaxyProject) => p.status?.state === "running" || p.status?.state === "starting";
+  return projects.filter((p) => p.parentId === id && live(p));
 }
 
 /** The full-screen galaxy surface: one place that owns the console port and
@@ -220,9 +225,7 @@ export function GalaxyView({ port, workspaces, onClose, onError, onCountChange, 
   }, [notices]);
   const [palette, setPalette] = useState<GalaxyPaletteId>(() => readGalaxyPalette());
   const [projects, setProjects] = useState<GalaxyProject[]>([]);
-  // A slow backend stop can outlast several 3s polls. Keep the optimistic
-  // stopped state for ids being recalled, and drop out-of-order reload answers
-  // so an older "running" snapshot cannot send the star back to orbit.
+  // Hold optimistic "stopped" for ids being recalled until the kernel agrees.
   const pendingStops = useRef(new Set<string>());
   const [holdingStops, setHoldingStops] = useState<string[]>([]);
   const reloadSeq = useRef(0);
@@ -236,6 +239,7 @@ export function GalaxyView({ port, workspaces, onClose, onError, onCountChange, 
   const [stopAllArmed, setStopAllArmed] = useState(false);
   const canvasRef = useRef<GalaxyCanvasHandle>(null);
   const [settings, setSettings] = useState<Record<string, unknown>>({});
+  const [configOverrides, setConfigOverrides] = useState<ProjectSettings>({});
   const [toolchain, setToolchain] = useState<{ tomcat?: string; maven?: string; mavenHomes?: string[]; node?: string; nodeHomes?: string[]; jdks?: Record<string, string> }>({});
   const [logSources, setLogSources] = useState<LogSourceView[]>([]);
   const [logSource, setLogSource] = useState("");
@@ -263,20 +267,14 @@ export function GalaxyView({ port, workspaces, onClose, onError, onCountChange, 
     }
   }, [port]);
 
-  // The name the person gave the project in the sidebar wins over the folder
-  // name the kernel derives. An alias is display-only and keyed by the same
-  // root, so the galaxy shows the same title the rail does.
+  // Sidebar aliases win over kernel folder names.
   const aliases = useProjectAliases();
   const WORKSPACE_ROOTS = useMemo(() => workspaceInspectRoots(workspaces), [workspaces]);
   const NAME_BY_ROOT = useMemo(() => workspaceNameMap(workspaces, aliases), [workspaces, aliases]);
 
-  // Workspace stars come from the kernel's inspect route: real detected type,
-  // port, and live status read from process.json — not a front-end placeholder.
-  // The user's Studio-renamed display name wins over the detected one.
+  // Workspace stars come from the kernel's inspect route (real type/port/status).
   const loadWorkspaces = useCallback(async (): Promise<GalaxyProject[]> => {
-    // Services started outside the console (a terminal, a script) have no
-    // process.json and may not be in the workspace roots at all. Discover them
-    // from their listening sockets and inspect their directories too.
+    // Discover externally started services from their listening sockets.
     let external: ExternalListener[] = [];
     let probeOK = true;
     try {
@@ -291,9 +289,7 @@ export function GalaxyView({ port, workspaces, onClose, onError, onCountChange, 
       const projects = (res.projects ?? []).map((p) => resolveWorkspaceProject({
         ...p,
         source: "workspace" as const,
-        // One arm per directory: a session can span a frontend and a backend
-        // folder, and grouping them all under one label piles the stars on a
-        // single arm so they read as one project.
+        // One arm per directory keeps frontend/backend folders distinct.
         group: p.dir || p.id,
         name: NAME_BY_ROOT.get(p.dir)?.trim() || p.name,
       } as GalaxyProject, external, probeOK));
@@ -307,9 +303,7 @@ export function GalaxyView({ port, workspaces, onClose, onError, onCountChange, 
     const mine = ++reloadSeq.current;
     const key = WORKSPACE_ROOTS.join("|");
     try {
-      // A periodic poll only reads the kernel's live project list. Replacing
-      // the star list twice per cycle (console first, then merged workspace)
-      // made stars blink; rescanning sockets and directories every 3s did too.
+      // Poll only the live project list; full rescans blink the stars.
       const [result, ws] = await Promise.all([
         port.listProjects(),
         full ? loadWorkspaces() : Promise.resolve(lastWorkspace.current),
@@ -317,9 +311,7 @@ export function GalaxyView({ port, workspaces, onClose, onError, onCountChange, 
       if (mine !== reloadSeq.current) return;
       if (full) lastWorkspace.current = ws;
       const merged = mergeProjects(result.projects ?? [], ws);
-      // The rail's renamed label wins everywhere: a console star and its
-      // workspace twin both show the name the person gave in Studio, not the
-      // folder name on disk.
+      // The rail's renamed label wins on console and workspace twins alike.
       const named = merged.map((p) => {
         const renamed = NAME_BY_ROOT.get(p.dir)?.trim();
         const base = renamed ? { ...p, name: renamed } : p;
@@ -338,10 +330,8 @@ export function GalaxyView({ port, workspaces, onClose, onError, onCountChange, 
     }
   }, [port, loadWorkspaces, WORKSPACE_ROOTS, NAME_BY_ROOT, report]);
 
-  // Log viewer: load sources when a project is selected, then poll the tail of
-  // the active source so the panel follows a live process. All effect inputs
-  // are primitives: a fresh sources array must never re-trigger source
-  // discovery (that loop starved the tail poll and left real logs invisible).
+  // Load sources on selection, then poll the active tail. Effect inputs are
+  // primitives so a fresh sources array never re-triggers discovery.
   const reportRef = useRef(report);
   reportRef.current = report;
   const loadLogs = useCallback(async (id: string) => {
@@ -431,7 +421,14 @@ export function GalaxyView({ port, workspaces, onClose, onError, onCountChange, 
   // first paint removes ~75-165ms of JDK/Maven/Node probing from every open.
   useEffect(() => {
     if (view === "settings") void loadSettings();
-  }, [view, loadSettings]);
+    else if (view === "detail") void port.getSettings().then((s) => setSettings(s as unknown as Record<string, unknown>)).catch(() => {});
+  }, [view, loadSettings, port]);
+  useEffect(() => {
+    if (view !== "detail" || !selectedId) { setConfigOverrides({}); return; }
+    let live = true;
+    void port.getProjectConfig(selectedId).then((cfg) => { if (live) setConfigOverrides(cfg as ProjectSettings); }).catch(() => {});
+    return () => { live = false; };
+  }, [view, selectedId, port]);
 
   useEffect(() => {
     // Repeat opens paint the last known stars immediately while a fresh probe
@@ -446,11 +443,8 @@ export function GalaxyView({ port, workspaces, onClose, onError, onCountChange, 
     // Vite/Maven launches take a couple of seconds; poll so status, port and
     // metrics (all read from the kernel's process.json) become live.
     const timer = window.setInterval(() => void reload(false), 3000);
-    // A launch/recall emits a burst of kernel events (job queued/started/
-    // succeeded, process changes). Reloading on every one of them rebuilds the
-    // whole project list — and the dock — several times in a second, which reads as
-    // a shudder when only one row actually changed. Coalesce the burst into a
-    // single reload shortly after the last event.
+    // Coalesce burst kernel events into one reload so only one row changes
+    // instead of shuddering through several full list rebuilds per second.
     let eventTimer = 0;
     const unsubscribe = port.subscribeEvents(() => {
       window.clearTimeout(eventTimer);
@@ -463,10 +457,8 @@ export function GalaxyView({ port, workspaces, onClose, onError, onCountChange, 
     };
   }, [port, reload, loadSettings]);
 
-  // Live telemetry is sampled directly from port.metrics while the user is on
-  // the detail or logs page. inspectPaths' cached metrics are stale (periodic
-  // reload(false) no longer rescans directories), and the kernel's SampleMetrics
-  // never carries history, so the bounded aligned history is kept here.
+  // Sample port.metrics directly on detail/logs; inspectPaths caches are stale
+  // and the kernel never carries history, so keep bounded aligned history here.
   const telemetryActive = (view === "detail" || view === "logs") && !!selected
     && (selected.status?.state === "running" || selected.status?.state === "starting");
   useEffect(() => {
@@ -514,12 +506,8 @@ export function GalaxyView({ port, workspaces, onClose, onError, onCountChange, 
     return () => { ++metricsSeq.current; window.clearInterval(timer); };
   }, [port, telemetryActive, selected?.id]);
 
-  const detailProject = useMemo(
-    () => (selected && telemetry.id === selected.id && telemetry.metrics)
-      ? { ...selected, metrics: telemetry.metrics }
-      : selected,
-    [selected, telemetry.id, telemetry.metrics],
-  );
+  const detailProject = useMemo(() => (selected && telemetry.id === selected.id && telemetry.metrics)
+    ? { ...selected, metrics: telemetry.metrics } : selected, [selected, telemetry.id, telemetry.metrics]);
 
   useEffect(() => {
     // A jump card may be clicked while the galaxy sits on another page; bring
@@ -542,16 +530,16 @@ export function GalaxyView({ port, workspaces, onClose, onError, onCountChange, 
   const act = useCallback(
     async (id: string, action: "start" | "stop" | "restart") => {
       const p = projects.find((x) => x.id === id);
-      // Launching a primary also starts its stopped auxiliary folders so the
-      // planet and its moons fly to orbit together; an aux can still be
-      // started on its own by clicking its own star.
-      const aux = action === "start" ? auxStartTargets(projects, id) : [];
+      // Primary launch/recall moves its auxiliary folders together;
+      // an aux can still be launched or recalled on its own.
+      const aux = action === "start" ? auxStartTargets(projects, id)
+        : action === "stop" ? auxStopTargets(projects, id) : [];
       const originals = new Map([p, ...aux].filter((x): x is GalaxyProject => !!x).map((x) => [x.id, x]));
       // Reflect the click now: a launch takes an orbit slot and a recall frees
       // one immediately, instead of waiting for the next 2-3s status poll.
       const optimistic = action === "start" ? "starting" : action === "stop" ? "stopped" : null;
       if (action === "stop") {
-        pendingStops.current.add(id);
+        originals.forEach((_, key) => pendingStops.current.add(key));
         setHoldingStops([...pendingStops.current]);
       }
       if (optimistic) {
@@ -565,18 +553,26 @@ export function GalaxyView({ port, workspaces, onClose, onError, onCountChange, 
           await port.startPath(x.dir);
         } else await port.startProject(x.id);
       };
+      const stopOne = async (x: GalaxyProject) => {
+        if (x.source === "workspace") {
+          if (!x.dir) throw new Error("This workspace has no directory to launch");
+          await port.stopPath(x.dir);
+        } else await port.stopProject(x.id);
+      };
       try {
         if (action === "start") {
           await Promise.all([
             p ? startOne(p) : port.startProject(id),
             ...aux.map((x) => startOne(x).catch((e: unknown) => report(reason(e)))),
           ]);
+        } else if (action === "stop") {
+          const stops = [p ? stopOne(p) : port.stopProject(id), ...aux.map((x) => stopOne(x))];
+          const results = await Promise.allSettled(stops);
+          results.forEach((r) => { if (r.status === "rejected") report(reason(r.reason)); });
         } else if (p?.source === "workspace") {
           if (!p.dir) throw new Error("This workspace has no directory to launch");
-          if (action === "stop") await port.stopPath(p.dir);
-          else await port.restartPath(p.dir);
-        } else if (action === "stop") await port.stopProject(id);
-        else await port.restartProject(id);
+          await port.restartPath(p.dir);
+        } else await port.restartProject(id);
         // The kernel is the source of truth: process.json + inspect give the
         // real port, PID, status and metrics. Re-read it after every action.
         await reload();
@@ -589,7 +585,7 @@ export function GalaxyView({ port, workspaces, onClose, onError, onCountChange, 
         report(reason(e));
       } finally {
         if (action === "stop") {
-          pendingStops.current.delete(id);
+          originals.forEach((_, key) => pendingStops.current.delete(key));
           setHoldingStops([...pendingStops.current]);
         }
       }
@@ -727,8 +723,11 @@ export function GalaxyView({ port, workspaces, onClose, onError, onCountChange, 
               enabled: detailProject.enabled, port: detailProject.port, jdk: detailProject.jdk,
               xmx: detailProject.xmx, xms: detailProject.xms, vmArgs: detailProject.vmArgs,
               programArgs: detailProject.programArgs, buildArgs: detailProject.buildArgs, notes: detailProject.notes,
-              preLaunchCommand: detailProject.preLaunchCommand,
+              preLaunchCommand: detailProject.preLaunchCommand, contextPath: detailProject.contextPath,
+              buildScript: detailProject.buildScript,
             }}
+            defaults={inheritedDefaults(settings)}
+            overrides={configOverrides}
             onAction={onDetailAction}
             onOpenLogs={() => openLogs(detailProject.id)}
             onSaveSettings={(p, cfg) => void port.saveProjectConfig(p.id, cfg as unknown as Record<string, unknown>)

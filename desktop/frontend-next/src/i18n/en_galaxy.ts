@@ -216,6 +216,8 @@ export const EN_GALAXY: Record<string, string> = {
   "· 日志": "· logs",
   "▶ 继续跟随": "▶ Resume follow",
   "⏸ 暂停跟随": "⏸ Pause follow",
+  "继承默认": "Inherited",
+  "恢复继承默认值": "Restore inherited default",
   "自动换行": "Wrap lines",
   "不换行": "No wrap",
   "行": "lines",

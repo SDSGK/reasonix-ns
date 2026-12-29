@@ -34,6 +34,7 @@ export interface ConsolePort {
   externalServices(): Promise<{ services: { dir: string; pid: number; port: number }[] }>;
   getSettings(): Promise<GalaxySettings>;
   saveSettings(settings: GalaxySettings): Promise<void>;
+  getProjectConfig(id: string): Promise<Record<string, unknown>>;
   saveProjectConfig(id: string, config: Record<string, unknown>): Promise<void>;
   syncQuickCommands(commands: Record<string, unknown>): Promise<void>;
   syncWorkspaceRoots(roots: string[]): Promise<void>;
@@ -185,6 +186,10 @@ export class SseConsolePort implements ConsolePort {
 
   async saveSettings(settings: GalaxySettings): Promise<void> {
     await this.put(`${this.base}/settings`, settings);
+  }
+
+  async getProjectConfig(id: string): Promise<Record<string, unknown>> {
+    return this.get(`${this.base}/config/${id.split("/").map(encodeURIComponent).join("/")}`);
   }
 
   async saveProjectConfig(id: string, config: Record<string, unknown>): Promise<void> {

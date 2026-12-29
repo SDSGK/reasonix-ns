@@ -2,7 +2,7 @@
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { auxStartTargets, clearGalaxySnapshotCache, GalaxyView, resolveWorkspaceProject, workspaceInspectRoots, workspaceNameMap, withWorkspaceParents, workspaceParentMap } from "./GalaxyView";
+import { auxStartTargets, auxStopTargets, clearGalaxySnapshotCache, GalaxyView, resolveWorkspaceProject, workspaceInspectRoots, workspaceNameMap, withWorkspaceParents, workspaceParentMap } from "./GalaxyView";
 import { chooseFpsTier, FOCUS_ZOOM, focusEase, GalaxyCanvas } from "./GalaxyCanvas";
 import type { GalaxyCanvasHandle } from "./GalaxyCanvas";
 import type { ConsolePort } from "../../port/console";
@@ -22,6 +22,7 @@ const fakePort = (over: Partial<ConsolePort>): ConsolePort => ({
   externalServices: vi.fn(async () => ({ services: [] })),
   inspectPaths: vi.fn(async () => ({ projects: [] })),
   getSettings: vi.fn(async () => ({}) as never),
+  getProjectConfig: vi.fn(async () => ({})),
   detectToolchain: vi.fn(async () => ({}) as never),
   subscribeEvents: vi.fn(() => () => {}),
   listJobs: vi.fn(async () => []),
@@ -261,6 +262,24 @@ describe("launching a primary with its auxiliary folders", () => {
   it("starts only stopped auxiliary folders of the clicked primary", () => {
     expect(auxStartTargets([stopped, aux, runningAux, other], "main").map((p) => p.id)).toEqual(["aux"]);
     expect(auxStartTargets([stopped, aux, runningAux, other], "aux")).toEqual([]);
+  });
+
+  it("recalls only live auxiliary folders of the clicked primary", () => {
+    expect(auxStopTargets([stopped, aux, runningAux, other], "main").map((p) => p.id)).toEqual(["aux2"]);
+    expect(auxStopTargets([runningAux, aux], "aux2")).toEqual([]);
+  });
+
+  it("recalls the primary and its live auxiliary folders together", async () => {
+    const main = star("main", "/work/front", { name: "main", status: { state: "running", pid: 1, listening: true, since: "2026-12-25T10:00:00Z" } });
+    const liveAux = star("aux", "/work/api", { name: "aux", parentId: "main", status: { state: "running", pid: 2, listening: true, since: "2026-12-25T10:00:00Z" } });
+    const idleAux = star("aux2", "/work/extra", { name: "aux2", parentId: "main", status: { state: "stopped", listening: false } });
+    const stopPath = vi.fn(async (_dir: string) => {});
+    const port = fakePort({ listProjects: vi.fn(async () => ({ projects: [main, liveAux, idleAux] })), stopPath });
+    render(createElement(GalaxyView, { port, workspaces: [], onClose: () => {} }));
+    fireEvent.click(await screen.findByRole("button", { name: "目录" }));
+    fireEvent.click(await screen.findByRole("button", { name: "停止 main" }));
+    await vi.waitFor(() => expect(stopPath).toHaveBeenCalledTimes(2));
+    expect(stopPath.mock.calls.map((c) => c[0]).sort()).toEqual(["/work/api", "/work/front"]);
   });
 });
 

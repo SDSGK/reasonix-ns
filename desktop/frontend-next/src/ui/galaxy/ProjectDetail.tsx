@@ -1,6 +1,7 @@
 import { t } from "../../i18n";
 import { useEffect, useMemo, useState } from "react";
 import type { GalaxyProject } from "./types";
+import { DETECTED_KEYS, INHERITED_KEYS, mergeProjectSettings, projectConfigToSave } from "./galaxy-detail-config";
 import "./galaxy-pages.css";
 
 /** Fields the cockpit reads, kept here so the page does not depend on the
@@ -49,6 +50,8 @@ export interface ProjectSettings {
   buildArgs?: string;
   notes?: string;
   preLaunchCommand?: string;
+  contextPath?: string;
+  buildScript?: string;
 }
 
 export type ProjectAction =
@@ -58,6 +61,10 @@ export type ProjectAction =
 export interface ProjectDetailProps {
   project: GalaxyProject;
   settings: ProjectSettings;
+  /** Global defaults echoed when a star has no per-project override. */
+  defaults?: ProjectSettings;
+  /** Saved per-project overrides, distinguishing custom from inherited. */
+  overrides?: ProjectSettings;
   onAction: (project: GalaxyProject, action: ProjectAction, options?: { clean?: boolean }) => void;
   onSaveSettings?: (project: GalaxyProject, settings: ProjectSettings) => void;
   onOpenLogs?: (project: GalaxyProject) => void;
@@ -118,9 +125,21 @@ const fmtUptime = (sec?: number | null) => {
   return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
 };
 
-export function ProjectDetail({ project, settings, onAction, onSaveSettings, onOpenLogs, onOpenInStudio, onBack }: ProjectDetailProps) {
+export function ProjectDetail({ project, settings, defaults = {}, overrides = {}, onAction, onSaveSettings, onOpenLogs, onOpenInStudio, onBack }: ProjectDetailProps) {
   const v = useMemo(() => view(project), [project]);
-  const [draft, setDraft] = useState<ProjectSettings>(settings);
+  const overridesSig = JSON.stringify(overrides);
+  const defaultsSig = JSON.stringify(defaults);
+  const detected: ProjectSettings = { contextPath: v.contextPath || "/", buildScript: v.buildScript || "" };
+  const effective = useMemo(
+    () => mergeProjectSettings(settings, defaults, overrides),
+    [settings.enabled, settings.port, settings.jdk, settings.xmx, settings.xms, settings.vmArgs,
+      settings.buildArgs, settings.programArgs, settings.notes, settings.preLaunchCommand,
+      settings.contextPath, settings.buildScript, overridesSig, defaultsSig],
+  );
+  const customOf = (o: ProjectSettings) =>
+    new Set<string>([...INHERITED_KEYS, ...DETECTED_KEYS].filter((k) => !!o[k]));
+  const [draft, setDraft] = useState<ProjectSettings>(effective);
+  const [custom, setCustom] = useState<Set<string>>(() => customOf(overrides));
   const [menuOpen, setMenuOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const copyURL = async () => {
@@ -136,7 +155,7 @@ export function ProjectDetail({ project, settings, onAction, onSaveSettings, onO
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1600);
   };
-  useEffect(() => setDraft(settings), [settings]);
+  useEffect(() => { setDraft(effective); setCustom(customOf(overrides)); }, [effective, overridesSig]);
   useEffect(() => {
     if (!menuOpen) return;
     const close = (e: PointerEvent) => {
@@ -164,6 +183,26 @@ export function ProjectDetail({ project, settings, onAction, onSaveSettings, onO
   };
   const update = (key: keyof ProjectSettings, value: string | number | null | boolean) =>
     setDraft((d) => ({ ...d, [key]: value }));
+  const restoreInherited = (key: keyof ProjectSettings) => {
+    setDraft((d) => ({ ...d, [key]: defaults[key] ?? detected[key] ?? "" }));
+    setCustom((was) => { const next = new Set(was); next.delete(key); return next; });
+  };
+  const updateInherited = (key: keyof ProjectSettings, value: string) => {
+    if (!value) { restoreInherited(key); return; }
+    setDraft((d) => ({ ...d, [key]: value }));
+    setCustom((was) => new Set(was).add(key));
+  };
+  const labelOf = (key: keyof ProjectSettings, label: string) => (
+    <span className="studio-galaxy-field-label">
+      {label}
+      <span className="studio-galaxy-origin" data-custom={custom.has(key) ? "" : undefined}>
+        {custom.has(key) ? t("自定义") : t("继承默认")}
+      </span>
+      {custom.has(key) && <button type="button" className="studio-galaxy-origin-reset"
+        data-action="galaxy.detail.restore-inherited" title={t("恢复继承默认值")}
+        onClick={(e) => { e.preventDefault(); restoreInherited(key); }}>↺</button>}
+    </span>
+  );
 
   return (
     <section className="studio-galaxy-page" data-page="project-detail" aria-label={t("星球档案")}>
@@ -271,7 +310,8 @@ export function ProjectDetail({ project, settings, onAction, onSaveSettings, onO
       <section className="studio-galaxy-panel">
         <div className="studio-galaxy-section-head">
           <h2>{t("运行配置")}</h2>
-          {onSaveSettings && <button className="studio-galaxy-btn" data-small="true" onClick={() => onSaveSettings(project, draft)}>{t("保存配置")}</button>}
+          {onSaveSettings && <button className="studio-galaxy-btn" data-small="true"
+            onClick={() => onSaveSettings(project, projectConfigToSave(draft, custom))}>{t("保存配置")}</button>}
         </div>
         <div className="studio-galaxy-fields">
           <label className="studio-galaxy-field"><span>{t("启用")}</span>
@@ -284,11 +324,11 @@ export function ProjectDetail({ project, settings, onAction, onSaveSettings, onO
               onChange={(e) => update("port", e.target.value === "" ? null : Number(e.target.value))} />
           </label>
           {isJavaish(v) && <>
-            <label className="studio-galaxy-field"><span>JDK</span><input className="studio-galaxy-input" value={draft.jdk ?? ""} onChange={(e) => update("jdk", e.target.value)} /></label>
-            <label className="studio-galaxy-field"><span>{t("最大堆 -Xmx")}</span><input className="studio-galaxy-input" value={draft.xmx ?? ""} onChange={(e) => update("xmx", e.target.value)} /></label>
-            <label className="studio-galaxy-field"><span>{t("初始堆 -Xms")}</span><input className="studio-galaxy-input" value={draft.xms ?? ""} onChange={(e) => update("xms", e.target.value)} /></label>
-            <label className="studio-galaxy-field"><span>{t("JVM 参数")}</span><input className="studio-galaxy-input" value={draft.vmArgs ?? ""} onChange={(e) => update("vmArgs", e.target.value)} /></label>
-            <label className="studio-galaxy-field"><span>{t("编译参数")}</span><input className="studio-galaxy-input" value={draft.buildArgs ?? ""} onChange={(e) => update("buildArgs", e.target.value)} /></label>
+            <label className="studio-galaxy-field">{labelOf("jdk", "JDK")}<input className="studio-galaxy-input" value={draft.jdk ?? ""} onChange={(e) => updateInherited("jdk", e.target.value)} /></label>
+            <label className="studio-galaxy-field">{labelOf("xmx", t("最大堆 -Xmx"))}<input className="studio-galaxy-input" value={draft.xmx ?? ""} onChange={(e) => updateInherited("xmx", e.target.value)} /></label>
+            <label className="studio-galaxy-field">{labelOf("xms", t("初始堆 -Xms"))}<input className="studio-galaxy-input" value={draft.xms ?? ""} onChange={(e) => updateInherited("xms", e.target.value)} /></label>
+            <label className="studio-galaxy-field">{labelOf("vmArgs", t("JVM 参数"))}<input className="studio-galaxy-input" value={draft.vmArgs ?? ""} onChange={(e) => updateInherited("vmArgs", e.target.value)} /></label>
+            <label className="studio-galaxy-field">{labelOf("buildArgs", t("编译参数"))}<input className="studio-galaxy-input" value={draft.buildArgs ?? ""} onChange={(e) => updateInherited("buildArgs", e.target.value)} /></label>
           </>}
           <label className="studio-galaxy-field"><span>{t("程序参数")}</span><input className="studio-galaxy-input" value={draft.programArgs ?? ""} onChange={(e) => update("programArgs", e.target.value)} /></label>
           <label className="studio-galaxy-field"><span>{t("备注")}</span><input className="studio-galaxy-input" value={draft.notes ?? ""} onChange={(e) => update("notes", e.target.value)} /></label>
@@ -298,8 +338,12 @@ export function ProjectDetail({ project, settings, onAction, onSaveSettings, onO
           </label>
         </div>
         <div className="studio-galaxy-fields" style={{ marginTop: "var(--sp-5)" }}>
-          <div className="studio-galaxy-field"><span>{t("上下文路径")}</span><span className="studio-galaxy-mono">{v.contextPath || "/"}</span></div>
-          <div className="studio-galaxy-field"><span>{t("构建脚本")}</span><span className="studio-galaxy-mono">{v.buildScript || "—"}</span></div>
+          <label className="studio-galaxy-field">{labelOf("contextPath", t("上下文路径"))}
+            <input className="studio-galaxy-input" data-action="galaxy.detail.context-path"
+              value={draft.contextPath ?? ""} placeholder="/" onChange={(e) => updateInherited("contextPath", e.target.value)} /></label>
+          <label className="studio-galaxy-field">{labelOf("buildScript", t("构建脚本"))}
+            <input className="studio-galaxy-input" data-action="galaxy.detail.build-script"
+              value={draft.buildScript ?? ""} placeholder="—" onChange={(e) => updateInherited("buildScript", e.target.value)} /></label>
           <div className="studio-galaxy-field"><span>{t("源码目录")}</span><span className="studio-galaxy-mono studio-galaxy-truncate">{v.dir || "—"}</span></div>
         </div>
       </section>

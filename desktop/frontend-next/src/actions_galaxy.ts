@@ -15,6 +15,9 @@ export const GALAXY_ACTIONS: UIAction[] = [
   { id: "galaxy.focus", kind: "view", target: "entity", proof: "interaction" },
   { id: "galaxy.canvas.interact", kind: "view", target: "none", proof: "interaction" },
   { id: "galaxy.detail.copy-url", kind: "interaction", target: "none", proof: "interaction" },
+  { id: "galaxy.detail.restore-inherited", kind: "view", target: "none", proof: "interaction" },
+  { id: "galaxy.detail.context-path", kind: "view", target: "none", proof: "interaction" },
+  { id: "galaxy.detail.build-script", kind: "view", target: "none", proof: "interaction" },
   { id: "galaxy.connect", kind: "interaction", target: "none", proof: "interaction" },
   { id: "galaxy.settings.pick-folder", kind: "shell-native", target: "none", proof: "browser" },
 ];

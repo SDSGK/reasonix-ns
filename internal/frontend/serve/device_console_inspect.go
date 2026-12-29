@@ -146,6 +146,7 @@ func (c *ConsoleRoutes) inspectPaths(w http.ResponseWriter, r *http.Request) {
 
 // consoleConfigPort exposes per-project config persistence (projects.json).
 type consoleConfigPort interface {
+	ProjectConfig(id string) (console.ProjectConfig, error)
 	SaveProjectConfig(id string, cfg console.ProjectConfig) error
 }
 
@@ -214,6 +215,25 @@ func (c *ConsoleRoutes) putQuickCommands(w http.ResponseWriter, r *http.Request)
 }
 
 // putProjectConfig saves one project's run overrides. Window-only.
+// getProjectConfig returns one star's saved overrides, if any, so the detail
+// page can show inherited defaults alongside per-project choices.
+func (c *ConsoleRoutes) getProjectConfig(w http.ResponseWriter, r *http.Request) {
+	if !c.requireRuntime(w) {
+		return
+	}
+	port, ok := c.runtime.(consoleConfigPort)
+	if !ok || consoleAccessOf(r).DeviceID != "" {
+		refuse(w, http.StatusNotFound, codeDeviceHostOnly, "project config is window-only", nil)
+		return
+	}
+	cfg, err := port.ProjectConfig(r.PathValue("id"))
+	if err != nil {
+		refuse(w, http.StatusBadRequest, codeConsoleActionFail, err.Error(), nil)
+		return
+	}
+	writeJSON(w, cfg)
+}
+
 func (c *ConsoleRoutes) putProjectConfig(w http.ResponseWriter, r *http.Request) {
 	if !c.requireRuntime(w) {
 		return

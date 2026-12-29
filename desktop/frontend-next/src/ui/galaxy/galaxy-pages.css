@@ -340,6 +340,17 @@
 .studio-galaxy-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--sp-5); }
 .studio-galaxy-field { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
 .studio-galaxy-field > span { color: var(--faint); font-size: var(--fs-micro); }
+.studio-galaxy-field-label { display: flex; align-items: center; gap: var(--sp-2); }
+.studio-galaxy-origin {
+  padding: 0 var(--sp-2); border: 1px solid var(--hair); border-radius: var(--r-sm);
+  color: var(--faint); font-size: var(--fs-micro); opacity: .8;
+}
+.studio-galaxy-origin[data-custom] { border-color: var(--accent); color: var(--accent); opacity: 1; }
+.studio-galaxy-origin-reset {
+  border: 0; background: transparent; color: var(--faint); cursor: pointer;
+  font-size: var(--fs-micro); line-height: 1; padding: 0;
+}
+.studio-galaxy-origin-reset:hover { color: var(--accent); }
 .studio-galaxy-field input,
 .studio-galaxy-field select { width: 100%; }
 /* A path input paired with a native folder-picker button. */
