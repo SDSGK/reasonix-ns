@@ -166,14 +166,10 @@ jobs:
             goarch: arm64
             unpacked: win-arm64-unpacked
             artifact: studio-build-windows-arm64
-          - platform: darwin/amd64
-            runner: macos-latest
-            ebarch: x64
-            artifact: studio-build-darwin-amd64
-          - platform: darwin/arm64
-            runner: macos-latest
-            ebarch: arm64
-            artifact: studio-build-darwin-arm64
+          # darwin/amd64 and darwin/arm64 are built on the maintainer's Mac by
+          # build-macos-release.sh and collected by macos-local below; hosted
+          # macOS runners were intermittently starved of capacity at release
+          # time, which blocked the whole release for every platform.
           - platform: linux/amd64
             runner: ubuntu-22.04
             artifact: studio-build-linux-amd64
@@ -1004,14 +1000,90 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # macOS bundles are built on the maintainer's Mac by build-macos-release.sh
+  # and uploaded to the tag's draft release. This job creates that draft if
+  # needed, waits for the four exact package names, and hands them to publish
+  # under the same artifact names the hosted darwin legs used to produce.
+  macos-local:
+    name: collect locally built macOS packages
+    needs: [resolve]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+
+      - name: Create or find the draft release for local uploads
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.resolve.outputs.tag }}
+          VERSION: ${{ needs.resolve.outputs.version }}
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --draft --title "Reasonix Studio $VERSION" \
+              --notes "macOS packages are being built locally; this draft is completed by the release workflow."
+          fi
+
+      - name: Wait for the four macOS packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.resolve.outputs.tag }}
+        run: |
+          for attempt in $(seq 1 120); do
+            assets="$(gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null || true)"
+            missing=0
+            for arch in amd64 arm64; do
+              for ext in dmg zip; do
+                name="ReasonixStudio-darwin-$arch.$ext"
+                if ! grep -qx "$name" <<<"$assets"; then
+                  echo "waiting for $name (attempt $attempt/120)"
+                  missing=1
+                fi
+              done
+            done
+            if [ "$missing" -eq 0 ]; then break; fi
+            if [ "$attempt" -eq 120 ]; then
+              echo "::error::timed out waiting for local macOS packages on $TAG"
+              exit 1
+            fi
+            sleep 30
+          done
+          mkdir -p staging/studio-build-darwin-amd64 staging/studio-build-darwin-arm64
+          for arch in amd64 arm64; do
+            gh release download "$TAG" --pattern "ReasonixStudio-darwin-$arch.*" \
+              --dir "staging/studio-build-darwin-$arch" --clobber
+          done
+          for arch in amd64 arm64; do
+            for ext in dmg zip; do
+              test -s "staging/studio-build-darwin-$arch/ReasonixStudio-darwin-$arch.$ext"
+            done
+          done
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: studio-build-darwin-amd64
+          path: staging/studio-build-darwin-amd64/ReasonixStudio-darwin-amd64.*
+          if-no-files-found: error
+          retention-days: 7
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: studio-build-darwin-arm64
+          path: staging/studio-build-darwin-arm64/ReasonixStudio-darwin-arm64.*
+          if-no-files-found: error
+          retention-days: 7
+
   publish:
     name: sign, publish and mirror
-    needs: [resolve, build, cli, windows-sign-payload, windows-package, windows-verify-package, windows-sign-installer, windows-install-smoke]
+    needs: [resolve, build, macos-local, cli, windows-sign-payload, windows-package, windows-verify-package, windows-sign-installer, windows-install-smoke]
     # The Windows signing jobs may be skipped only while the switch is off; with
     # it on, any of them failing, cancelled or absent blocks the release.
     if: >-
       ${{ !cancelled() && needs.resolve.result == 'success' && needs.build.result == 'success' &&
-      needs.cli.result == 'success' && needs.windows-install-smoke.result == 'success' &&
+      needs.macos-local.result == 'success' && needs.cli.result == 'success' &&
+      needs.windows-install-smoke.result == 'success' &&
       ((needs.windows-sign-payload.result == 'success' &&
       needs.windows-package.result == 'success' && needs.windows-verify-package.result == 'success' &&
       needs.windows-sign-installer.result == 'success') ||
@@ -1270,7 +1342,12 @@ jobs:
             [ "$(basename "$f")" = latest.json ] || assets+=("$f")
           done
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release edit "$TAG" --notes-file "$notes"
+            # The draft may have been created by macos-local to receive local
+            # macOS uploads; promote it and apply the same ranking flags that
+            # gh release create uses on a fresh release.
+            decided="$(git tag -l 'studio-v*' | bash scripts/studio-release-flags.sh "$TAG" "$CANDIDATE")"
+            mapfile -t flags <<<"$decided"
+            gh release edit "$TAG" --notes-file "$notes" --draft=false "${flags[@]}"
             gh release upload "$TAG" "${assets[@]}" --clobber
           else
             decided="$(git tag -l 'studio-v*' | bash scripts/studio-release-flags.sh "$TAG" "$CANDIDATE")"
