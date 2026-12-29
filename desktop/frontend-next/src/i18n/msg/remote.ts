@@ -248,4 +248,5 @@ export const REMOTE: Messages = {
   "remote.needs_signing_in": { zh: "需要登录账号", en: "Needs you signed in" },
   "remote.add_them_all": { zh: "全部添加", en: "Add them all" },
   "remote.more_for_name": { zh: "更多：编辑、测试连接、在侧栏隐藏、移除 {name}", en: "More for {name}: edit, test, hide from the rail, remove" },
+  "remote.scan_qr_from_desktop": { zh: "请从桌面端「手机访问」扫描二维码进入。", en: "Scan the QR code from Phone access on the desktop to connect." },
 };

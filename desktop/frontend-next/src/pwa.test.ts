@@ -39,6 +39,12 @@ describe("the phone page can be added to the home screen", () => {
   it("registers no service worker when the page loads", () => {
     expect(read("index.html")).not.toMatch(/serviceWorker/);
   });
+
+  it("injects the account origin into the early remote bootstrap", () => {
+    const html = read("index.html");
+    expect(html).not.toMatch(/https:\/\/id\.reasonix\.io\/me\/remote-grants/);
+    expect(html).toMatch(/%VITE_ACCOUNTS_API%/);
+  });
 });
 
 // The worker is run against a stand-in scope, so what it registers and what it

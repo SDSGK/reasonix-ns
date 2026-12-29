@@ -75,7 +75,7 @@ async function pick(): Promise<HubPort> {
     if (location.href.replace(/\/+$/, "") !== remoteHome.replace(/\/+$/, "")) {
       location.replace(remoteHome);
     } else {
-      document.body.innerHTML = '<div style="font-family:system-ui;background:#0e1116;color:#e8edf5;min-height:100vh;display:grid;place-items:center;margin:0;text-align:center;padding:24px"><div><h2>Reasonix 手机访问</h2><p>请从桌面端「手机访问」扫描二维码进入。</p></div></div>';
+      document.body.innerHTML = `<div style="font-family:system-ui;background:#0e1116;color:#e8edf5;min-height:100vh;display:grid;place-items:center;margin:0;text-align:center;padding:24px"><div><h2>Reasonix ${t("remote.phone_access")}</h2><p>${t("remote.scan_qr_from_desktop")}</p></div></div>`;
     }
     return new Promise<never>(() => {});
   }

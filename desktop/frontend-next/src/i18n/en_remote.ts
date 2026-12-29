@@ -270,6 +270,7 @@ export const EN_REMOTE: Record<string, string> = {
   "上一次提醒没有送达，已自动放慢重试。": "The last reminder was not delivered; retries have been slowed down.",
   "浏览器没有允许通知。请在浏览器的网站设置里允许这个页面发通知，再打开这个开关。": "The browser did not allow notifications. Allow them for this page in the browser's site settings, then switch this on again.",
   "这个浏览器不能接收提醒。": "This browser cannot receive reminders.",
+  "请从桌面端「手机访问」扫描二维码进入。": "Scan the QR code from Phone access on the desktop to connect.",
   "这台手机还没有被电脑批准。": "This phone has not been approved by the computer yet.",
   "需要重新登录账号后再试。": "Sign in to your account again, then try again.",
   "账号服务暂时不可用，请稍后再试。": "The account service is unavailable right now; try again later.",
