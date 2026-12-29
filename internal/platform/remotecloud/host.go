@@ -640,6 +640,8 @@ func (h *Host) runDesktop(
 		return writeSealed(conn, session, connectionID, payloads)
 	}
 	payloads := desktopPayloads(id, response)
+	slog.Info("remote cloud: desktop response", "id", id, "path", request.Path,
+		"status", response.Status, "bytes", len(response.Body), "chunks", len(payloads))
 	if replay {
 		h.link.replay.put(key, payloads, len(response.Body), time.Now())
 	}
@@ -727,6 +729,7 @@ func writeDirected(conn *websocket.Conn, connectionID, payload string) error {
 		return err
 	}
 	if len(wire) > 64<<10 {
+		slog.Warn("remote cloud: reply exceeds relay limit", "to", connectionID, "bytes", len(wire))
 		return fmt.Errorf("remote cloud: reply exceeds relay limit")
 	}
 	return conn.WriteMessage(websocket.TextMessage, wire)
