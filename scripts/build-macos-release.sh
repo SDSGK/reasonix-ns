@@ -29,6 +29,10 @@ VERSION="${TAG#studio-}"
 DIST_VERSION="${VERSION#v}"
 
 [ "$(uname -s)" = "Darwin" ] || die "this script builds macOS packages and must run on a Mac"
+# Homebrew's node@24 is keg-only: prefer it over an older node earlier in PATH.
+if [ -x "/opt/homebrew/opt/node@24/bin/node" ]; then
+  export PATH="/opt/homebrew/opt/node@24/bin:$PATH"
+fi
 command -v go >/dev/null || die "go is missing"
 command -v node >/dev/null || die "node 24 is missing"
 command -v pnpm >/dev/null || die "pnpm 10 is missing"
