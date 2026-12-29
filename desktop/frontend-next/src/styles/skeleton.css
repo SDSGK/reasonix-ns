@@ -1,6 +1,6 @@
 @keyframes skeleton-sheen {
-  from { background-position: 180% 0; }
-  to { background-position: -80% 0; }
+  from { transform: translate3d(-110%, 0, 0); }
+  to { transform: translate3d(110%, 0, 0); }
 }
 .rx-skeleton { display: flex; flex-direction: column; gap: 18px; padding: 20px 8px; pointer-events: none; }
 .rx-skeleton-chat { width: min(760px, 100%); margin: 0 auto; }
@@ -8,10 +8,17 @@
 .rx-skel-row.right { justify-content: flex-end; }
 .rx-skel-bar, .rx-skel-avatar, .rx-skel-dot {
   display: block;
+  position: relative;
+  overflow: hidden;
   border-radius: var(--r-sm, 7px);
-  background: linear-gradient(90deg, var(--surface-2, rgba(255,255,255,.05)) 20%, var(--border, rgba(255,255,255,.13)) 50%, var(--surface-2, rgba(255,255,255,.05)) 80%);
-  background-size: 220% 100%;
-  animation: skeleton-sheen 1.4s ease-in-out infinite;
+  background: var(--surface-2, rgba(255,255,255,.05));
+}
+.rx-skel-bar::after, .rx-skel-avatar::after, .rx-skel-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 15%, var(--border, rgba(255,255,255,.13)) 50%, transparent 85%);
+  animation: skeleton-sheen 1.6s ease-in-out infinite;
 }
 .rx-skel-bar { height: 12px; margin: 5px 0; }
 .rx-skel-bar.short { width: 34%; height: 9px; opacity: .7; }
@@ -22,5 +29,5 @@
 .rx-skel-tree-row { display: flex; align-items: center; gap: 10px; }
 .rx-skel-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
 @media (prefers-reduced-motion: reduce) {
-  .rx-skel-bar, .rx-skel-avatar, .rx-skel-dot { animation: none; }
+  .rx-skel-bar::after, .rx-skel-avatar::after, .rx-skel-dot::after { animation: none; }
 }

@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -459,6 +460,7 @@ func (h *Host) connect(ctx context.Context, token string, saved *identity, priva
 				continue
 			}
 			if err := h.handle(ctx, conn, saved, private, sessions, payload); err != nil {
+				slog.Warn("remote cloud: ignored controller message", "error", err)
 				continue
 			}
 		}
