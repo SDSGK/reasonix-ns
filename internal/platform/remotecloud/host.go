@@ -31,7 +31,9 @@ import (
 // A self-hosted distribution overrides DefaultRelayURL at link time with -X.
 var DefaultRelayURL = "wss://remote.reasonix.io"
 
-const desktopResponseChunk = 24 << 10
+// Keep each sealed reply under the 4 KiB buffered-writer path so relay frames
+// stay small enough for browser WebSockets and low-memory phone clients.
+const desktopResponseChunk = 2 << 10
 
 var (
 	errAccountChanged = errors.New("remote cloud: account changed")
