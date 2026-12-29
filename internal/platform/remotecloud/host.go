@@ -642,8 +642,6 @@ func (h *Host) runDesktop(
 		return writeSealed(conn, session, connectionID, payloads)
 	}
 	payloads := desktopPayloads(id, response)
-	slog.Info("remote cloud: desktop response", "id", id, "path", request.Path,
-		"status", response.Status, "bytes", len(response.Body), "chunks", len(payloads))
 	if replay {
 		h.link.replay.put(key, payloads, len(response.Body), time.Now())
 	}

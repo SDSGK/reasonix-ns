@@ -218,7 +218,6 @@ export class RemoteLink {
         sentTo: null, chunks: new Map(), resolve, reject,
       };
       this.pending.set(id, entry);
-      console.debug("rx cloud: request", method, path, id);
       void this.send(entry);
     });
   }
@@ -368,16 +367,12 @@ export class RemoteLink {
     let message: Record<string, unknown>;
     try {
       message = await connection.channel.open(wire);
-    } catch (e) {
-      console.debug("rx cloud: undecryptable frame", wire.length, e);
+    } catch {
       return;
     }
     const id = typeof message.id === "string" ? message.id : "";
     const pending = this.pending.get(id);
-    if (!pending || this.current !== connection) {
-      console.debug("rx cloud: unmatched frame", message.type, id, wire.length);
-      return;
-    }
+    if (!pending || this.current !== connection) return;
     if (message.type === "error") {
       clearTimeout(pending.timer);
       this.pending.delete(id);
@@ -389,7 +384,6 @@ export class RemoteLink {
     pending.contentType = typeof message.contentType === "string" ? message.contentType : pending.contentType;
     pending.etag = typeof message.etag === "string" ? message.etag : pending.etag;
     pending.chunks.set(message.index, message.body);
-    console.debug("rx cloud: response", pending.method, id, message.status, message.index, message.done, wire.length);
     if (message.done !== true) {
       this.arm(pending);
       return;
