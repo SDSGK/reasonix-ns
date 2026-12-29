@@ -23,7 +23,8 @@ import (
 )
 
 // DefaultBaseURL is the identity provider every Reasonix service consumes.
-const DefaultBaseURL = "https://id.reasonix.io"
+// A self-hosted distribution overrides it at link time with -ldflags -X.
+var DefaultBaseURL = "https://id.reasonix.io"
 
 // Poll outcomes the device flow reports in-band rather than as failures.
 var (

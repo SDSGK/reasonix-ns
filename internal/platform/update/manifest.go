@@ -40,16 +40,16 @@ const StudioRepo = "SDSGK/reasonix-ns"
 // the download root of this repository's releases. Publishing a release there
 // is what makes it installable, and no other host answers for this product
 // line.
-const StudioMirror = "https://github.com/" + StudioRepo + "/releases/download"
+var StudioMirror = "https://github.com/" + StudioRepo + "/releases/download"
 
 // StudioChunks is the one chunk store every Studio release shares.
-const StudioChunks = StudioMirror + "/studio/chunks"
+var StudioChunks = StudioMirror + "/studio/chunks"
 
 // StudioNotesBase is where a published release's notes live: the notes file
 // the release commit carries, read from the branch that carries it. It is built
 // from a validated version and this constant, never from the catalog, so a
 // catalog that was tampered with cannot aim a fetch anywhere.
-const StudioNotesBase = "https://raw.githubusercontent.com/" + StudioRepo + "/studio/release-notes/studio"
+var StudioNotesBase = "https://raw.githubusercontent.com/" + StudioRepo + "/studio/release-notes/studio"
 
 // DeltaIndexName is a platform's index file inside a release's delta directory.
 const DeltaIndexName = "index.json.zst"

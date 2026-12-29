@@ -17,7 +17,7 @@ import (
 // secrets (generated with `cmd/sign genkey`). Key ID 417CC4F536DA0D9F. If the
 // signing key is ever rotated, regenerate and update this constant in lockstep
 // with the CI secret.
-const publicKey = `untrusted comment: minisign public key: 417CC4F536DA0D9F
+var publicKey = `untrusted comment: minisign public key: 417CC4F536DA0D9F
 RWSfDdo29cR8QZyEihBkuCOoMkvgsYMzWWD1CECtLOxoVz8/vo6QTs06`
 
 // Verify reports whether sig (the contents of a .minisig file) is a valid minisign

@@ -16,7 +16,7 @@ import (
 // catalog that could be pointed elsewhere is one whose entries would offer to
 // "update" Studio into a different product. It is the download route of the
 // latest release, so a stable release answers and a candidate does not.
-const StudioCatalog = "https://github.com/" + StudioRepo + "/releases/latest/download/studio-versions.json"
+var StudioCatalog = "https://github.com/" + StudioRepo + "/releases/latest/download/studio-versions.json"
 
 // Install is what a shell knows about itself that the kernel cannot work out.
 // A Go process inside an Electron bundle resolves neither half: os.Executable()

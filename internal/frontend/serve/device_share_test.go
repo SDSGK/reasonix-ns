@@ -7,6 +7,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -327,6 +329,41 @@ func TestCloudOfferUsesOnlyTheAccountGatedDeviceIdentity(t *testing.T) {
 	}
 	if strings.Contains(offer.URL, "token") || strings.Contains(offer.URL, "credential") {
 		t.Fatalf("CloudOffer() exposed a credential: %s", offer.URL)
+	}
+}
+
+func TestCloudOfferHonoursSelfhostRemoteHome(t *testing.T) {
+	t.Setenv("REASONIX_REMOTE_HOME", "https://liiy523.site:18443/remote/")
+	share := NewDeviceShare(nil)
+	share.setCloudStatus(func() CloudRemoteStatus {
+		return CloudRemoteStatus{DeviceID: "abc123", Online: true}
+	})
+	offer, err := share.CloudOffer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if offer.URL != "https://liiy523.site:18443/remote/?device=abc123" {
+		t.Fatalf("CloudOffer() = %q, want selfhost route", offer.URL)
+	}
+}
+
+func TestCloudOfferReadsRemoteHomeFile(t *testing.T) {
+	t.Setenv("REASONIX_REMOTE_HOME", "")
+	home := testenv.TempDir(t)
+	t.Setenv("REASONIX_HOME", home)
+	if err := os.WriteFile(filepath.Join(home, "remote-home"), []byte("https://liiy523.site:18443/remote/\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	share := NewDeviceShare(nil)
+	share.setCloudStatus(func() CloudRemoteStatus {
+		return CloudRemoteStatus{DeviceID: "abc123", Online: true}
+	})
+	offer, err := share.CloudOffer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if offer.URL != "https://liiy523.site:18443/remote/?device=abc123" {
+		t.Fatalf("CloudOffer() = %q, want remote-home file route", offer.URL)
 	}
 }
 

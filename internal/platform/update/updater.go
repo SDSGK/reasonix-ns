@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"runtime"
 	"strings"
 	"time"
@@ -81,8 +82,14 @@ func guarded(c *http.Client) *http.Client {
 	if c == nil || c.CheckRedirect != nil {
 		return c
 	}
+	hosts := append([]string{}, releaseHosts...)
+	for _, raw := range []string{StudioCatalog, StudioMirror, StudioNotesBase} {
+		if u, err := url.Parse(raw); err == nil && u.Hostname() != "" {
+			hosts = append(hosts, u.Hostname(), "."+u.Hostname())
+		}
+	}
 	copyOfClient := *c
-	copyOfClient.CheckRedirect = redirectguard.Follow(releaseHosts...)
+	copyOfClient.CheckRedirect = redirectguard.Follow(hosts...)
 	return &copyOfClient
 }
 

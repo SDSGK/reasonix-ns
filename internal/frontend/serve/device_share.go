@@ -11,10 +11,13 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+
+	"reasonix/internal/contract/config"
 )
 
 // ErrShareAddress refuses an address the window does not own on a private
@@ -31,6 +34,9 @@ var ErrShareUnattached = errors.New("sharing has nothing to serve yet")
 // tailnetPrefix is the CGNAT range Tailscale hands out; its traffic is already
 // encrypted end to end, which makes it the one routed network worth offering.
 var tailnetPrefix = netip.MustParsePrefix("100.64.0.0/10")
+
+// remoteHomeDefault is overridden at link time for a self-hosted distribution.
+var remoteHomeDefault = "https://reasonix.io/remote/"
 
 // DeviceShare is a window's second door: a listener on a private address that
 // paired devices reach the window's hub through, behind a device gate. It is
@@ -370,7 +376,16 @@ func (s *DeviceShare) CloudOffer() (CloudShareOffer, error) {
 	if !current.Online || strings.TrimSpace(current.DeviceID) == "" {
 		return CloudShareOffer{}, errors.New("this Studio is not online for Internet remote access")
 	}
-	link := "https://reasonix.io/remote/?device=" + url.QueryEscape(current.DeviceID)
+	home := strings.TrimSpace(os.Getenv("REASONIX_REMOTE_HOME"))
+	if home == "" {
+		if raw, err := os.ReadFile(filepath.Join(config.ReasonixHomeDir(), "remote-home")); err == nil {
+			home = strings.TrimSpace(string(raw))
+		}
+	}
+	if home == "" {
+		home = remoteHomeDefault
+	}
+	link := strings.TrimRight(home, "/") + "/?device=" + url.QueryEscape(current.DeviceID)
 	svg, err := QRSVG(link)
 	if err != nil {
 		return CloudShareOffer{}, err

@@ -27,7 +27,8 @@ import (
 	"reasonix/internal/platform/account"
 )
 
-const DefaultRelayURL = "wss://remote.reasonix.io"
+// A self-hosted distribution overrides DefaultRelayURL at link time with -X.
+var DefaultRelayURL = "wss://remote.reasonix.io"
 
 const desktopResponseChunk = 24 << 10
 
