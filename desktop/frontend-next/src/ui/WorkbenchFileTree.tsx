@@ -4,6 +4,7 @@ import type { WorkspaceChange } from "../port/port";
 import { workspaceDrag } from "./filedrag";
 import { fileKind } from "./fileKind";
 import { StudioIcon } from "./StudioIcon";
+import { gitStatusIcon } from "./gitStatusIcon";
 import type { TreeRow } from "./workbench_tree";
 
 /** Granted folders are keyed as .granted-file/<encoded folder>/<rel>. Show the
@@ -84,7 +85,12 @@ export function WorkbenchFileTree({ rows, collapsed, workspaceRoot, changes, cur
             <span />
             <StudioIcon name="file" data-kind={fileKind(row.path) || undefined} />
             <span>{displayName(row)}</span>
-            {status.has(row.path) && <em>{status.get(row.path) || "M"}</em>}
+            {status.has(row.path) && (
+              <em data-status={status.get(row.path)} data-kind={gitStatusIcon(status.get(row.path) ?? "").label}
+                title={`${gitStatusIcon(status.get(row.path) ?? "").label} (${status.get(row.path) || "M"})`}>
+                <StudioIcon name={gitStatusIcon(status.get(row.path) ?? "").name} aria-hidden="true" />
+              </em>
+            )}
           </button>
         ),
       )}

@@ -78,3 +78,12 @@
 .studio-model-sep { flex: none; width: 1px; height: 12px; margin-inline: 2px; background: var(--border); }
 .studio-effort-reading { flex: none; color: var(--muted); white-space: nowrap; }
 .model-picker .nm { min-width: 0; }
+
+/* Anchored composer menus (permissions, port, model) open upward over the
+   "this turn" change card; they must stay clickable above its z-index 9. */
+:root .compose:has(.menu:not([hidden])) .row > * { z-index: 12; }
+:root .workbench-change em svg { width: 13px; height: 13px; vertical-align: middle; }
+:root :is(.workbench-change, .workbench-filelist) em[data-kind="new"] svg,
+:root :is(.workbench-change, .workbench-filelist) em[data-kind="added"] svg { color: var(--ok); }
+:root :is(.workbench-change, .workbench-filelist) em[data-kind="deleted"] svg { color: var(--err); }
+:root :is(.workbench-change, .workbench-filelist) em[data-kind="modified"] svg { color: var(--warn); }

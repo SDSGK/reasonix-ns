@@ -4,6 +4,7 @@ import { reason } from "../i18n/kernel";
 import type { AgentPort, StageRequest, WorkspaceChange } from "../port/port";
 import { buildTree, stagedState, type ChangeNode } from "../state/gittree";
 import { StudioIcon } from "./StudioIcon";
+import { gitStatusIcon } from "./gitStatusIcon";
 import { workspaceDrag } from "./filedrag";
 
 interface Props {
@@ -93,9 +94,6 @@ export function WorkbenchChanges({ port, workspaceRoot, changes, repo, current, 
                 aria-expanded={open} onClick={() => fold(node.path)}>
                 <StudioIcon name={open ? "down" : "chevron"} aria-hidden="true" />
                 <span>{node.name}</span>
-                <small>{node.files.length}</small>
-                {node.insertions > 0 && <i data-io="up">+{node.insertions}</i>}
-                {node.deletions > 0 && <i data-io="down">-{node.deletions}</i>}
               </button>
             </div>
             {open && rows(node.children, depth + 1)}
@@ -117,7 +115,10 @@ export function WorkbenchChanges({ port, workspaceRoot, changes, repo, current, 
             <button className="workbench-change-row" style={inset} data-action="workbench.diff" data-target={item.path} title={item.path}
               {...workspaceDrag(workspaceRoot, repo ? `${repo}/${item.path}` : item.path)}
               aria-current={current === item.path ? "page" : undefined} onClick={() => onOpen(item.path)}>
-              <em data-status={item.status}>{item.status || "M"}</em>
+              <em data-status={item.status} data-kind={gitStatusIcon(item.status).label}
+                title={`${gitStatusIcon(item.status).label} (${item.status || "M"})`}>
+                <StudioIcon name={gitStatusIcon(item.status).name} aria-hidden="true" />
+              </em>
               <span>{node.name}</span>
               {/* Absent counts print nothing: a binary file did not change
                   by zero lines, git simply did not count it. */}
