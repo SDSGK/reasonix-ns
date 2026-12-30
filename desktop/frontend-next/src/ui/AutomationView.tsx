@@ -24,23 +24,32 @@ const stamp = (v?: number | string) => {
   const d = new Date(v);
   return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 };
+const localDateTime = (unix?: number) => {
+  const d = unix ? new Date(unix * 1000) : new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
+const blankForm = () => ({
+  name: "", prompt: "", repeat: "daily", time: "09:00", atLocal: localDateTime(),
+  scope: "", group: "", permission: "yolo", unattended: "default-first",
+});
 
 /** Full-screen automation surface: scheduled unattended conversations, their
  *  templates and the retained execution history. */
 export function AutomationView({ port, onClose, onCreateWithModel, onOpenSession }: {
   port: AgentPort;
   onClose: () => void;
-  /** Opens a new conversation pre-filled with the automation template prompt. */
   onCreateWithModel: () => void;
-  /** Opens one execution's conversation by its session path. */
   onOpenSession?: (path: string) => void;
 }) {
   const [board, setBoard] = useState<AutomationBoard | null>(null);
+  const [projects, setProjects] = useState<{ path: string; name: string }[]>([]);
   const [tab, setTab] = useState<Tab>("tasks");
   const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState({ name: "", prompt: "", repeat: "daily", time: "09:00", scope: "", group: "", permission: "yolo", unattended: "default-first" });
+  const [form, setForm] = useState(blankForm);
 
   const refresh = useCallback(() => port.automations().then(setBoard).catch((e) => setError(reason(e))), [port]);
   useEffect(() => {
@@ -48,6 +57,18 @@ export function AutomationView({ port, onClose, onCreateWithModel, onOpenSession
     const id = window.setInterval(() => void refresh(), 15000);
     return () => window.clearInterval(id);
   }, [refresh]);
+  useEffect(() => {
+    void Promise.all([
+      port.workspaces().catch(() => null),
+      port.schedules().catch(() => null),
+    ]).then(([ws, sched]) => {
+      const map = new Map<string, string>();
+      for (const row of ws?.recents ?? []) map.set(row.path, row.name);
+      for (const f of sched?.folders ?? []) if (!map.has(f.path)) map.set(f.path, f.name);
+      if (ws?.current && !map.has(ws.current)) map.set(ws.current, ws.current);
+      setProjects([...map].map(([path, name]) => ({ path, name })));
+    });
+  }, [port]);
 
   const create = async () => {
     if (!form.name.trim() || !form.prompt.trim()) {
@@ -57,9 +78,11 @@ export function AutomationView({ port, onClose, onCreateWithModel, onOpenSession
     setBusy(true);
     setError("");
     try {
-      await port.createAutomation(form);
+      const { atLocal, ...rest } = form;
+      const atUnix = form.repeat === "once" ? Math.floor(new Date(atLocal).getTime() / 1000) : undefined;
+      await port.createAutomation({ ...rest, ...(atUnix && Number.isFinite(atUnix) ? { atUnix } : {}) });
       setOpen(false);
-      setForm({ name: "", prompt: "", repeat: "daily", time: "09:00", scope: "", group: "", permission: "yolo", unattended: "default-first" });
+      setForm(blankForm());
       setTab("tasks");
       await refresh();
     } catch (e) {
@@ -71,13 +94,9 @@ export function AutomationView({ port, onClose, onCreateWithModel, onOpenSession
   const action = async (id: string, verb: "toggle" | "delete" | "run", enabled?: boolean) => {
     setBusy(true);
     setError("");
-    try {
-      setBoard(await port.automationAction(id, verb, enabled));
-    } catch (e) {
-      setError(reason(e));
-    } finally {
-      setBusy(false);
-    }
+    try { setBoard(await port.automationAction(id, verb, enabled)); }
+    catch (e) { setError(reason(e)); }
+    finally { setBusy(false); }
   };
 
   return (
@@ -87,10 +106,10 @@ export function AutomationView({ port, onClose, onCreateWithModel, onOpenSession
           <h1>{t("自动化")}</h1>
           <p>{t("按计划自动启动 Agent 工作，并集中查看每次执行结果。")}</p>
         </div>
-        <button type="button" className="automation-new" data-action="新建自动化" onClick={() => setOpen(true)}>
+        <button type="button" className="automation-new" data-action="automation.new" onClick={() => setOpen(true)}>
           <StudioIcon name="plus" />{t("新建自动化")}
         </button>
-        <button type="button" className="automation-close" data-action="automation.close" aria-label={t("common.close")} onClick={onClose}>
+        <button type="button" className="session-rename-close" data-action="automation.close" aria-label={t("common.close")} onClick={onClose}>
           <StudioIcon name="close" />
         </button>
       </header>
@@ -105,26 +124,31 @@ export function AutomationView({ port, onClose, onCreateWithModel, onOpenSession
 
       <div className="automation-body">
         {tab === "tasks" && (
-          <div className="automation-empty">
-            <StudioIcon name="clock" />
-            <b>{board?.tasks.length ? t("自动执行计划") : t("还没有自动化")}</b>
-            <span>{board?.tasks.length ? t("每次触发都会新建一个独立对话，并在手机端同步显示。") : t("使用右上角的新建自动化按钮配置第一个自动执行计划。")}</span>
-            <ul className="automation-list">
-              {(board?.tasks ?? []).map((task: AutomationTask) => (
-                <li key={task.id} data-task={task.id}>
-                  <div className="automation-task-main">
-                    <b>{task.name}</b>
-                    <small>{t(REPEAT.find(([k]) => k === task.repeat)?.[1] ?? "每天")} · {task.time} · {task.permission === "yolo" ? t("允许完全访问（打破沙箱）") : t("按权限询问")} · {t("已执行 {n} 次", { n: task.runCount ?? 0 })}</small>
-                    <span>{task.prompt}</span>
-                  </div>
-                  <div className="automation-task-actions">
-                    <button type="button" disabled={busy} onClick={() => void action(task.id, "run")}>{t("立即执行")}</button>
-                    <button type="button" disabled={busy} onClick={() => void action(task.id, "toggle", !task.enabled)}>{task.enabled ? t("暂停") : t("恢复")}</button>
-                    <button type="button" disabled={busy} onClick={() => void action(task.id, "delete")}>{t("common.delete")}</button>
-                  </div>
-                </li>
-              ))}
-            </ul>
+          <div className="automation-list-wrap">
+            {board?.tasks.length ? (
+              <ul className="automation-list">
+                {(board.tasks as AutomationTask[]).map((task) => (
+                  <li key={task.id} data-task={task.id}>
+                    <div className="automation-task-main">
+                      <b>{task.name}</b>
+                      <small>{t(REPEAT.find(([k]) => k === task.repeat)?.[1] ?? "每天")} · {task.time || stamp(task.atUnix)} · {task.permission === "yolo" ? t("允许完全访问（打破沙箱）") : t("按权限询问")} · {t("已执行 {n} 次", { n: task.runCount ?? 0 })}</small>
+                      <span>{task.prompt}</span>
+                    </div>
+                    <div className="automation-task-actions">
+                      <button type="button" disabled={busy} onClick={() => void action(task.id, "run")}>{t("立即执行")}</button>
+                      <button type="button" disabled={busy} onClick={() => void action(task.id, "toggle", !task.enabled)}>{task.enabled ? t("暂停") : t("恢复")}</button>
+                      <button type="button" disabled={busy} onClick={() => void action(task.id, "delete")}>{t("common.delete")}</button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="automation-empty">
+                <StudioIcon name="clock" />
+                <b>{t("还没有自动化")}</b>
+                <span>{t("使用右上角的新建自动化按钮配置第一个自动执行计划。")}</span>
+              </div>
+            )}
             <button type="button" className="automation-assist" data-action="automation.assist" onClick={onCreateWithModel}>
               {t("不知道如何创建？开启对话让 Studio 帮你创建")}
             </button>
@@ -135,9 +159,8 @@ export function AutomationView({ port, onClose, onCreateWithModel, onOpenSession
           <ul className="automation-templates">
             {TEMPLATES.map((tpl) => (
               <li key={tpl.name}>
-                <b>{t(tpl.name)}</b>
-                <span>{tpl.prompt}</span>
-                <button type="button" onClick={() => { setForm((f) => ({ ...f, name: t(tpl.name), prompt: tpl.prompt })); setOpen(true); }}>{t("使用模板")}</button>
+                <div><b>{t(tpl.name)}</b><span>{tpl.prompt}</span></div>
+                <button type="button" onClick={() => { setForm({ ...blankForm(), name: t(tpl.name), prompt: tpl.prompt }); setOpen(true); }}>{t("使用模板")}</button>
               </li>
             ))}
           </ul>
@@ -161,54 +184,60 @@ export function AutomationView({ port, onClose, onCreateWithModel, onOpenSession
       </div>
 
       {open && (
-        <div className="automation-modal" role="dialog" aria-label={t("新建自动化")}>
-          <div className="automation-card">
-            <div className="automation-card-head">
-              <h2>{t("新建自动化")}</h2>
-              <button type="button" aria-label={t("common.close")} onClick={() => setOpen(false)}><StudioIcon name="close" /></button>
-            </div>
-            <input className="automation-input" data-testid="automation-name" placeholder={t("输入任务名称")}
-              value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-            <div className="automation-prompt-box">
-              <textarea data-testid="automation-prompt" placeholder={t("添加提示词")}
-                value={form.prompt} onChange={(e) => setForm({ ...form, prompt: e.target.value })} />
-              <div className="automation-prompt-foot">
-                <span className="automation-group">
-                  <select aria-label={t("选择分组")} value={form.group} onChange={(e) => setForm({ ...form, group: e.target.value })}>
-                    <option value="">{t("选择分组")}</option>
-                  </select>
-                  <select data-testid="automation-permission" aria-label={t("执行权限")} value={form.permission}
-                    onChange={(e) => setForm({ ...form, permission: e.target.value })}>
-                    <option value="yolo">{t("允许完全访问（打破沙箱）")}</option>
-                    <option value="ask">{t("按权限询问")}</option>
-                  </select>
-                </span>
-              </div>
-            </div>
-            <div className="automation-fields">
-              <label>{t("重复")}
-                <select data-testid="automation-repeat" value={form.repeat} onChange={(e) => setForm({ ...form, repeat: e.target.value })}>
-                  {REPEAT.map(([k, label]) => <option key={k} value={k}>{t(label)}</option>)}
-                </select>
+        <dialog className="session-rename-dialog automation-dialog" open aria-label={t("新建自动化")}>
+          <header>
+            <h2>{t("新建自动化")}</h2>
+            <button type="button" className="session-rename-close" aria-label={t("common.close")} onClick={() => setOpen(false)}><StudioIcon name="close" /></button>
+          </header>
+          <input data-testid="automation-name" placeholder={t("输入任务名称")} value={form.name}
+            onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          <textarea className="compose automation-prompt" data-testid="automation-prompt" placeholder={t("添加提示词")}
+            value={form.prompt} onChange={(e) => setForm({ ...form, prompt: e.target.value })} />
+          <div className="automation-fields">
+            <label>{t("重复")}
+              <select data-testid="automation-repeat" value={form.repeat} onChange={(e) => setForm({ ...form, repeat: e.target.value })}>
+                {REPEAT.map(([k, label]) => <option key={k} value={k}>{t(label)}</option>)}
+              </select>
+            </label>
+            {form.repeat === "once" ? (
+              <label>{t("执行日期")}
+                <input type="datetime-local" data-testid="automation-at" value={form.atLocal} onChange={(e) => setForm({ ...form, atLocal: e.target.value })} />
               </label>
+            ) : (
               <label>{t("时间")}
                 <input type="time" data-testid="automation-time" value={form.time} onChange={(e) => setForm({ ...form, time: e.target.value })} />
               </label>
-              <label>{t("项目范围")}
-                <input data-testid="automation-scope" placeholder={t("留空表示当前工作区")} value={form.scope}
-                  onChange={(e) => setForm({ ...form, scope: e.target.value })} />
-              </label>
-            </div>
-            <p className="automation-note"><StudioIcon name="phone" />{t("如何获取手机通知？执行对话会自动出现在手机端任务列表中。")}</p>
-            <button type="button" className="automation-assist" onClick={() => { setOpen(false); onCreateWithModel(); }}>
+            )}
+            <label>{t("项目范围")}
+              <select data-testid="automation-scope" value={form.scope} onChange={(e) => setForm({ ...form, scope: e.target.value })}>
+                <option value="">{t("当前工作区")}</option>
+                {projects.map((p) => <option key={p.path} value={p.path}>{p.name}</option>)}
+              </select>
+            </label>
+          </div>
+          <div className="automation-fields">
+            <label>{t("执行权限")}
+              <select data-testid="automation-permission" value={form.permission} onChange={(e) => setForm({ ...form, permission: e.target.value })}>
+                <option value="yolo">{t("允许完全访问（打破沙箱）")}</option>
+                <option value="ask">{t("按权限询问")}</option>
+              </select>
+            </label>
+            <label>{t("无人值守")}
+              <select value={form.unattended} onChange={(e) => setForm({ ...form, unattended: e.target.value })}>
+                <option value="default-first">{t("小问题选默认项继续")}</option>
+                <option value="stop">{t("遇关键决策主动停下")}</option>
+              </select>
+            </label>
+          </div>
+          <footer>
+            <button type="button" className="session-rename-auto automation-assist" data-action="automation.assist"
+              onClick={() => { setOpen(false); onCreateWithModel(); }}>
               {t("不知道如何创建？开启对话让 Studio 帮你创建")}
             </button>
-            <div className="automation-card-actions">
-              <button type="button" onClick={() => setOpen(false)}>{t("common.cancel")}</button>
-              <button type="button" className="primary" data-action="automation.submit" disabled={busy} onClick={() => void create()}>{t("创建")}</button>
-            </div>
-          </div>
-        </div>
+            <button type="button" onClick={() => setOpen(false)}>{t("common.cancel")}</button>
+            <button type="button" className="session-rename-save" data-action="automation.submit" disabled={busy} onClick={() => void create()}>{t("创建")}</button>
+          </footer>
+        </dialog>
       )}
     </div>
   );

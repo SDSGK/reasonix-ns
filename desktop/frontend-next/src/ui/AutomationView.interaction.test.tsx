@@ -20,6 +20,8 @@ const filled: AutomationBoard = {
 function draw(board: AutomationBoard = empty) {
   const port = {
     automations: vi.fn(async () => board),
+    workspaces: vi.fn(async () => ({ current: "/work/app", canSwitch: false, canIsolate: false, recents: [{ path: "/work/app", name: "app" }] })),
+    schedules: vi.fn(async () => ({ pausedAll: false, folders: [], policy: { minIntervalMinutes: 60, maxSchedules: 8, globalTokensDay: 1, expiryDays: 30 }, schedules: [], runs: [] })),
     createAutomation: vi.fn(async (task) => ({ ...task, id: "auto-2", enabled: true })),
     automationAction: vi.fn(async () => filled),
   } as unknown as AgentPort;
@@ -44,12 +46,18 @@ describe("automation surface", () => {
     fireEvent.click(screen.getByRole("button", { name: "新建自动化" }));
     const perm = screen.getByTestId("automation-permission") as HTMLSelectElement;
     expect(perm.value).toBe("yolo");
+    expect((screen.getByTestId("automation-scope") as HTMLSelectElement).tagName).toBe("SELECT");
+    expect((screen.getByTestId("automation-prompt") as HTMLTextAreaElement).className).toContain("compose");
+    expect(document.querySelector(".automation-dialog footer .session-rename-auto")?.textContent).toContain("不知道如何创建");
+    expect(document.querySelector(".automation-dialog .automation-note")).toBeNull();
+    fireEvent.change(screen.getByTestId("automation-repeat"), { target: { value: "once" } });
+    expect(screen.getByTestId("automation-at")).toBeTruthy();
+    fireEvent.change(screen.getByTestId("automation-repeat"), { target: { value: "daily" } });
     fireEvent.change(screen.getByTestId("automation-name"), { target: { value: "每日巡检" } });
     fireEvent.change(screen.getByTestId("automation-prompt"), { target: { value: "检查服务状态" } });
-    fireEvent.change(screen.getByTestId("automation-scope"), { target: { value: "/work/app" } });
     fireEvent.click(screen.getByRole("button", { name: "创建" }));
     await vi.waitFor(() => expect(port.createAutomation).toHaveBeenCalledWith(expect.objectContaining({
-      name: "每日巡检", prompt: "检查服务状态", scope: "/work/app", permission: "yolo",
+      name: "每日巡检", prompt: "检查服务状态", permission: "yolo",
     })));
   });
 

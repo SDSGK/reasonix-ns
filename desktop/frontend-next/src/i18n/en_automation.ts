@@ -28,4 +28,8 @@ export const EN_AUTOMATION: Record<string, string> = {
   "如何获取手机通知？执行对话会自动出现在手机端任务列表中。": "Phone notifications: run conversations appear in the phone task list automatically.",
   "定时任务": "Scheduled tasks",
   "自动化 · {n} 项": "{n} automations",
+  "执行日期": "Run date",
+  "无人值守": "Unattended",
+  "小问题选默认项继续": "Take the default on small choices",
+  "遇关键决策主动停下": "Stop on key decisions",
 };
