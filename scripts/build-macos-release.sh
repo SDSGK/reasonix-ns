@@ -88,13 +88,12 @@ if (echo > /dev/tcp/127.0.0.1/6616) >/dev/null 2>&1; then
   info "使用本机代理 127.0.0.1:6616"
 fi
 
-# Same zero-config self-hosted endpoints as release-studio.yml, so the locally
-# built macOS packages behave identically to the hosted Linux/Windows ones.
+# Same zero-config self-hosted account/relay/phone endpoints as
+# release-studio.yml. Updates stay on GitHub Releases with the official key.
 export VITE_ACCOUNTS_API="https://liiy523.site:18443/accounts"
 export VITE_REMOTE_GATEWAY="wss://liiy523.site:18443"
 export VITE_REMOTE_HOME="https://liiy523.site:18443/remote/"
-export REASONIX_HOST_LDFLAGS="-X reasonix/internal/platform/account.DefaultBaseURL=https://liiy523.site:18443/accounts -X reasonix/internal/platform/remotecloud.DefaultRelayURL=wss://liiy523.site:18443 -X reasonix/internal/frontend/serve.remoteHomeDefault=https://liiy523.site:18443/remote/ -X reasonix/internal/platform/update.StudioCatalog=https://liiy523.site:18443/update/studio-versions.json -X reasonix/internal/platform/update.StudioMirror=https://liiy523.site:18443/update -X reasonix/internal/platform/update.StudioChunks=https://liiy523.site:18443/update/studio/chunks -X reasonix/internal/platform/update.StudioNotesBase=https://liiy523.site:18443/update/release-notes/studio"
-export REASONIX_UPDATE_PUBKEY="$WORK/desktop/electron/packaging/selfhost-pubkey.txt"
+export REASONIX_HOST_LDFLAGS="-X reasonix/internal/platform/account.DefaultBaseURL=https://liiy523.site:18443/accounts -X reasonix/internal/platform/remotecloud.DefaultRelayURL=wss://liiy523.site:18443 -X reasonix/internal/frontend/serve.remoteHomeDefault=https://liiy523.site:18443/remote/"
 
 info "构建前端 SPA"
 (cd "$WORK/desktop/frontend-next" && pnpm install --frozen-lockfile && pnpm build)
