@@ -73,6 +73,7 @@ function sidebar() {
       adder={{ busy: false, add: noop, addPath: noop } as never} onOpen={async () => {}} onOpenRemote={async () => {}} onFocusPane={noop} onClosePanes={async () => {}}
       onPause={noop} onArchive={async () => {}} onRename={noop} onCollapse={noop} wallet=""
       onSettings={noop} onFeedback={noop} feedbackUnread={0} onFind={noop} onError={noop}
+      onAutomations={noop} automationCount={2}
     />,
   );
 }
@@ -152,4 +153,14 @@ it("names the approval mode on the tools entry once the session reports one", ()
   );
   expect(tools()).toBe("工具与权限 · 询问");
   expect(document.querySelector(".studio-quicknav .studio-wallet")!.getAttribute("aria-label")).toBe("用量 · ¥110.00");
+});
+
+it("shows the automation entry with its count below Project Launch in the sidebar", () => {
+  sidebar();
+  const auto = document.querySelector('.studio-automation-entry') as HTMLButtonElement;
+  expect(auto).not.toBeNull();
+  expect(auto.getAttribute('aria-label')).toBe('定时任务');
+  expect(auto.textContent).toContain('2');
+  const galaxy = document.querySelector('.studio-galaxy-entry');
+  expect(galaxy?.nextElementSibling).toBe(auto);
 });

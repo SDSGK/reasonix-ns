@@ -69,6 +69,9 @@ interface Props {
   onGalaxy?: () => void;
   /** Number of running console projects, drawn as a badge on the galaxy button. */
   galaxyRunning?: number;
+  /** Opens the standalone automations surface below Project Launch. */
+  onAutomations?: () => void;
+  automationCount?: number;
   onOpenRemote: (host: string, workspace?: string, sessionPath?: string) => Promise<void>;
   onFocusPane: (id: string) => void;
   onClosePanes: (ids: string[]) => Promise<void>;
@@ -126,6 +129,8 @@ function SidebarView({
   onNew,
   onGalaxy,
   galaxyRunning,
+  onAutomations,
+  automationCount,
   onOpenRemote,
   onFocusPane,
   onClosePanes,
@@ -428,6 +433,14 @@ function SidebarView({
             {(galaxyRunning ?? 0) > 0 && <i className="gal-badge" aria-hidden="true" title={t("common.n_running", { n: galaxyRunning ?? 0 })}>{(galaxyRunning ?? 0) > 9 ? "9+" : galaxyRunning}</i>}
             <b className="studio-label">{t("app.project_launch")}</b>
           </button>
+          {onAutomations && (
+            <button className="studio-new-task studio-automation-entry" data-action="automation.open"
+              title={t("定时任务")} aria-label={t("定时任务")} onClick={onAutomations}>
+              <span aria-hidden="true"><StudioIcon name="clock" /></span>
+              {(automationCount ?? 0) > 0 && <i className="gal-badge" aria-hidden="true" title={t("自动化 · {n} 项", { n: automationCount ?? 0 })}>{automationCount}</i>}
+              <b className="studio-label">{t("定时任务")}</b>
+            </button>
+          )}
         </div>
       </div>
       <RailFilterContext.Provider value={<SessionFilter scope={railScope} counts={scopeCounts} onScope={setRailScope} />}>

@@ -750,7 +750,7 @@ export function App({ hub }: { hub: HubPort }) {
           onOpen={openFromSidebar}
           onNew={startConversation}
           onGalaxy={openGalaxy}
-          galaxyRunning={galaxyRunning}
+          galaxyRunning={galaxyRunning} onAutomations={() => { hidePrefs(); auto.setOpen(true); }} automationCount={auto.count}
           onOpenRemote={openRemotePane}
           onFocusPane={focusPane}
           onClosePanes={closePanes}
