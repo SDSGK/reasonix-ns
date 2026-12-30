@@ -1,14 +1,44 @@
 /* Full-screen galaxy surface shell. Only styles that are unique to the
    mounted view live here; the star map and pages bring their own CSS. */
 
+/* A star chart is a night sky: pin the dark palette so the shell's light
+   theme can never wash out the galaxy or its HUD. */
 .studio-galaxy-view {
+  --default-page: #151615;
+  --default-surface: #181918;
+  --default-panel: #1d1e1c;
+  --default-border: #30322e;
+  --default-accent: #d8d9d4;
+  --default-text: #e7e8e3;
+  --default-dim: #b4b7b0;
+  --page: var(--default-page);
+  --surface: var(--default-surface);
+  --raised: var(--default-panel);
+  --overlay: #242522;
+  --border: var(--default-border);
+  --hair: #272925;
+  --float: #20211f;
+  --float-hi: #292b28;
+  --accent: var(--default-accent);
+  --accent-fg: #171817;
+  --accent-ink: #e7e8e3;
+  --accent-wash: #292a27;
+  --focus: #9ca6a0;
+  --text: var(--default-text);
+  --muted: var(--default-dim);
+  --faint: #8e9289;
+  --ghost: #8e9289;
+  --shadow-float: 0 0 0 1px rgb(0 0 0 / .42), 0 18px 48px -18px rgb(0 0 0 / .76);
+  --net: #69a8ff;
+  --net-wash: #17253e;
+  color-scheme: dark;
   position: fixed;
   inset: 0;
   z-index: 70;
   display: flex;
   flex-direction: column;
-  background: var(--surface, #0b1020);
-  color: var(--text, #e7ecf7);
+  background: var(--surface);
+  color: var(--text);
 }
 
 /* The whole galaxy trades places with the conversation. Give the surface a
@@ -74,11 +104,18 @@
   font: inherit;
 }
 
+.studio-galaxy-view-tabs button,
+.studio-galaxy-view-tabs button * { cursor: pointer; }
 .studio-galaxy-view-tabs .studio-galaxy-back {
-  font-size: inherit;
-  padding: 6px 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  min-height: 30px;
+  padding: 6px 10px;
   border-color: color-mix(in srgb, var(--net, #69a8ff) 38%, transparent);
   color: var(--text, #fff);
+  cursor: pointer;
 }
 .studio-galaxy-view-tabs button:hover {
   border-color: var(--border, rgba(255, 255, 255, 0.2));

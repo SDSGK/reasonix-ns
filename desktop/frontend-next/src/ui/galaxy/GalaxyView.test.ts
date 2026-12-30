@@ -325,7 +325,9 @@ describe("galaxy top bar", () => {
   it("uses a return-to-workspace label, drops the close icon and lights the active tab", async () => {
     const port = fakePort({ listProjects: vi.fn(async () => ({ projects: [] })) });
     render(createElement(GalaxyView, { port, workspaces: [{ root: "/work/a" }], onClose: () => {} }));
-    expect(await screen.findByRole("button", { name: "← 返回工作区" })).toBeTruthy();
+    const back = await screen.findByRole("button", { name: /返回工作区/ });
+    expect(back.querySelector("svg")).not.toBeNull();
+    expect(back.textContent).toBe("");
     expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
     const home = screen.getByRole("button", { name: "星系" });
     expect(home.className).toContain("on");
@@ -333,6 +335,9 @@ describe("galaxy top bar", () => {
     fireEvent.click(screen.getByRole("button", { name: "目录" }));
     expect(screen.getByRole("button", { name: "目录" }).getAttribute("aria-current")).toBe("page");
     const styles = import.meta.glob(["./galaxy-view.css", "./galaxy.css"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+    const viewCss = styles["./galaxy-view.css"] ?? "";
+    expect(viewCss).toMatch(/\.studio-galaxy-view[^{]*\{[^}]*color-scheme:\s*dark/);
+    expect(viewCss).toMatch(/\.studio-galaxy-view-tabs button,\s*\.studio-galaxy-view-tabs button \*\s*\{[^}]*cursor:\s*pointer/);
     const active = styles["./galaxy-view.css"]!.match(/\.studio-galaxy-view-tabs button\.on\s*\{[^}]*\}/)?.[0] ?? "";
     expect(active).toMatch(/box-shadow/);
     expect(active).toMatch(/font-weight:\s*600/);

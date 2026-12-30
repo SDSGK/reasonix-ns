@@ -1165,17 +1165,14 @@ export const GalaxyCanvas = forwardRef<GalaxyCanvasHandle, GalaxyCanvasProps>(fu
     e.setProjects(propsRef.current.projects);
     e.setSelected(propsRef.current.selectedId ?? null);
     e.setHighlight(propsRef.current.highlightIds);
-    const themeWatch = new MutationObserver(() => {
-      const t = document.documentElement.dataset.theme;
-      e.setPalette(propsRef.current.theme, t ? t === "dark" : !!matchMedia("(prefers-color-scheme: dark)").matches);
-    });
-    themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    // The star chart is always a night sky: never follow the shell's light theme.
+    e.setPalette(propsRef.current.theme, true);
     const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => e["resize"]());
     ro?.observe(el);
     const motion = () => e.setReduced(propsRef.current.reducedMotion === true || !!mq?.matches);
     if (mq) mq.addEventListener("change", motion);
     return () => {
-      themeWatch.disconnect(); ro?.disconnect();
+      ro?.disconnect();
       if (mq) mq.removeEventListener("change", motion);
       off.forEach((stop) => stop());
       e.destroy(); engine.current = null;
@@ -1185,7 +1182,7 @@ export const GalaxyCanvas = forwardRef<GalaxyCanvasHandle, GalaxyCanvasProps>(fu
   useEffect(() => { engine.current?.setProjects(props.projects); }, [props.projects]);
   useEffect(() => { engine.current?.setSelected(props.selectedId ?? null); }, [props.selectedId]);
   useEffect(() => { engine.current?.setHighlight(props.highlightIds); }, [props.highlightIds]);
-  useEffect(() => { engine.current?.setPalette(props.theme, document.documentElement.dataset.theme === "dark"); }, [props.theme]);
+  useEffect(() => { engine.current?.setPalette(props.theme, true); }, [props.theme]);
   useEffect(() => { engine.current?.setReduced(props.reducedMotion === true || !!matchMedia("(prefers-reduced-motion: reduce)").matches); }, [props.reducedMotion]);
 
   return <canvas ref={host} className="studio-galaxy-canvas" aria-label="Galaxy map" data-testid="galaxy-canvas" />;

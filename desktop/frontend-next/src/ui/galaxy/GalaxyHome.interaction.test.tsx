@@ -49,6 +49,7 @@ const setup = (projects: GalaxyProject[] = [stopped, running]) => {
 /** Select a star the way a reader does: search, then Enter flies to the hit. */
 const settleSearch = () => { act(() => { vi.advanceTimersByTime(200); }); };
 const openSearch = () => { fireEvent.mouseEnter(root().querySelector(".studio-galaxy-search")!); };
+const openDock = () => { fireEvent.mouseEnter(root().querySelector(".studio-galaxy-dock")!); };
 
 const select = (name: string) => {
   openSearch();
@@ -62,6 +63,26 @@ describe("the galaxy home HUD", () => {
   it("renders an empty chart with no projects", () => {
     setup([]);
     expect(screen.getByTestId("galaxy-no-projects")).not.toBeNull();
+  });
+});
+
+describe("the collapsed chrome tabs", () => {
+  it("keeps the search tab top-centered with a down arrow and the rail tab left-centered with a right arrow", () => {
+    setup();
+    const searchTab = root().querySelector(".studio-galaxy-search-toggle")!;
+    const dockTab = root().querySelector(".studio-galaxy-dock-toggle")!;
+    expect(searchTab.textContent).toContain("⌄");
+    expect(dockTab.textContent).toContain("›");
+    expect(root().classList.contains("dock-open")).toBe(false);
+    expect(rule(".studio-galaxy-search")).toMatch(/left:\s*50%/);
+    expect(rule(".studio-galaxy-search-toggle")).toMatch(/width:\s*64px/);
+    expect(rule(".studio-galaxy-dock-toggle")).toMatch(/top:\s*50%/);
+    expect(rule(".studio-galaxy-dock-toggle")).toMatch(/height:\s*68px/);
+    openDock();
+    expect(root().classList.contains("dock-open")).toBe(true);
+    expect(dockTab.textContent).toContain("‹");
+    openSearch();
+    expect(searchTab.textContent).toContain("⌃");
   });
 });
 
@@ -79,6 +100,7 @@ describe("the centered artistic wordmark", () => {
     expect(galaxyCss).toContain("@media (prefers-reduced-motion: reduce)");
     // The navigation bar and its centered wordmark live in GalaxyView.
     expect(galaxyCss).not.toContain(".studio-galaxy-view-bar");
+    openDock();
     const toggle = document.querySelector(".studio-galaxy-dock-head button") as HTMLButtonElement;
     fireEvent.click(toggle);
     expect(document.querySelector(".studio-galaxy-dock-toggle")).not.toBeNull();
@@ -195,6 +217,7 @@ describe("the selected star's actions", () => {
   it("follows the star when launched from the quick bar", () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ setTransform: () => {} } as unknown as CanvasRenderingContext2D);
     const { onLaunch } = setup([stopped]);
+    openDock();
     const button = document.querySelector(".studio-galaxy-dock-quick button") as HTMLButtonElement;
     expect(button).not.toBeNull();
     fireEvent.click(button);

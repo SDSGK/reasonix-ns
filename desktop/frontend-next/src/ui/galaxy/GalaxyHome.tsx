@@ -85,7 +85,7 @@ export function GalaxyHome(props: GalaxyHomeProps) {
   const [selected, setSelected] = useState<string | null>(null);
   const [zoom, setZoom] = useState(ZOOM_MIN);
   const [flight, setFlight] = useState<{ kind: FlightKind; name: string } | null>(null);
-  const [dockOpen, setDockOpen] = useState(true);
+  const [dockOpen, setDockOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
   const aliases = useProjectAliases();
@@ -239,12 +239,11 @@ export function GalaxyHome(props: GalaxyHomeProps) {
       {/* Centered wordmark floats above the star field; the top HUD below it
           owns only search and zoom, so the left rail keeps its full width. */}
       <aside className="studio-galaxy-dock" aria-label={t("快捷栏")} onMouseEnter={() => setDockOpen(true)} onMouseLeave={() => setDockOpen(false)}>
-        {!dockOpen ? (
-          <button type="button" className="studio-galaxy-dock-toggle" title={t("展开快捷栏")} onClick={() => setDockOpen(true)}>
-            ›{orbit.length > 0 && <span className="studio-galaxy-dock-badge">{orbit.length}</span>}
-          </button>
-        ) : (
-          <div className="studio-galaxy-dock-body">
+        <button type="button" className="studio-galaxy-dock-toggle" title={dockOpen ? t("收起") : t("展开快捷栏")}
+          aria-label={dockOpen ? t("收起") : t("展开快捷栏")} onClick={() => setDockOpen((v) => !v)}>
+          {dockOpen ? "‹" : "›"}{!dockOpen && orbit.length > 0 && <span className="studio-galaxy-dock-badge">{orbit.length}</span>}
+        </button>
+        <div className="studio-galaxy-dock-body">
             <div className="studio-galaxy-dock-head">
               <span>{t("快捷栏")}</span>
               <button type="button" title={t("收起")} onClick={() => setDockOpen(false)}>‹</button>
@@ -278,17 +277,14 @@ export function GalaxyHome(props: GalaxyHomeProps) {
                 </div>
               </section>
             </div>
-          </div>
-        )}
+        </div>
       </aside>
 
       <header className="studio-galaxy-hud studio-galaxy-hud-top">
         <div className="studio-galaxy-search" data-open={searchOpen ? "" : undefined}
           onMouseEnter={() => setSearchOpen(true)} onMouseLeave={() => { if (!query.trim()) setSearchOpen(false); }}>
-          {!searchOpen && (
-            <button type="button" className="studio-galaxy-search-toggle" aria-label={t("搜索恒星…")}
-              title={t("搜索恒星…")} onClick={() => setSearchOpen(true)}>‹</button>
-          )}
+          <button type="button" className="studio-galaxy-search-toggle" aria-label={t("搜索恒星…")}
+            title={t("搜索恒星…")} onClick={() => setSearchOpen((v) => !v)}>{searchOpen ? "⌃" : "⌄"}</button>
           <div className="studio-galaxy-search-body">
             <input
               ref={searchInput}

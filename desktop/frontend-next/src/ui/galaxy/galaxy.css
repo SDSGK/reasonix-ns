@@ -45,7 +45,7 @@
 }
 .studio-galaxy-hud > * { pointer-events: auto; }
 /* Search and zoom sit in the top bar; the wordmark is centered on the canvas. */
-.studio-galaxy-hud-top { top: 0; align-items: center; }
+.studio-galaxy-hud-top { top: 0; align-items: center; justify-content: flex-end; }
 .studio-galaxy-hud-bottom { bottom: 0; right: 0; left: auto; justify-content: flex-end; align-items: flex-end; padding: var(--sp-6, 12px); }
 
 /* Mono display lockup with the opening scene's gold-to-blue luminescence. */
@@ -85,41 +85,49 @@
   .studio-galaxy-name, .studio-galaxy-name span { color: var(--text); }
 }
 
+/* Search handle stays top-centered as a slim horizontal tab; hovering or the
+   shortcut drops the input down below it, arrow pointing down. */
 .studio-galaxy-search {
-  position: relative;
+  position: absolute;
+  left: 50%;
+  top: 0;
+  transform: translateX(-50%);
   display: flex;
+  flex-direction: column;
   align-items: center;
-  flex: 0 0 auto;
-  height: 36px;
+  flex: none;
+  height: 20px;
+  z-index: 6;
 }
 .studio-galaxy-search-toggle {
-  width: 32px;
-  height: 32px;
+  width: 64px;
+  height: 16px;
+  padding: 0;
   border: 1px solid var(--border);
-  border-radius: var(--r-pill);
-  background: var(--float);
+  border-top: 0;
+  border-radius: 0 0 8px 8px;
+  background: color-mix(in srgb, var(--float) 92%, transparent);
   color: var(--text);
   cursor: pointer;
-  font-size: 18px;
+  font-size: 11px;
   line-height: 1;
-  transform: rotate(90deg);
   box-shadow: var(--shadow-float);
 }
 .studio-galaxy-search-body {
   position: absolute;
-  top: 42px;
-  left: 0;
+  top: 20px;
+  left: 50%;
   width: min(380px, 70vw);
   display: flex;
   align-items: center;
   opacity: 0;
-  transform: translateY(-10px);
+  transform: translate(-50%, -10px);
   pointer-events: none;
   transition: opacity 220ms ease, transform 220ms ease;
 }
 .studio-galaxy-search[data-open] .studio-galaxy-search-body {
   opacity: 1;
-  transform: translateY(0);
+  transform: translate(-50%, 0);
   pointer-events: auto;
 }
 .studio-galaxy-search input {
@@ -277,32 +285,37 @@
 }
 
 /* ---- quick rail (ports the original's dock) ---- */
+/* Quick rail is hidden by default; a slim vertical tab sits centered on the
+   left edge and the panel slides out horizontally on hover. */
 .studio-galaxy-dock {
   position: absolute;
-  left: var(--sp-4, 8px);
+  left: 0;
   top: 76px;
   bottom: var(--sp-4, 8px);
   z-index: 4;
-  width: 252px;
+  width: 34px;
   display: flex;
   pointer-events: auto;
-  transform: translateX(calc(-100% + 46px));
-  transition: transform 240ms ease;
+  transition: width 240ms ease;
 }
 .studio-galaxy.dock-open .studio-galaxy-dock {
-  transform: translateX(0);
+  width: 266px;
 }
 .studio-galaxy-dock-toggle {
   pointer-events: auto;
-  align-self: flex-start;
-  position: relative;
-  width: 38px;
-  height: 38px;
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 16px;
+  height: 68px;
+  padding: 0;
   border: 1px solid var(--border);
-  border-radius: var(--r-sm, 7px);
-  background: var(--float);
+  border-left: 0;
+  border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--float) 92%, transparent);
   color: var(--text);
-  font-size: 16px;
+  font-size: 13px;
   cursor: pointer;
   box-shadow: var(--shadow-float);
 }
@@ -321,10 +334,14 @@
   font: var(--w-med, 600) var(--fs-micro, 11px)/1 var(--mono);
 }
 .studio-galaxy-dock-body {
-  pointer-events: auto;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(-10px);
+  transition: opacity 220ms ease, transform 240ms ease;
   display: flex;
   flex-direction: column;
-  width: 100%;
+  width: 246px;
+  margin-left: 18px;
   min-height: 0;
   border: 1px solid var(--border);
   border-radius: var(--r-md, 10px);
@@ -333,6 +350,7 @@
   overflow: hidden;
   backdrop-filter: blur(8px);
 }
+.studio-galaxy.dock-open .studio-galaxy-dock-body { pointer-events: auto; opacity: 1; transform: none; }
 .studio-galaxy-dock-head {
   display: flex;
   align-items: center;
@@ -439,8 +457,7 @@
 @container (max-width: 720px) {
   .studio-galaxy-hud-top { flex-wrap: wrap; padding-left: var(--sp-8, 24px) !important; }
   .studio-galaxy-name { font-size: 20px; letter-spacing: .12em; padding-left: .12em; }
-  .studio-galaxy-dock { width: min(252px, 78%); top: 96px; }
-  .studio-galaxy-search { order: 3; flex-basis: 100%; margin: 0; }
+  .studio-galaxy.dock-open .studio-galaxy-dock { width: min(266px, 78%); top: 96px; }
   .studio-galaxy-detail { min-width: 0; width: 92%; }
 }
 
