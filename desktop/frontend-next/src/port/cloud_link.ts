@@ -58,6 +58,8 @@ interface Pending {
   command: (index: number) => Record<string, unknown>;
   sentTo: RemoteConnection | null;
   chunks: Map<number, string>;
+  total?: number;
+  resends: number;
   status?: number;
   contentType?: string;
   etag?: string;
@@ -215,7 +217,7 @@ export class RemoteLink {
     return new Promise<Response>((resolve, reject) => {
       const entry: Pending = {
         id, method: method.toUpperCase(), count, command,
-        sentTo: null, chunks: new Map(), resolve, reject,
+        sentTo: null, chunks: new Map(), resends: 0, resolve, reject,
       };
       this.pending.set(id, entry);
       void this.send(entry);
@@ -249,7 +251,7 @@ export class RemoteLink {
       const wire = await connection.channel.seal(entry.command(index));
       if (!live()) return;
       if (index === 0) {
-        entry.chunks.clear();
+        if (entry.resends === 0) entry.chunks.clear();
         entry.sentTo = connection;
       }
       connection.socket.send(wire);
@@ -270,6 +272,15 @@ export class RemoteLink {
   // this connection's encrypted session; one that is merely slow has not.
   private timedOut(entry: Pending) {
     if (!this.pending.has(entry.id)) return;
+    // A relay can drop one of many chunks mid-transfer. The desktop caches its
+    // reply by request id, so resending the same request replays every chunk
+    // without re-running the scan; merge by index until done=true arrives.
+    if (entry.chunks.size > 0 && entry.resends < 2 && this.current) {
+      entry.resends++;
+      this.arm(entry);
+      void this.send(entry);
+      return;
+    }
     if (this.current && Date.now() - this.lastHeardAt >= this.options.requestTimeoutMs) {
       const stale = this.current;
       this.lost(CLOSE_RESYNC, "Desktop stopped answering");
@@ -381,6 +392,7 @@ export class RemoteLink {
     }
     if (message.type !== "desktop.response" || typeof message.index !== "number" || typeof message.body !== "string") return;
     pending.status = typeof message.status === "number" ? message.status : pending.status;
+    pending.total = typeof message.total === "number" ? message.total : pending.total;
     pending.contentType = typeof message.contentType === "string" ? message.contentType : pending.contentType;
     pending.etag = typeof message.etag === "string" ? message.etag : pending.etag;
     pending.chunks.set(message.index, message.body);

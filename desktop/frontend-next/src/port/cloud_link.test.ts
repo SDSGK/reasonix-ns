@@ -458,4 +458,23 @@ describe("a slow answer over a live link", () => {
 
     await expect(settled).resolves.toMatch(/Remote Studio|远程 Studio/);
   });
+
+  it("resends a stalled chunked request and merges the replayed chunks", async () => {
+    const first = connection();
+    const link = new RemoteLink(first.conn, vi.fn(async () => first.conn), (end) => ends.push(end), { requestTimeoutMs: 30_000 });
+    const answer = link.fetch(request());
+    const settled = answer.then(() => "answered", (error: Error) => error.message);
+    await vi.advanceTimersByTimeAsync(0);
+    const id = String(first.socket.sent[0]?.id);
+
+    chunk(first.socket, id, 0, false);
+    // A chunk was lost in the relay; the same request is replayed from cache.
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(first.socket.sent.filter((s) => s.id === id)).toHaveLength(2);
+    chunk(first.socket, id, 1, false);
+    chunk(first.socket, id, 2, true);
+
+    await expect(settled).resolves.toBe("answered");
+    await expect((await answer).text()).resolves.toBe("part0;part1;part2;");
+  });
 });

@@ -194,6 +194,9 @@ func TestHandshakeAndPingCrossTheDirectedEncryptedChannel(t *testing.T) {
 	if first["type"] != "desktop.response" || first["done"] != false || second["done"] != true {
 		t.Fatalf("desktop chunks = %+v / %+v", first, second)
 	}
+	if first["total"] != float64(2) || second["total"] != float64(2) {
+		t.Fatalf("chunk total = %v / %v, want 2 / 2", first["total"], second["total"])
+	}
 	firstBody, err := base64.RawURLEncoding.DecodeString(first["body"].(string))
 	if err != nil {
 		t.Fatal(err)

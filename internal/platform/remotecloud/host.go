@@ -661,7 +661,7 @@ func desktopPayloads(id string, response DesktopResponse) []map[string]any {
 		payloads = append(payloads, map[string]any{
 			"v": protocolVersion, "type": "desktop.response", "id": id,
 			"status": response.Status, "contentType": response.ContentType, "etag": response.ETag,
-			"index": index, "done": index == chunks-1, "body": chunk,
+			"index": index, "total": chunks, "done": index == chunks-1, "body": chunk,
 		})
 	}
 	return payloads
