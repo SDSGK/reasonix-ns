@@ -80,6 +80,8 @@ export NODE_OPTIONS=""
 if (echo > /dev/tcp/127.0.0.1/6616) >/dev/null 2>&1; then
   export HTTP_PROXY="http://127.0.0.1:6616"
   export HTTPS_PROXY="http://127.0.0.1:6616"
+  export http_proxy="$HTTP_PROXY"
+  export https_proxy="$HTTPS_PROXY"
   export NODE_USE_ENV_PROXY=1
   info "使用本机代理 127.0.0.1:6616"
 fi

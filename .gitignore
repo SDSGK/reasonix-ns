@@ -3,6 +3,8 @@
 # name here; repolint's build-artifact rule holds the two lists together.
 /bin/
 /dist/
+/dist-*/
+/desktop/electron/dist/
 /security/
 /stage/
 /npm/.stage/
