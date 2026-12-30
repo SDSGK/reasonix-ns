@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -52,10 +53,22 @@ func RunGracefulHandler(ctx context.Context, ln net.Listener, handler http.Handl
 // listener and must shut them down the same way.
 func runGracefulListener(ctx context.Context, ln net.Listener, handler http.Handler) error {
 	guarded, closing := drainGate(handler)
+	var mu sync.Mutex
+	conns := map[net.Conn]struct{}{}
 	srv := &http.Server{
 		Handler:           guarded,
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
+		ConnState: func(c net.Conn, state http.ConnState) {
+			mu.Lock()
+			defer mu.Unlock()
+			switch state {
+			case http.StateNew, http.StateActive, http.StateIdle:
+				conns[c] = struct{}{}
+			default:
+				delete(conns, c)
+			}
+		},
 	}
 	errCh := make(chan error, 1)
 	go func() {
@@ -70,12 +83,23 @@ func runGracefulListener(ctx context.Context, ln net.Listener, handler http.Hand
 	case <-ctx.Done():
 		closing()
 		slog.Info("serve: shutting down gracefully")
+		// SSE streams stay active indefinitely. Give in-flight requests a short
+		// grace period, then cut the stragglers instead of stalling out 10s.
+		cut := time.AfterFunc(1500*time.Millisecond, func() {
+			mu.Lock()
+			defer mu.Unlock()
+			for c := range conns {
+				_ = c.Close()
+			}
+		})
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		if err := srv.Shutdown(shutdownCtx); err != nil {
+		err := srv.Shutdown(shutdownCtx)
+		cut.Stop()
+		if err != nil {
 			slog.Warn("serve: graceful shutdown failed", "err", err)
 		}
-		err := <-errCh
+		err = <-errCh
 		if errors.Is(err, http.ErrServerClosed) {
 			return nil
 		}

@@ -836,6 +836,15 @@ let kernelStopDialog = false;
 async function offerKernelRestart(code, signal) {
   if (kernelStopDialog || quitting) return;
   kernelStopDialog = true;
+  // A clean code-0 drain while the shell is alive is a lost lease, not a
+  // crash: relaunch quietly instead of interrupting with a warning dialog.
+  if (code === 0 && !signal) {
+    logs.shell.line("shell: restarting after kernel drain");
+    app.relaunch();
+    quitConfirmed = true;
+    quitFrom("kernel-exit");
+    return;
+  }
   const how = signal ? `signal ${signal}` : `code ${code}`;
   const recorded = await recordedProjectFiles();
   const text = kernelStopText(uiLang(), how, recorded.length);

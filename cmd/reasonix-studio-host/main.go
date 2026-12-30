@@ -9,6 +9,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -20,6 +21,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"reasonix/internal/ext/modhost"
+	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -244,13 +246,26 @@ func run(lease io.Reader, handshakeTo, logs io.Writer, page string, shell shellI
 		case <-ctx.Done():
 		}
 	}()
+	// A parent PID watch lets an invalid lease fd (EBADF) be treated as a local
+	// fd fault rather than proof that the shell went away. On Windows the stdin
+	// lease remains the only liveness signal.
+	parentWatch := runtime.GOOS != "windows" && shell.pid > 0
+	if parentWatch {
+		go watchParent(ctx, shell.pid, stop)
+	}
 	if lease != nil {
 		// The parent's end of the pipe closing is the parent going away, exit
 		// or crash alike. Nothing else says that on all three platforms.
 		go func() {
 			_, err := io.Copy(io.Discard, lease)
-			slog.Info("host: stdin lease closed", "err", err)
-			stop()
+			if errors.Is(err, syscall.EBADF) {
+				slog.Error("host: stdin lease fd invalid", "err", err, "pid", os.Getpid(), "ppid", os.Getppid(), "parent_watch", parentWatch)
+			} else {
+				slog.Info("host: stdin lease closed", "err", err)
+			}
+			if leaseEndsHost(err, parentWatch) {
+				stop()
+			}
 		}()
 	}
 
@@ -370,6 +385,16 @@ func parentLease(f *os.File) io.Reader {
 		return nil
 	}
 	return f
+}
+
+// leaseEndsHost decides when a lease read error means the shell is gone. EOF
+// does; EBADF only means fd 0 was invalidated underneath this process, so with
+// a parent PID watch running the host keeps serving instead of killing itself.
+func leaseEndsHost(err error, hasParentWatch bool) bool {
+	if errors.Is(err, syscall.EBADF) && hasParentWatch {
+		return false
+	}
+	return true
 }
 
 // resolveKernelLanguage points the kernel's catalogue at a language. Every other

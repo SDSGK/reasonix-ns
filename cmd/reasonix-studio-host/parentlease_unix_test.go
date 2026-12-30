@@ -3,6 +3,8 @@
 package main
 
 import (
+	"errors"
+	"io"
 	"os"
 	"syscall"
 	"testing"
@@ -32,5 +34,20 @@ func TestASocketpairIsAParentLease(t *testing.T) {
 	buf := make([]byte, 1)
 	if _, err := mine.Read(buf); err == nil {
 		t.Error("reading the lease after the parent let go did not end")
+	}
+}
+
+func TestLeaseEndsHost(t *testing.T) {
+	if !leaseEndsHost(io.EOF, true) {
+		t.Fatal("EOF must end the host")
+	}
+	if leaseEndsHost(syscall.EBADF, true) {
+		t.Fatal("EBADF with a parent PID watch must not kill the host")
+	}
+	if !leaseEndsHost(syscall.EBADF, false) {
+		t.Fatal("EBADF without a parent watch must end the host")
+	}
+	if !leaseEndsHost(errors.New("broken pipe"), true) {
+		t.Fatal("other lease errors must end the host")
 	}
 }
