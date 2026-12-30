@@ -21,6 +21,7 @@ func (s *Server) registerScheduleRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /schedules/{id}/resume", s.scheduleOne("resume"))
 	mux.HandleFunc("POST /schedules/{id}/renew", s.scheduleOne("renew"))
 	mux.HandleFunc("POST /schedules/{id}/delete", s.scheduleOne("delete"))
+	s.registerAutomationRoutes(mux)
 }
 
 // allowSchedules gates what widens unattended spending, which a networked

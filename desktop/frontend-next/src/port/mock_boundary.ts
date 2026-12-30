@@ -1,3 +1,4 @@
+import type { AutomationBoard, AutomationTask } from "./automation";
 import type { Adjudications, BrowserToolsSettings, SubagentClaimsSettings, WriteLeaseSettings, PlanApprovalSettings, DefaultModeSettings, ToolSettings, PeerReceipt, PeersState, PeersSettings, PeersSettingsEdit, PeerRemember, ConfigProblem, ConfigRepair, PermissionLists, PermissionRules, SandboxSettings, UpdateMode } from "./port";
 import type { AskTimeoutSettings, ModStatus, ModsSettings, ModsSettingsEdit, SessionRefSettings, AutoArchiveSettings, WikiSettings, ChangedFilesSettings, FeedbackLevelNotices, FoldWorkSettings, ChangedSettings, TurnNarrationSettings, ObservabilityPatch, ObservabilitySettings, WebAccessPatch, WebAccessSettings, SearxngProbe, DisplayCurrencyMode, DisplayCurrencySettings, ProgressWatchSettings, WorkspaceRoots } from "./boundary";
 import { mockMods } from "./mock_mods";
@@ -256,6 +257,13 @@ export class MockBoundary extends MockShell {
     ],
   };
 
+  async automations(): Promise<AutomationBoard> { return { tasks: [], executions: [], count: 0 }; }
+  async createAutomation(task: Partial<AutomationTask>): Promise<AutomationTask> {
+    return { id: "auto-mock", name: task.name ?? "", prompt: task.prompt ?? "", repeat: task.repeat ?? "daily",
+      time: task.time ?? "09:00", scope: task.scope ?? "", permission: task.permission ?? "yolo",
+      unattended: task.unattended ?? "default-first", enabled: true, createdAt: Date.now() };
+  }
+  async automationAction(): Promise<AutomationBoard> { return this.automations(); }
   async schedules(): Promise<ScheduleBoard> {
     return structuredClone(this.scheduled);
   }

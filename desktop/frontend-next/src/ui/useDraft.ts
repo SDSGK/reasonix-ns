@@ -8,6 +8,7 @@ export function useDraft(draftKey: string, submitting: boolean) {
   const pendingRef = useRef<{ text: string; key: string } | null>(null);
   const skipWrite = useRef(false);
   textRef.current = text;
+  useEffect(() => { const f = (e: Event) => setText((e as CustomEvent<string>).detail); window.addEventListener("rx-automation-template", f); return () => window.removeEventListener("rx-automation-template", f); }, [setText]);
 
   useEffect(() => {
     if (keyRef.current === draftKey) return;

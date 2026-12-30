@@ -16,7 +16,7 @@ import { Chrome } from "./Chrome";
 import { RailToggle } from "./RailToggle";
 import { useFirstRunRead, useLaunchHealth } from "./launchhealth";
 import { Nav } from "./Nav";
-import { GalaxyView } from "./galaxy/GalaxyView";
+import { GalaxyView } from "./galaxy/GalaxyView"; import { AutomationSurface, useAutomationSurface } from "./useAutomationSurface";
 import { swapping } from "./swap";
 import { SseConsolePort } from "../port/console";
 import { quickCommands } from "./projectQuickCommands";
@@ -610,7 +610,7 @@ export function App({ hub }: { hub: HubPort }) {
   const { errorBar, note, bar } = useWindowNotices({ error, setError, onReport: reportError, tree, port: machineRt ? machinePort : null, feedbackOpen: feedback !== null });
   const activeWorkspace = tree.find((ws) => !activeRuntime?.host && workspaceContains(ws, activeRuntime?.root)) ?? tree[0];
   const newSessionRoot = activeWorkspace?.root;
-  const startConversation = useNewConversation(active, runtimes, newSessionRoot, openPane, openRemotePane);
+  const startConversation = useNewConversation(active, runtimes, newSessionRoot, openPane, openRemotePane); const auto = useAutomationSurface(activePort ?? machinePort);
 
   usePaneForSheets({
     settings: !!settings,
@@ -717,7 +717,7 @@ export function App({ hub }: { hub: HubPort }) {
             }}
             onGalaxy={openGalaxy}
             galaxyRunning={galaxyRunning}
-            galaxyOpen={galaxyOpen}
+            galaxyOpen={galaxyOpen} onAutomations={() => { hidePrefs(); auto.setOpen(true); }} automationCount={auto.count} automationOpen={auto.open}
             feedbackUnread={feedbackUnread}
             shown={navRail.shown}
           />
@@ -904,7 +904,7 @@ export function App({ hub }: { hub: HubPort }) {
         </Suspense>
         </Boundary>
       )}
-      {galaxyOpen && (
+      <AutomationSurface port={activePort ?? machinePort} auto={auto} startConversation={startConversation} openPane={openPane} fail={fail} />{galaxyOpen && (
         <GalaxyView
           port={consolePort}
           workspaces={tree.map((w) => ({ root: w.root, name: w.name, workspaceRoots: w.workspaceRoots, extraRoots: w.extraRoots }))}

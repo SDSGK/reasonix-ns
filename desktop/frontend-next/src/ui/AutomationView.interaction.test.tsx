@@ -1,0 +1,64 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import "./testkit";
+import { AutomationView } from "./AutomationView";
+import type { AgentPort } from "../port/port";
+import type { AutomationBoard } from "../port/automation";
+
+afterEach(cleanup);
+
+const empty: AutomationBoard = { tasks: [], executions: [], count: 0 };
+const filled: AutomationBoard = {
+  count: 1,
+  tasks: [{ id: "auto-1", name: "夜间构建", prompt: "检查构建", repeat: "daily", time: "23:00", scope: "/work/app",
+    permission: "yolo", unattended: "default-first", enabled: true, createdAt: 1_790_000_000_000, runCount: 2 }],
+  executions: [{ id: "run-1", taskId: "auto-1", taskName: "夜间构建", status: "succeeded",
+    summary: "全部通过", startedAt: 1_790_000_000_000, sessionPath: "/sessions/a.jsonl" }],
+};
+
+function draw(board: AutomationBoard = empty) {
+  const port = {
+    automations: vi.fn(async () => board),
+    createAutomation: vi.fn(async (task) => ({ ...task, id: "auto-2", enabled: true })),
+    automationAction: vi.fn(async () => filled),
+  } as unknown as AgentPort;
+  const onCreateWithModel = vi.fn();
+  const onOpenSession = vi.fn();
+  render(<AutomationView port={port} onClose={() => {}} onCreateWithModel={onCreateWithModel} onOpenSession={onOpenSession} />);
+  return { port, onCreateWithModel, onOpenSession };
+}
+
+describe("automation surface", () => {
+  it("shows the task count and the model-assisted creation entry", async () => {
+    const { onCreateWithModel } = draw(filled);
+    expect(await screen.findByText("夜间构建")).toBeTruthy();
+    expect(screen.getByText("1")).toBeTruthy();
+    expect(screen.getByText(/允许完全访问（打破沙箱）/)).toBeTruthy();
+    fireEvent.click(screen.getByText("不知道如何创建？开启对话让 Studio 帮你创建"));
+    expect(onCreateWithModel).toHaveBeenCalledTimes(1);
+  });
+
+  it("creates a task with full access outside the sandbox by default", async () => {
+    const { port } = draw();
+    fireEvent.click(screen.getByRole("button", { name: "新建自动化" }));
+    const perm = screen.getByTestId("automation-permission") as HTMLSelectElement;
+    expect(perm.value).toBe("yolo");
+    fireEvent.change(screen.getByTestId("automation-name"), { target: { value: "每日巡检" } });
+    fireEvent.change(screen.getByTestId("automation-prompt"), { target: { value: "检查服务状态" } });
+    fireEvent.change(screen.getByTestId("automation-scope"), { target: { value: "/work/app" } });
+    fireEvent.click(screen.getByRole("button", { name: "创建" }));
+    await vi.waitFor(() => expect(port.createAutomation).toHaveBeenCalledWith(expect.objectContaining({
+      name: "每日巡检", prompt: "检查服务状态", scope: "/work/app", permission: "yolo",
+    })));
+  });
+
+  it("lists execution history and opens the run's own conversation", async () => {
+    const { onOpenSession } = draw(filled);
+    await screen.findByText("夜间构建");
+    fireEvent.click(screen.getByRole("tab", { name: "执行记录" }));
+    expect(screen.getByText("全部通过")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "打开对话" }));
+    expect(onOpenSession).toHaveBeenCalledWith("/sessions/a.jsonl");
+  });
+});

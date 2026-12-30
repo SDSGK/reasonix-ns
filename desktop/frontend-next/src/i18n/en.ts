@@ -1,4 +1,5 @@
 import { EN_SURFACES } from "./en_surfaces";
+import { EN_AUTOMATION } from "./en_automation";
 import { EN_COMPOSITION } from "./en_composition";
 import { EN_DOCUMENT } from "./en_document";
 // English catalogue, keyed by the Chinese source text. A key that is missing
@@ -72,6 +73,7 @@ export const EN: Record<string, string> = {
   "部分历史尚未读取": "Some history has not been read",
   "此检查点不包含文件快照": "This checkpoint contains no file snapshots",
   ...EN_SURFACES,
+  ...EN_AUTOMATION,
   "重命名聊天": "Rename chat",
   "保持简短且易于识别": "Keep it short and recognizable",
   "聊天标题": "Chat title",

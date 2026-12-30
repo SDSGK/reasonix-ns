@@ -37,6 +37,7 @@ import (
 	"reasonix/internal/contract/provider"
 	"reasonix/internal/contract/surface"
 	"reasonix/internal/frontend/remotehost"
+	"reasonix/internal/frontend/automation"
 	"reasonix/internal/frontend/schedulerun"
 	"reasonix/internal/frontend/serve"
 	"reasonix/internal/frontend/traystate"
@@ -513,6 +514,7 @@ func assemble(ctx context.Context, logs, handshakeTo io.Writer, shell shellIdent
 	}
 	hub.StartRecoveryGC(ctx)
 	startCloudRemote(ctx, cfg, logs, hub, phoneLink)
+	(&automation.Scheduler{Store: automation.Default, Runner: &schedulerun.AutoRunner{Store: automation.Default}}).Start(ctx)
 	phases.mark(startupBackground)
 	return hub, nil
 }

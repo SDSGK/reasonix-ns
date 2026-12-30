@@ -32,12 +32,16 @@ interface Props {
   galaxyRunning?: number;
   /** True while the galaxy surface is mounted, for aria-current. */
   galaxyOpen?: boolean;
+  /** Opens the standalone automations surface below Project Launch. */
+  onAutomations?: () => void;
+  automationCount?: number;
+  automationOpen?: boolean;
   feedbackUnread: number;
   /** False keeps the column mounted but out of the way and out of reach. */
   shown: boolean;
 }
 
-export function Nav({ at, onGo, onFiles, onHome, onRail, onFeedback, onNew, onGalaxy, galaxyRunning, galaxyOpen, feedbackUnread, shown }: Props) {
+export function Nav({ at, onGo, onFiles, onHome, onRail, onFeedback, onNew, onGalaxy, galaxyRunning, galaxyOpen, onAutomations, automationCount, automationOpen, feedbackUnread, shown }: Props) {
   const destinations = useDestinations();
   const btn = ([key, label, sec, action]: [Mark, string, string | null, string?]) => {
     const account = key === "account";
@@ -74,6 +78,14 @@ export function Nav({ at, onGo, onFiles, onHome, onRail, onFeedback, onNew, onGa
           {(galaxyRunning ?? 0) > 0 && <i className="gal-badge" aria-hidden="true" title={t("common.n_running", { n: galaxyRunning ?? 0 })}>{(galaxyRunning ?? 0) > 9 ? "9+" : galaxyRunning}</i>}
           <span className="navhint" role="tooltip">{t("app.project_launch")}</span>
         </button>
+        {onAutomations && (
+          <button className="navbtn" data-action="automation.open" aria-label={t("定时任务")}
+            aria-current={automationOpen ? "page" : undefined} onClick={onAutomations}>
+            <StudioIcon name="clock" aria-hidden="true" />
+            {(automationCount ?? 0) > 0 && <i className="gal-badge" aria-hidden="true" title={t("自动化 · {n} 项", { n: automationCount ?? 0 })}>{automationCount}</i>}
+            <span className="navhint" role="tooltip">{t("定时任务")}</span>
+          </button>
+        )}
         {[HOME, ...destinations].map(btn)}
       </div>
       <div className="navgrp foot">

@@ -1,3 +1,4 @@
+import type { AutomationBoard, AutomationTask } from "./automation";
 import { SseShell } from "./sse_shell";
 import type { PresentFilesSettings } from "./boundary";
 import type { AgentComposition, AgentPresetVersion, AgentPresetCatalog, CompositionSummary } from "./composition";
@@ -94,6 +95,15 @@ export class SseBoundary extends SseShell {
   }
   createSchedule(draft: ScheduleDraft, confirm: string) {
     return this.post0<ScheduleView>("/schedules", { ...draft, confirm });
+  }
+  automations() {
+    return this.get<AutomationBoard>("/automations");
+  }
+  createAutomation(task: Partial<AutomationTask>) {
+    return this.post0<AutomationTask>("/automations", task);
+  }
+  automationAction(id: string, verb: "toggle" | "delete" | "run", enabled?: boolean) {
+    return this.post0<AutomationBoard>(`/automations/${encodeURIComponent(id)}/${verb}`, enabled === undefined ? {} : { enabled });
   }
   scheduleAction(id: string, verb: "pause" | "resume" | "renew" | "delete") {
     return this.post0<ScheduleBoard>(`/schedules/${encodeURIComponent(id)}/${verb}`, {});
