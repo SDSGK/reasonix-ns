@@ -41,10 +41,12 @@ permissions:
 # Update endpoints and the minisign key stay on the GitHub release line that
 # signs and publishes these very packages — redirecting them to the self-hosted
 # /update/ tree would break checking for updates.
+# VITE_REMOTE_HOME must NOT be set here: main.tsx redirects the desktop SPA to
+# it on load, which belongs to the phone web build (build-remote-web.sh) only.
+# The desktop's phone QR URL comes from serve.remoteHomeDefault below.
 env:
   VITE_ACCOUNTS_API: https://liiy523.site:18443/accounts
   VITE_REMOTE_GATEWAY: wss://liiy523.site:18443
-  VITE_REMOTE_HOME: https://liiy523.site:18443/remote/
   REASONIX_HOST_LDFLAGS: "-X reasonix/internal/platform/account.DefaultBaseURL=https://liiy523.site:18443/accounts -X reasonix/internal/platform/remotecloud.DefaultRelayURL=wss://liiy523.site:18443 -X reasonix/internal/frontend/serve.remoteHomeDefault=https://liiy523.site:18443/remote/"
 
 concurrency:

@@ -92,7 +92,8 @@ fi
 # release-studio.yml. Updates stay on GitHub Releases with the official key.
 export VITE_ACCOUNTS_API="https://liiy523.site:18443/accounts"
 export VITE_REMOTE_GATEWAY="wss://liiy523.site:18443"
-export VITE_REMOTE_HOME="https://liiy523.site:18443/remote/"
+# VITE_REMOTE_HOME is for the phone web build only; setting it here makes the
+# desktop SPA redirect to the phone page on load.
 export REASONIX_HOST_LDFLAGS="-X reasonix/internal/platform/account.DefaultBaseURL=https://liiy523.site:18443/accounts -X reasonix/internal/platform/remotecloud.DefaultRelayURL=wss://liiy523.site:18443 -X reasonix/internal/frontend/serve.remoteHomeDefault=https://liiy523.site:18443/remote/"
 
 info "构建前端 SPA"
