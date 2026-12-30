@@ -164,3 +164,8 @@ it("shows the automation entry with its count below Project Launch in the sideba
   const galaxy = document.querySelector('.studio-galaxy-entry');
   expect(galaxy?.nextElementSibling).toBe(auto);
 });
+
+it("sizes the automation entry identically to Project Launch in the sidebar", () => {
+  const css = import.meta.glob(["../styles/studio.css"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+  expect(Object.values(css).join("\n")).toMatch(/\.studio-galaxy-entry, \.studio-automation-entry \{ width: calc\(100% \+ 8px\); margin-left: -8px; height: 34px; min-height: 34px;/);
+});
