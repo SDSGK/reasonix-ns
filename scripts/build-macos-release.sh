@@ -69,7 +69,9 @@ cleanup() {
 trap cleanup EXIT
 
 info "校验 tag 与发布说明"
-git fetch origin studio --tags --quiet
+# Fetch only the branch and the requested tag: `--tags` pulls every historical
+# tag and can hit "unexpected disconnect while reading sideband packet" here.
+git fetch origin "refs/heads/studio:refs/remotes/origin/studio" "refs/tags/$TAG:refs/tags/$TAG" --quiet
 git merge-base --is-ancestor "refs/tags/$TAG^{commit}" origin/studio || die "$TAG is not on studio history"
 git cat-file -e "refs/tags/$TAG:release-notes/studio/$DIST_VERSION.md" || die "release-notes/studio/$DIST_VERSION.md missing in $TAG"
 
@@ -85,6 +87,14 @@ if (echo > /dev/tcp/127.0.0.1/6616) >/dev/null 2>&1; then
   export NODE_USE_ENV_PROXY=1
   info "使用本机代理 127.0.0.1:6616"
 fi
+
+# Same zero-config self-hosted endpoints as release-studio.yml, so the locally
+# built macOS packages behave identically to the hosted Linux/Windows ones.
+export VITE_ACCOUNTS_API="https://liiy523.site:18443/accounts"
+export VITE_REMOTE_GATEWAY="wss://liiy523.site:18443"
+export VITE_REMOTE_HOME="https://liiy523.site:18443/remote/"
+export REASONIX_HOST_LDFLAGS="-X reasonix/internal/platform/account.DefaultBaseURL=https://liiy523.site:18443/accounts -X reasonix/internal/platform/remotecloud.DefaultRelayURL=wss://liiy523.site:18443 -X reasonix/internal/frontend/serve.remoteHomeDefault=https://liiy523.site:18443/remote/ -X reasonix/internal/platform/update.StudioCatalog=https://liiy523.site:18443/update/studio-versions.json -X reasonix/internal/platform/update.StudioMirror=https://liiy523.site:18443/update -X reasonix/internal/platform/update.StudioChunks=https://liiy523.site:18443/update/studio/chunks -X reasonix/internal/platform/update.StudioNotesBase=https://liiy523.site:18443/update/release-notes/studio"
+export REASONIX_UPDATE_PUBKEY="$WORK/desktop/electron/packaging/selfhost-pubkey.txt"
 
 info "构建前端 SPA"
 (cd "$WORK/desktop/frontend-next" && pnpm install --frozen-lockfile && pnpm build)

@@ -15,7 +15,7 @@ import (
 // the only source of truth for the port it really listens on. Vite prints
 // https:// when the project enables HTTPS, so both schemes are accepted —
 // otherwise a TLS project's real port could never be recovered from the log.
-var viteLocalPortRE = regexp.MustCompile(`(?m)Local:\s+https?://(?:localhost|127\.0\.0\.1|\[::1\]):(\d{2,5})`)
+var viteLocalPortRE = regexp.MustCompile(`(?m)Local:\s+(https?)://(?:localhost|127\.0\.0\.1|\[::1\]):(\d{2,5})`)
 
 // InspectProject builds the true view of a directory for the galaxy: detected
 // type/port plus live status read from the process file this engine wrote at
@@ -77,8 +77,33 @@ func InspectProject(dir, runtimeRoot string) (Project, error) {
 	}
 	if port > 0 {
 		p.Port = &port
+		p.URL = projectAccessURL(p, rd, port, externalMatch)
 	}
 	return p, nil
+}
+
+// projectAccessURL keeps the URL scheme in sync with what the dev server
+// actually bound. Vite prints "Local: https://..." for TLS projects; for an
+// externally started service there is no log, so the socket is probed.
+func projectAccessURL(p Project, runtimeDir string, port int, external bool) string {
+	scheme := parseRuntimeScheme(filepath.Join(runtimeDir, procLogFile))
+	if scheme == "" && external {
+		scheme = probePortScheme(port)
+	}
+	if scheme == "" {
+		if i := strings.Index(p.URL, "://"); i > 0 && (p.URL[:i] == "http" || p.URL[:i] == "https") {
+			scheme = p.URL[:i]
+		} else {
+			scheme = "http"
+		}
+	}
+	path := p.ContextPath
+	if path == "" || path == "/" {
+		path = ""
+	} else if !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
+	return scheme + "://127.0.0.1:" + strconv.Itoa(port) + path
 }
 
 // InspectWorkspaceChildren finds runnable projects in the direct child
@@ -124,21 +149,50 @@ func InspectWorkspaceChildren(root, runtimeRoot string) []Project {
 	return out
 }
 
-// parseRuntimePort reads the last Vite "Local:" URL from a console log, so a
-// port conflict that moved 2233 → 2234 is reflected in the UI.
-func parseRuntimePort(logPath string) (int, bool) {
+// viteLocalMatch returns the scheme and port of the last Vite "Local:" URL in
+// a console log, so a port conflict or HTTPS dev server is reflected in the UI.
+func viteLocalMatch(logPath string) (scheme string, port int, ok bool) {
 	body, err := readFileIfExists(logPath)
 	if err != nil || len(body) == 0 {
-		return 0, false
+		return "", 0, false
 	}
 	matches := viteLocalPortRE.FindAllSubmatch(body, -1)
 	if len(matches) == 0 {
-		return 0, false
+		return "", 0, false
 	}
-	last := matches[len(matches)-1][1]
-	port, err := strconv.Atoi(strings.TrimSpace(string(last)))
+	last := matches[len(matches)-1]
+	port, err = strconv.Atoi(strings.TrimSpace(string(last[2])))
 	if err != nil || port < 1 || port > 65535 {
-		return 0, false
+		return "", 0, false
 	}
-	return port, true
+	return string(last[1]), port, true
+}
+
+func parseRuntimePort(logPath string) (int, bool) {
+	_, port, ok := viteLocalMatch(logPath)
+	return port, ok
+}
+
+func parseRuntimeScheme(logPath string) string {
+	scheme, _, ok := viteLocalMatch(logPath)
+	if !ok {
+		return ""
+	}
+	return scheme
+}
+
+// launchScheme guesses the scheme from explicit HTTPS flags before the server
+// has written its log; InspectProject later reconciles it with the real URL.
+func launchScheme(launch procLaunch) string {
+	for _, arg := range launch.Args {
+		if strings.EqualFold(arg, "--https") {
+			return "https"
+		}
+	}
+	for _, env := range launch.Env {
+		if strings.HasPrefix(strings.ToUpper(env), "HTTPS=TRUE") {
+			return "https"
+		}
+	}
+	return "http"
 }

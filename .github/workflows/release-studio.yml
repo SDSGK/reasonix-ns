@@ -36,6 +36,16 @@ on:
 permissions:
   contents: write # create the release and upload artifacts
 
+# Zero-config self-hosted endpoints: every Studio package built by this
+# workflow talks to the maintainer's own account, relay, phone web and update
+# server out of the box, so installing users never configure a URL by hand.
+env:
+  VITE_ACCOUNTS_API: https://liiy523.site:18443/accounts
+  VITE_REMOTE_GATEWAY: wss://liiy523.site:18443
+  VITE_REMOTE_HOME: https://liiy523.site:18443/remote/
+  REASONIX_HOST_LDFLAGS: "-X reasonix/internal/platform/account.DefaultBaseURL=https://liiy523.site:18443/accounts -X reasonix/internal/platform/remotecloud.DefaultRelayURL=wss://liiy523.site:18443 -X reasonix/internal/frontend/serve.remoteHomeDefault=https://liiy523.site:18443/remote/ -X reasonix/internal/platform/update.StudioCatalog=https://liiy523.site:18443/update/studio-versions.json -X reasonix/internal/platform/update.StudioMirror=https://liiy523.site:18443/update -X reasonix/internal/platform/update.StudioChunks=https://liiy523.site:18443/update/studio/chunks -X reasonix/internal/platform/update.StudioNotesBase=https://liiy523.site:18443/update/release-notes/studio"
+  REASONIX_UPDATE_PUBKEY: packaging/selfhost-pubkey.txt
+
 concurrency:
   group: release-studio-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false

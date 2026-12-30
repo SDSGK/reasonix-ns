@@ -30,18 +30,38 @@ const CWD = ROOT;
 // before reaching the network, and npm is all that is left. A build without it
 // still works — it just cannot install a remote kernel from a release.
 const VERSION = (process.env.REASONIX_VERSION || "").trim();
-const LDFLAGS = VERSION ? `-s -w -X main.version=${VERSION}` : "-s -w";
+const EXTRA_LDFLAGS = (process.env.REASONIX_HOST_LDFLAGS || "").trim();
+const LDFLAGS = (VERSION ? `-s -w -X main.version=${VERSION}` : "-s -w") + (EXTRA_LDFLAGS ? " " + EXTRA_LDFLAGS : "");
+
+// Self-hosted releases pin their own minisign key so update verification
+// trusts the server that serves the packages. The generated Go file is
+// temporary and always removed before this script returns.
+const PUBKEY_FILE = (process.env.REASONIX_UPDATE_PUBKEY || "").trim();
+const OVERRIDE = path.join(ROOT, "internal", "platform", "update", "selfhost_pubkey_override.go");
+function setupPubkey() {
+  if (!PUBKEY_FILE) return;
+  const key = fs.readFileSync(path.resolve(__dirname, PUBKEY_FILE), "utf8").trim();
+  if (!key.startsWith("untrusted comment: minisign public key:")) {
+    throw new Error(`invalid minisign public key: ${PUBKEY_FILE}`);
+  }
+  fs.writeFileSync(OVERRIDE, `package update\n\nfunc init() { publicKey = ${JSON.stringify(key)} }\n`);
+}
+function finish(code) {
+  fs.rmSync(OVERRIDE, { force: true });
+  process.exit(code);
+}
 
 function go(args, env) {
   const run = spawnSync("go", args, { cwd: CWD, stdio: "inherit", env: { ...process.env, ...env } });
   if (run.status !== 0) {
     console.error(`go ${args.join(" ")} failed`);
-    process.exit(run.status ?? 1);
+    finish(run.status ?? 1);
   }
 }
 
+setupPubkey();
 const driver = spawnSync(process.execPath, [path.join(__dirname, "install-cua-driver.js")], { stdio: "inherit", windowsHide: true });
-if (driver.status !== 0) process.exit(driver.status ?? 1);
+if (driver.status !== 0) finish(driver.status ?? 1);
 
 if (process.platform !== "darwin") {
   // go build names the binary after the package and adds .exe where it belongs.
@@ -51,7 +71,7 @@ if (process.platform !== "darwin") {
   const goarch = (process.env.REASONIX_GOARCH || "").trim();
   go(["build", "-ldflags", LDFLAGS, "-o", OUT + path.sep, PKG], goarch ? { CGO_ENABLED: "0", GOARCH: goarch } : { CGO_ENABLED: "0" });
   console.log("built reasonix-studio-host");
-  process.exit(0);
+  finish(0);
 }
 
 // CGO_ENABLED=0 because one of these two is always a cross-compile, and the
@@ -66,9 +86,10 @@ const universal = path.join(OUT, "reasonix-studio-host");
 const merged = spawnSync("lipo", ["-create", "-output", universal, ...slices], { stdio: "inherit" });
 if (merged.status !== 0) {
   console.error("lipo failed");
-  process.exit(merged.status ?? 1);
+  finish(merged.status ?? 1);
 }
 for (const slice of slices) {
   fs.rmSync(slice, { force: true });
 }
 console.log("built reasonix-studio-host (universal)");
+finish(0);

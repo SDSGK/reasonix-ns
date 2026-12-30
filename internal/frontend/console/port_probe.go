@@ -4,7 +4,7 @@ package console
 // serves before calling it a conflict.
 
 import (
-	"context"
+	"crypto/tls"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -76,6 +76,57 @@ var genericIdentityNames = map[string]bool{
 	"index": true, "root": true, "workspace": true, "localhost": true,
 }
 
+func loopbackProbeClient() *http.Client {
+	return &http.Client{
+		Timeout: portProbeTimeout,
+		Transport: &http.Transport{
+			// Local dev servers routinely use self-signed certificates.
+			TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, //nolint:gosec // loopback only
+		},
+		CheckRedirect: func(req *http.Request, _ []*http.Request) error {
+			u, err := url.Parse(req.URL.String())
+			if err != nil || u.Hostname() != "127.0.0.1" && u.Hostname() != "localhost" && u.Hostname() != "::1" {
+				return http.ErrUseLastResponse
+			}
+			return nil
+		},
+	}
+}
+
+func probeLoopback(port int, scheme string) (*http.Response, error) {
+	req, err := http.NewRequest(http.MethodGet, scheme+"://127.0.0.1:"+strconv.Itoa(port)+"/", nil)
+	if err != nil {
+		return nil, err
+	}
+	res, err := loopbackProbeClient().Do(req)
+	if err != nil {
+		return nil, err
+	}
+	// An HTTP server answering a TLS ClientHello with 400 still yields a
+	// response, so only a completed TLS handshake proves HTTPS.
+	if scheme == "https" && res.TLS == nil {
+		res.Body.Close()
+		return nil, io.EOF
+	}
+	return res, nil
+}
+
+// probePortScheme asks a loopback port whether it speaks HTTPS or HTTP.
+func probePortScheme(port int) string {
+	if port <= 0 || port > 65535 {
+		return ""
+	}
+	if res, err := probeLoopback(port, "https"); err == nil {
+		res.Body.Close()
+		return "https"
+	}
+	if res, err := probeLoopback(port, "http"); err == nil {
+		res.Body.Close()
+		return "http"
+	}
+	return ""
+}
+
 // ProbePortServesProject fetches the root URL on a loopback port and reports
 // whether its response carries one of the project's own names. Off-loopback
 // redirects and slow or unreadable sockets are treated as "not this project".
@@ -87,23 +138,11 @@ func ProbePortServesProject(dir string, port int) bool {
 	if len(names) == 0 {
 		return false
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), portProbeTimeout)
-	defer cancel()
-	client := &http.Client{
-		Timeout: portProbeTimeout,
-		CheckRedirect: func(req *http.Request, _ []*http.Request) error {
-			u, err := url.Parse(req.URL.String())
-			if err != nil || u.Hostname() != "127.0.0.1" && u.Hostname() != "localhost" && u.Hostname() != "::1" {
-				return http.ErrUseLastResponse
-			}
-			return nil
-		},
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://127.0.0.1:"+strconv.Itoa(port)+"/", nil)
-	if err != nil {
+	scheme := probePortScheme(port)
+	if scheme == "" {
 		return false
 	}
-	res, err := client.Do(req)
+	res, err := probeLoopback(port, scheme)
 	if err != nil {
 		return false
 	}

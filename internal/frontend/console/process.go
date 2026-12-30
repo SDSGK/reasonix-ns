@@ -852,7 +852,7 @@ func StartProject(p Project, settings Settings, runtimeDir string) (StartResult,
 		if path != "" && !strings.HasPrefix(path, "/") {
 			path = "/" + path
 		}
-		res.URL = "http://127.0.0.1:" + strconv.Itoa(port) + path
+		res.URL = launchScheme(launch) + "://127.0.0.1:" + strconv.Itoa(port) + path
 	}
 	return res, nil
 }
