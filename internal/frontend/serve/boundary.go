@@ -71,8 +71,12 @@ func (s *Server) savePermissions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.rebuildInPlace(r.Context()); err != nil {
-		rebuildFailed(w, err)
-		return
+		if !isSwitchBusy(err) {
+			rebuildFailed(w, err)
+			return
+		}
+		// A rule saved while a turn is in flight takes effect as soon as it ends.
+		s.markPendingRebuild()
 	}
 	writeJSON(w, s.ctl().PermissionRules())
 }

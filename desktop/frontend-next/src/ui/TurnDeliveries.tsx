@@ -96,6 +96,20 @@ export function TurnDeliveries({ items, running = false, frozen = false, onOpenD
     document.addEventListener("pointerdown", onDown);
     return () => document.removeEventListener("pointerdown", onDown);
   }, [open]);
+  // The plan strip's height varies with its progress bar, font scale and
+  // wording; a fixed 40px offset leaves a seam or overlaps it. Measure the
+  // real strip and sit this card flush on its top edge.
+  useEffect(() => {
+    const el = root.current;
+    const todo = el?.parentElement?.querySelector<HTMLElement>(":scope > .studio-todo");
+    if (!el || !todo) return;
+    const sync = () => el.style.setProperty("--todo-offset", `${Math.ceil(todo.getBoundingClientRect().height + 8)}px`);
+    sync();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(sync);
+    ro.observe(todo);
+    return () => ro.disconnect();
+  }, [deliveries.length, open, running]);
   if ((!running && !frozen) || deliveries.length === 0) return null;
   const up = deliveries.reduce((n, d) => n + (d.added ?? 0), 0);
   const down = deliveries.reduce((n, d) => n + (d.removed ?? 0), 0);

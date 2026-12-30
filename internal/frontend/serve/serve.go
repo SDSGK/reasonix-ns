@@ -75,6 +75,7 @@ type Server struct {
 	grants                   hostGrants  // what the embedding host has opened up
 	moves                    moveTracker // the one storage relocation this server may be running
 	preparations             workspacePreparations
+	pendingRebuild           *rebuildState
 	titleModel               titleProviderState
 	titles                   *titleCache
 	fill                     *titleFiller
@@ -924,8 +925,7 @@ func removeSessionFiles(absDir, abs string) error {
 	return sessionstore.ClearCleanupPending(abs)
 }
 
-// modelSwitchRefusal says why a rebuild must wait. A turn in flight is waited
-// out or stopped; jobs left after it ended move to the replacement.
+// modelSwitchRefusal says why a rebuild must wait: a turn in flight must settle first.
 func modelSwitchRefusal(ctrl control.SessionAPI) error {
 	if ctrl == nil {
 		return nil

@@ -88,10 +88,6 @@ func (s *Server) editWorkspaceRoots(w http.ResponseWriter, r *http.Request, wide
 		s.bindMu.Lock()
 		defer s.bindMu.Unlock()
 		ctrl := s.ctl()
-		if controllerHasActiveRuntimeWork(ctrl) {
-			busy(w, "workspace_roots.busy", "finish the current work before changing the workspace folders", nil)
-			return false
-		}
 		model := currentModelRef(ctrl)
 		if model == "" {
 			refuse(w, http.StatusConflict, "workspace_roots.rebuild_unavailable", "no current model to rebuild", nil)
@@ -110,7 +106,21 @@ func (s *Server) editWorkspaceRoots(w http.ResponseWriter, r *http.Request, wide
 			return false
 		}
 		if err := s.switchModelLocked(r.Context(), model); err != nil {
-			rebuildFailed(w, err)
+			if !isSwitchBusy(err) {
+				rebuildFailed(w, err)
+				return false
+			}
+			// The turn is still running: keep the saved grant and apply it the
+			// moment the turn settles, without asking for a restart.
+			s.markPendingRebuild()
+			roots, rootErr := s.ctl().WorkspaceRoots()
+			if rootErr != nil {
+				refuse(w, http.StatusConflict, "project_grants.unavailable", "workspace folders could not be read", nil)
+				return false
+			}
+			view := rootsView(roots)
+			view.Pending = 1 + s.rebuildSiblings(r.Context())
+			writeJSON(w, view)
 			return false
 		}
 		return true
@@ -119,6 +129,9 @@ func (s *Server) editWorkspaceRoots(w http.ResponseWriter, r *http.Request, wide
 		return
 	}
 	pending := s.rebuildSiblings(r.Context())
+	if pending > 0 {
+		s.markPendingRebuild()
+	}
 	roots, err := s.ctl().WorkspaceRoots()
 	if err != nil {
 		refuse(w, http.StatusConflict, "project_grants.unavailable", "workspace folders could not be read", nil)
