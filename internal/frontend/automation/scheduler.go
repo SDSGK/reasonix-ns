@@ -67,9 +67,12 @@ func due(t Task, now, last time.Time) bool {
 
 // Tick runs every due task once, serially.
 func (s *Scheduler) Tick(ctx context.Context) {
-	now := s.Now()
-	if now.IsZero() {
-		now = time.Now()
+	now := time.Now()
+	if s.Now != nil {
+		now = s.Now()
+	}
+	if s.Store == nil || s.Runner == nil {
+		return
 	}
 	tasks, _, err := s.Store.List()
 	if err != nil {

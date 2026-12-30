@@ -1,6 +1,7 @@
 package automation
 
 import (
+	"context"
 	"path/filepath"
 
 	"reasonix/internal/base/testenv"
@@ -54,4 +55,11 @@ func TestStoreKeepsExecutionsAfterDelete(t *testing.T) {
 	if err != nil || len(tasks) != 0 || len(runs) != 1 {
 		t.Fatalf("history must survive delete: tasks=%d runs=%d err=%v", len(tasks), len(runs), err)
 	}
+}
+
+// The production scheduler leaves Now nil to use the wall clock; a tick must
+// never dereference that nil function.
+func TestTickWithNilClockDoesNotPanic(t *testing.T) {
+	s := &Scheduler{Store: &Store{path: filepath.Join(testenv.TempDir(t), "automation.json")}}
+	s.Tick(context.Background())
 }
