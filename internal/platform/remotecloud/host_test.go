@@ -36,10 +36,12 @@ func (s *presenceStub) CloudControllerSeen(id string)             { s.seen = id 
 func (s *presenceStub) CloudControllerDisconnected(id string)     { s.disconnected = id }
 
 type desktopStub struct {
-	body []byte
+	body  []byte
+	calls int
 }
 
 func (s *desktopStub) CloudDesktop(_ context.Context, request DesktopRequest, deviceID string) (DesktopResponse, error) {
+	s.calls++
 	if request.Method != http.MethodGet || request.Path != "/history" || request.Ordinal != 4 || deviceID == "" {
 		return DesktopResponse{}, errors.New("unexpected desktop request")
 	}
@@ -137,7 +139,8 @@ func TestHandshakeAndPingCrossTheDirectedEncryptedChannel(t *testing.T) {
 	})
 	desktopBody := bytes.Repeat([]byte("x"), desktopResponseChunk+17)
 	presence := &presenceStub{}
-	host := &Host{name: "Home Mac", version: "2.20.1", desktop: &desktopStub{body: desktopBody}, presence: presence}
+	stub := &desktopStub{body: desktopBody}
+	host := &Host{name: "Home Mac", version: "2.20.1", desktop: stub, presence: presence}
 	sessions := make(map[string]*controllerSession)
 	if err := host.handle(t.Context(), deviceWire, &identity{DeviceID: deviceID}, device, sessions, mustJSON(t, gatewayMessage{
 		Type: "controller_message", ConnectionID: connectionID, Payload: string(greeting),
@@ -207,6 +210,25 @@ func TestHandshakeAndPingCrossTheDirectedEncryptedChannel(t *testing.T) {
 	}
 	if !bytes.Equal(append(firstBody, secondBody...), desktopBody) {
 		t.Fatal("desktop response body changed across chunks")
+	}
+
+	// A GET whose chunks were lost mid-relay is replayed from cache by id,
+	// without re-running the desktop scan. A fresh seal gives it a new nonce.
+	resend, err := controllerCipher.seal(controllerCommand{
+		Version: 1, Type: "desktop.request", ID: "desktop-1", Method: http.MethodGet, Path: "/history",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := host.handle(t.Context(), deviceWire, &identity{DeviceID: deviceID}, device, sessions, mustJSON(t, gatewayMessage{
+		Type: "controller_message", ConnectionID: connectionID, Scopes: []account.RemoteCapability{account.RemoteDesktop}, Payload: resend,
+	})); err != nil {
+		t.Fatal(err)
+	}
+	_ = readDirected(t, controllerWire, controllerCipher)
+	_ = readDirected(t, controllerWire, controllerCipher)
+	if stub.calls != 1 {
+		t.Fatalf("desktop scan ran %d times, want 1 cached replay", stub.calls)
 	}
 }
 

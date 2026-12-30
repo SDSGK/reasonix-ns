@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"net/http"
 	"slices"
 	"time"
 )
@@ -168,8 +167,12 @@ func replayKey(id, method, path string, body []byte) string {
 	return id + ":" + hex.EncodeToString(sum.Sum(nil))
 }
 
+// Every answer is cached under its request id and content hash. A controller
+// that lost one of many chunks in a large response can resend the exact same
+// request and get the original chunks replayed instead of re-running the
+// scan — GET answers need this just as much as state-changing ones.
 func replayable(method string) bool {
-	return method != http.MethodGet && method != http.MethodHead
+	return true
 }
 
 func (c *replayCache) get(id string, now time.Time) ([]map[string]any, bool) {
