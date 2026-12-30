@@ -1,8 +1,6 @@
 package i18n
 
-// Chinese is the zh-Hans catalogue. Keep the %s placeholders in the same order
-// as English unless a phrase genuinely demands re-ordering — call sites pass
-// arguments positionally and won't reshuffle.
+// Chinese (zh-Hans) keeps %s placeholders in English order.
 var Chinese = Messages{
 	WelcomeTitleFmt: "欢迎使用 %s",
 	NoConfigYet:     "还没有配置 — 现在来设置一下吧。",
@@ -10,6 +8,7 @@ var Chinese = Messages{
 	PickWorkspaceTitle: "选择工作目录 · 也可以在这里新建一个",
 	TrayOpen:           "打开 Reasonix Studio",
 	TrayCloseToTray:    "关掉窗口也继续跑",
+	TrayKeepProjects:   "后台保持星云项目运行",
 	TrayQuit:           "退出 Reasonix",
 	TrayIdle:           "没有在跑的",
 	TrayWorking:        "%d 个在跑",

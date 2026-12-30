@@ -44,9 +44,10 @@ type TrayState struct {
 // the icon is one surface: a shell painting it should not also have to carry a
 // catalogue, and the language is the desktop's, not the kernel's.
 type TrayLabels struct {
-	Open        string `json:"open"`
-	CloseToTray string `json:"closeToTray"`
-	Quit        string `json:"quit"`
+	Open         string `json:"open"`
+	CloseToTray  string `json:"closeToTray"`
+	KeepProjects string `json:"keepProjects"`
+	Quit         string `json:"quit"`
 }
 
 // TrayLine says the fold in the reader's language. Exported so a host painting
@@ -187,7 +188,7 @@ func (h *Hub) readTrayState(w http.ResponseWriter, _ *http.Request) {
 		Jobs:      fold.Jobs,
 		Busy:      fold.Busy(),
 		Line:      TrayLine(say, fold),
-		Labels:    TrayLabels{Open: say.TrayOpen, CloseToTray: say.TrayCloseToTray, Quit: say.TrayQuit},
+		Labels:    TrayLabels{Open: say.TrayOpen, CloseToTray: say.TrayCloseToTray, KeepProjects: say.TrayKeepProjects, Quit: say.TrayQuit},
 	})
 }
 

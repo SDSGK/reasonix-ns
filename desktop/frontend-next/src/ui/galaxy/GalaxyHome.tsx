@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { GalaxyProject } from "./types";
 import { GalaxyCanvas, type GalaxyCanvasHandle } from "./GalaxyCanvas";
 import { ZOOM_MIN } from "./galaxy-zoom";
+import { useProjectAliases } from "../projectAlias";
+import { matchGalaxyProject, useThrottledValue } from "./galaxy-search";
 import "./galaxy.css";
 
 export interface GalaxyHomeProps {
@@ -46,7 +48,6 @@ const TYPE_COLOR: Record<string, string> = {
   boot: "boot", tomcat: "tomcat", web: "web", webroot: "webroot", other: "other",
   frontend: "web", backend: "boot", client: "other", uniapp: "web", electron: "other",
 };
-const clampPct = (v: number, next: number) => Math.max(0, Math.min(100, (v / next) * 100));
 
 /** The "host:port" string a person can paste into a browser to reach the
  *  star's dev server, e.g. `localhost:2233`. Prefer the live URL when present
@@ -85,6 +86,9 @@ export function GalaxyHome(props: GalaxyHomeProps) {
   const [zoom, setZoom] = useState(ZOOM_MIN);
   const [flight, setFlight] = useState<{ kind: FlightKind; name: string } | null>(null);
   const [dockOpen, setDockOpen] = useState(true);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const aliases = useProjectAliases();
   const [copiedConn, setCopiedConn] = useState(false);
   const [emptyHintOpen, setEmptyHintOpen] = useState(true);
   useEffect(() => {
@@ -104,27 +108,47 @@ export function GalaxyHome(props: GalaxyHomeProps) {
 
   const home = projects.filter((p) => !isOrbit(p));
   const orbit = projects.filter(isOrbit);
-  const totalUses = projects.reduce((n, p) => n + (p.usage?.count ?? 0), 0);
   // No separate "frequent" list: everything is ordered by when it last ran,
   // so the services a person actually reaches for are always at the top.
+  // Most recently talked to first, then most recently launched; running
+  // projects already have their own "在轨" section, so keep them out here.
   const allServices = useMemo(
-    () => [...projects].sort((a, b) => {
-      const at = (p: GalaxyProject) => Date.parse(p.usage?.lastAt ?? "") || 0;
-      return at(b) - at(a) || a.name.localeCompare(b.name);
+    () => projects.filter((p) => !isOrbit(p)).sort((a, b) => {
+      const talk = (p: GalaxyProject) => Date.parse(p.usage?.lastAt ?? "") || 0;
+      const start = (p: GalaxyProject) => Date.parse(p.status?.since ?? "") || 0;
+      return talk(b) - talk(a) || start(b) - start(a) || a.name.localeCompare(b.name);
     }),
     [projects],
   );
 
-  const matches = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return projects;
-    return projects.filter((p) => {
-      const hay = [p.name, p.group, p.type, String(p.port ?? ""), p.source]
-        .join(" ").toLowerCase();
-      return hay.includes(q);
-    });
-  }, [projects, query]);
-  const highlight = query.trim() ? matches.map((p) => p.id) : null;
+  const throttled = useThrottledValue(query, 180);
+  const matches = useMemo(
+    () => projects.filter((p) => matchGalaxyProject(p, throttled, aliases[p.dir] ?? aliases[p.workspaceRoot ?? ""])),
+    [projects, throttled, aliases],
+  );
+  const highlight = throttled.trim() ? matches.map((p) => p.id) : null;
+  // Typing a query focuses the hit: one star outright, two framed together.
+  useEffect(() => {
+    if (!throttled.trim()) return;
+    if (matches.length === 1) canvas.current?.focus(matches[0].id);
+    else if (matches.length === 2) canvas.current?.focusMany(matches.map((p) => p.id));
+  }, [throttled, matches, canvas]);
+  useEffect(() => {
+    if (!searchOpen) return;
+    searchInput.current?.focus();
+  }, [searchOpen]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.key === "/" && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLTextAreaElement))
+        || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k")) {
+        e.preventDefault(); setSearchOpen(true);
+      } else if (e.key === "Escape" && searchOpen) {
+        setQuery(""); setSearchOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [searchOpen]);
 
   const chosen = selected ? projects.find((p) => p.id === selected) ?? null : null;
   const active = chosen !== null && isOrbit(chosen);
@@ -176,12 +200,6 @@ export function GalaxyHome(props: GalaxyHomeProps) {
     if (isOrbit(p)) recall(p); else launch(p);
   };
 
-  const thresholds = [20, 80, 250, 800, 2400, 6000];
-  const level = thresholds.filter((n) => totalUses >= n).length;
-  const levelNames = ["星际尘埃", "矮星系", "旋涡星系", "棒旋星系", "巨旋涡星系", "巨椭圆星系", "超巨星系"];
-  const diameters = [0, 120, 260, 410, 620, 880, 1180];
-  const nextAt = thresholds[level];
-
   const row = (p: GalaxyProject, idx?: number) => {
     const kind = p.flavor || p.type;
     const label = TYPE_LABEL[kind] ?? TYPE_LABEL[p.type] ?? p.group;
@@ -220,10 +238,10 @@ export function GalaxyHome(props: GalaxyHomeProps) {
 
       {/* Centered wordmark floats above the star field; the top HUD below it
           owns only search and zoom, so the left rail keeps its full width. */}
-      <aside className="studio-galaxy-dock" aria-label={t("快捷栏")}>
+      <aside className="studio-galaxy-dock" aria-label={t("快捷栏")} onMouseEnter={() => setDockOpen(true)} onMouseLeave={() => setDockOpen(false)}>
         {!dockOpen ? (
           <button type="button" className="studio-galaxy-dock-toggle" title={t("展开快捷栏")} onClick={() => setDockOpen(true)}>
-            ☰{orbit.length > 0 && <span className="studio-galaxy-dock-badge">{orbit.length}</span>}
+            ›{orbit.length > 0 && <span className="studio-galaxy-dock-badge">{orbit.length}</span>}
           </button>
         ) : (
           <div className="studio-galaxy-dock-body">
@@ -246,13 +264,6 @@ export function GalaxyHome(props: GalaxyHomeProps) {
               </section>
             </div>
             <div className="studio-galaxy-dock-foot">
-              <section className="studio-galaxy-card">
-                <div className="studio-galaxy-dock-label"><span>{t("母港星系档案")}</span><span>{levelNames[level]}</span></div>
-                <div className="studio-galaxy-card-title">{levelNames[level]}</div>
-                <div className="studio-galaxy-card-bar"><i style={{ width: `${nextAt ? clampPct(totalUses, nextAt) : 100}%` }} /></div>
-                <div className="studio-galaxy-card-stat">{t("累计使用")}{totalUses}{t("次 · 直径 ≈")}{diameters[level]}{t("光年")}</div>
-                <div className="studio-galaxy-card-stat">{nextAt ? t("距 {p0} 还差 {p1} 次", { p0: (levelNames[level + 1] ?? t("下一级")), p1: (nextAt - totalUses) }) : t("已达最高等级")}</div>
-              </section>
               <section className="studio-galaxy-legend">
                 <div className="studio-galaxy-legend-row">
                   <i className="studio-galaxy-dot boot" /><span>Spring Boot</span>
@@ -272,24 +283,32 @@ export function GalaxyHome(props: GalaxyHomeProps) {
       </aside>
 
       <header className="studio-galaxy-hud studio-galaxy-hud-top">
-        <div className="studio-galaxy-search">
-          <input
-            type="search"
-            data-testid="galaxy-search"
-            aria-label="Search stars"
-            placeholder={t("搜索恒星…")}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && matches.length) flyTo(matches[0]);
-              if (e.key === "Escape") setQuery("");
-            }}
-          />
-          {query.trim() && (
-            <span className="studio-galaxy-search-count" data-testid="galaxy-search-count">
-              {matches.length} / {projects.length}
-            </span>
+        <div className="studio-galaxy-search" data-open={searchOpen ? "" : undefined}
+          onMouseEnter={() => setSearchOpen(true)} onMouseLeave={() => { if (!query.trim()) setSearchOpen(false); }}>
+          {!searchOpen && (
+            <button type="button" className="studio-galaxy-search-toggle" aria-label={t("搜索恒星…")}
+              title={t("搜索恒星…")} onClick={() => setSearchOpen(true)}>‹</button>
           )}
+          <div className="studio-galaxy-search-body">
+            <input
+              ref={searchInput}
+              type="search"
+              data-testid="galaxy-search"
+              aria-label="Search stars"
+              placeholder={t("搜索恒星…")}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && matches.length) flyTo(matches[0]);
+                if (e.key === "Escape") { setQuery(""); setSearchOpen(false); }
+              }}
+            />
+            {query.trim() && (
+              <span className="studio-galaxy-search-count" data-testid="galaxy-search-count">
+                {matches.length} / {projects.length}
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="studio-galaxy-actions">

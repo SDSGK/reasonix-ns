@@ -1,8 +1,6 @@
 package i18n
 
-// ChineseTraditional is the zh-Hant catalogue. Keep the %s placeholders in the same order
-// as English unless a phrase genuinely demands re-ordering — call sites pass
-// arguments positionally and won't reshuffle.
+// ChineseTraditional (zh-Hant) keeps %s placeholders in English order.
 var ChineseTraditional = Messages{
 	WelcomeTitleFmt: "歡迎使用 %s",
 	NoConfigYet:     "還沒有設定 — 現在來設定一下吧。",
@@ -10,6 +8,7 @@ var ChineseTraditional = Messages{
 	PickWorkspaceTitle: "選擇工作目錄 · 也可以在這裡新建一個",
 	TrayOpen:           "打開 Reasonix Studio",
 	TrayCloseToTray:    "關掉視窗也繼續跑",
+	TrayKeepProjects:   "背景保持星雲專案運行",
 	TrayQuit:           "離開 Reasonix",
 	TrayIdle:           "沒有在跑的",
 	TrayWorking:        "%d 個在跑",

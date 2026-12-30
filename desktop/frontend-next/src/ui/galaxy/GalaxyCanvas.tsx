@@ -7,6 +7,7 @@ import { HOME_NAMES, ORBIT_FIRST, ORBIT_STEP, allocateHomeSlots, allocateOrbitSl
 import { ORBIT_CORE, ORBIT_GAP, ORB_LIGHT_ANGLE, bakeDomainHaze, clearOrbSpriteCaches, createOrbSpriteCaches, glowSprite, orbSprite, orbStyleOf, paintAura, paintParticles, paintRing, paintTrack } from "./galaxy-orb-sprite";
 import { domainHarmony, domainOf } from "./palette";
 import { FOCUS_ZOOM, ZOOM_FIT_CAP, ZOOM_MIN, anchorPan, clampZoom, focusTargetZoom } from "./galaxy-zoom";
+import { paintMeteors } from "./galaxy-meteors";
 export { FOCUS_ZOOM };
 import { RECALL_PULSE_DUR, burstRecallParticles, drawRecallPulse, recallPush, type RecallPulse } from "./galaxy-pulse";
 import { backdropParallax, boundsOf, chooseFpsTier, cloneLayout, focusEase, layoutOf, type Bounds, type FpsTier, type Layout } from "./galaxy-camera";
@@ -15,6 +16,7 @@ export interface GalaxyCanvasHandle {
   zoomBy: (factor: number) => void;
   resetView: () => void;
   focus: (id: string) => void;
+  focusMany: (ids: string[]) => void;
   zoomLevel: () => number;
   /** Signal the start of a launch/recall: the star spins up in its current
    *  system before the 8-shaped transfer begins. */
@@ -108,7 +110,7 @@ class Engine {
   private time = 0; private zoom = ZOOM_MIN; private zoomGoal = ZOOM_MIN; private panX = 0; private panY = 0;
   private zoomAnchor: Vec | null = null;
   private followId: string | null = null;
-  private focusTween: { fromZoom: number; fromPan: Vec; elapsed: number; dur: number } | null = null;
+  private focusTween: { fromZoom: number; fromPan: Vec; toPan?: Vec; elapsed: number; dur: number } | null = null;
   private w = 1; private h = 1; private dpr = 1; private last = 0; private raf = 0;
   private paintAccum = 0; private fpsTier: FpsTier = 60; private fpsCap: FpsTier = 60;
   private drawAvgMs = 0; private gapAvgMs = 0; private fpsSamples = 0; private fpsCooldown = 0;
@@ -364,6 +366,21 @@ class Engine {
     } else {
       this.focusTween = { fromZoom: this.zoom, fromPan: { x: this.panX, y: this.panY }, elapsed: 0, dur: 0.9 };
     }
+    this.invalidate();
+  }
+  /** Frame several search hits at once (two results are placed top/bottom). */
+  focusMany(ids: string[]) {
+    const stars = ids.map((id) => this.stars.get(id)).filter((v): v is Star => !!v);
+    if (stars.length === 0) return;
+    if (stars.length === 1) { this.focus(ids[0]); return; }
+    const [a, b] = [stars[0].pos, stars[1].pos];
+    const goal = clampZoom(Math.min(focusTargetZoom(this.zoomGoal),
+      this.w / (Math.abs(a.x - b.x) + 160), this.h / (Math.abs(a.y - b.y) + 160)));
+    const k = this.kTrue(goal);
+    const toPan = { x: (this.boundsView.cx - (a.x + b.x) / 2) * k, y: (this.boundsView.cy - (a.y + b.y) / 2) * k };
+    this.zoomAnchor = null; this.followId = null; this.canvas.dataset.follow = ""; this.zoomGoal = goal;
+    if (this.reduced) { this.zoom = goal; this.panX = toPan.x; this.panY = toPan.y; }
+    else this.focusTween = { fromZoom: this.zoom, fromPan: { x: this.panX, y: this.panY }, toPan, elapsed: 0, dur: 0.9 };
     this.invalidate();
   }
   /** Stop following the focused star (called when selection is cleared). */
@@ -679,12 +696,12 @@ class Engine {
       const t = clamp(this.focusTween.elapsed / this.focusTween.dur, 0, 1);
       const ease = focusEase(t);
       this.zoom = this.focusTween.fromZoom + (this.zoomGoal - this.focusTween.fromZoom) * ease;
-      if (f) {
-        const k = this.k();
-        const tx = (this.boundsView.cx - f.pos.x) * k;
-        const ty = (this.boundsView.cy - f.pos.y) * k;
-        this.panX = this.focusTween.fromPan.x + (tx - this.focusTween.fromPan.x) * ease;
-        this.panY = this.focusTween.fromPan.y + (ty - this.focusTween.fromPan.y) * ease;
+      const target = f
+        ? { x: (this.boundsView.cx - f.pos.x) * this.k(), y: (this.boundsView.cy - f.pos.y) * this.k() }
+        : this.focusTween.toPan;
+      if (target) {
+        this.panX = this.focusTween.fromPan.x + (target.x - this.focusTween.fromPan.x) * ease;
+        this.panY = this.focusTween.fromPan.y + (target.y - this.focusTween.fromPan.y) * ease;
       }
       this.focusTween.elapsed += dt;
       if (t >= 1) { this.zoom = this.zoomGoal; this.focusTween = null; }
@@ -889,35 +906,9 @@ class Engine {
     }
     return Math.hypot(dx, dy) > 1e-9 ? Math.atan2(dy, dx) : ORB_LIGHT_ANGLE;
   }
-  private meteorPos(m: Meteor, t: number): Vec {
-    const L = this.layoutView, a = m.th + t * m.sp, r = ORBIT_CORE + ORBIT_GAP * m.ring + m.r;
-    const x = Math.cos(a) * r, y = Math.sin(a) * r * 0.86;
-    return { x: L.orbit.x + x * Math.cos(L.orbitTilt) - y * Math.sin(L.orbitTilt),
-      y: L.orbit.y + x * Math.sin(L.orbitTilt) + y * Math.cos(L.orbitTilt) };
-  }
   private drawMeteors() {
-    const c = this.ctx, k = this.k(), o = this.origin(), D = domainOf("orbit", 0);
-    const t = this.reduced ? 0 : this.time, rings = this.orbitRings();
-    for (const m of this.meteors) {
-      if (m.ring >= rings) continue;
-      const w = this.meteorPos(m, t), x = o.x + w.x * k, y = o.y + w.y * k;
-      if (x < -8 || x > this.w + 8 || y < -8 || y > this.h + 8) continue;
-      const s = Math.max(0.9, m.size * k), a = m.spin + t * m.sp * 2;
-      const light = Math.atan2(this.layoutView.orbit.y - w.y, this.layoutView.orbit.x - w.x);
-      c.fillStyle = rgba(D.outer, 0.5);
-      c.strokeStyle = rgba(D.core, 0.28);
-      c.lineWidth = Math.max(0.5, 0.6 * k);
-      c.beginPath();
-      let fx = 0, fy = 0;
-      for (let i = 0; i < m.shape.length; i++) {
-        const ang = a + (i / m.shape.length) * TAU, rr = s * m.shape[i];
-        const px = x + Math.cos(ang) * rr, py = y + Math.sin(ang) * rr;
-        if (i === 0) { fx = px; fy = py; c.moveTo(px, py); } else c.lineTo(px, py);
-      }
-      c.lineTo(fx, fy); c.fill(); c.stroke();
-      c.fillStyle = rgba(D.core, 0.5);
-      c.beginPath(); c.arc(x + Math.cos(light) * s * 0.45, y + Math.sin(light) * s * 0.45, Math.max(0.55, s * 0.32), 0, TAU); c.fill();
-    }
+    paintMeteors(this.ctx, this.meteors, this.layoutView, this.orbitRings(),
+      this.origin(), this.k(), this.w, this.h, domainOf("orbit", 0), this.reduced ? 0 : this.time);
   }
   /** Tiny decorative moonlets (0.16x host) — deliberately much smaller than
    *  real (辅) project satellites (0.45x), and never added to hit testing. */
@@ -1145,7 +1136,8 @@ export const GalaxyCanvas = forwardRef<GalaxyCanvasHandle, GalaxyCanvasProps>(fu
     zoomLevel: () => engine.current?.zoomLevel() ?? 1,
     beginSpin: (id, target) => engine.current?.beginSpin(id, target),
     holdSpin: (id) => engine.current?.holdSpin(id),
-    unfollow: () => engine.current?.unfollow(), fps: () => engine.current?.fps() ?? 60,
+    unfollow: () => engine.current?.unfollow(), focusMany: (ids) => engine.current?.focusMany(ids),
+  fps: () => engine.current?.fps() ?? 60,
     pulseRecall: () => engine.current?.pulseRecall(),
   }), []);
 

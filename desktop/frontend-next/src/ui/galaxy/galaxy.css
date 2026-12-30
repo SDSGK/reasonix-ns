@@ -46,7 +46,7 @@
 .studio-galaxy-hud > * { pointer-events: auto; }
 /* Search and zoom sit in the top bar; the wordmark is centered on the canvas. */
 .studio-galaxy-hud-top { top: 0; align-items: center; }
-.studio-galaxy-hud-bottom { bottom: 0; justify-content: center; }
+.studio-galaxy-hud-bottom { bottom: 0; right: 0; left: auto; justify-content: flex-end; align-items: flex-end; padding: var(--sp-6, 12px); }
 
 /* Mono display lockup with the opening scene's gold-to-blue luminescence. */
 .studio-galaxy-name {
@@ -89,9 +89,38 @@
   position: relative;
   display: flex;
   align-items: center;
-  flex: 1 1 320px;
-  max-width: 420px;
-  margin: 0 auto;
+  flex: 0 0 auto;
+  height: 36px;
+}
+.studio-galaxy-search-toggle {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: var(--float);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 18px;
+  line-height: 1;
+  transform: rotate(90deg);
+  box-shadow: var(--shadow-float);
+}
+.studio-galaxy-search-body {
+  position: absolute;
+  top: 42px;
+  left: 0;
+  width: min(380px, 70vw);
+  display: flex;
+  align-items: center;
+  opacity: 0;
+  transform: translateY(-10px);
+  pointer-events: none;
+  transition: opacity 220ms ease, transform 220ms ease;
+}
+.studio-galaxy-search[data-open] .studio-galaxy-search-body {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
 }
 .studio-galaxy-search input {
   width: 100%;
@@ -235,6 +264,9 @@
   color: var(--muted);
   font-family: var(--mono);
   font-size: var(--fs-micro, 11px);
+  writing-mode: vertical-rl;
+  letter-spacing: .16em;
+  line-height: 1.5;
 }
 .studio-galaxy-flight {
   padding: var(--sp-3, 6px) var(--sp-6, 12px);
@@ -253,7 +285,12 @@
   z-index: 4;
   width: 252px;
   display: flex;
-  pointer-events: none;
+  pointer-events: auto;
+  transform: translateX(calc(-100% + 46px));
+  transition: transform 240ms ease;
+}
+.studio-galaxy.dock-open .studio-galaxy-dock {
+  transform: translateX(0);
 }
 .studio-galaxy-dock-toggle {
   pointer-events: auto;
@@ -398,7 +435,6 @@
 
 /* The wordmark is centered above this row; the inset now only keeps the
    search/zoom controls clear of the open quick rail. */
-.studio-galaxy.dock-open .studio-galaxy-hud-top { padding-left: 280px; }
 
 @container (max-width: 720px) {
   .studio-galaxy-hud-top { flex-wrap: wrap; padding-left: var(--sp-8, 24px) !important; }

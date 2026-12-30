@@ -479,6 +479,10 @@ async function askExitDecision() {
   if (exitDialogOpen) return { action: "cancel", projects: [] };
   exitDialogOpen = true;
   try {
+    if (tray?.prefs()?.keepProjects) {
+      logs?.shell.line("shell: exit choice=keep (tray keeps galaxy projects)");
+      return { action: "keep", projects: [] };
+    }
     const [running, view] = await Promise.all([client?.trayRunning?.() ?? Promise.resolve(null), consoleProjects()]);
     const jobs = runningCount(running);
     const projects = activeProjects(view);

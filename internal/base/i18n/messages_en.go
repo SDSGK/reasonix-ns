@@ -1,7 +1,6 @@
 package i18n
 
-// English is the baseline catalogue. The drift-guard test reflects over its
-// fields, so every other catalogue must populate the same set.
+// English is the baseline catalogue; the drift-guard test reflects over its fields.
 var English = Messages{
 	WelcomeTitleFmt: "Welcome to %s",
 	NoConfigYet:     "No configuration found yet — let's set it up.",
@@ -9,6 +8,7 @@ var English = Messages{
 	PickWorkspaceTitle: "Choose a working folder — or make a new one here",
 	TrayOpen:           "Open Reasonix Studio",
 	TrayCloseToTray:    "Keep running when the window is closed",
+	TrayKeepProjects:   "Keep galaxy projects running in the background",
 	TrayQuit:           "Quit Reasonix",
 	TrayIdle:           "Nothing running",
 	TrayWorking:        "%d running",

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { t } from "../i18n";
 import { currentStep, stepDone, stepLabel, type PlanStep } from "../state/session";
 import { onPlanProgressChange, showsPlanProgress } from "../state/prefs";
-import { PlanSteps, stepOrdinal, type PlanSteerPort } from "./PlanSteps";
+import { PlanSteps, stepKeys as planStepKeys, stepOrdinal, useRemovedSteps, type PlanSteerPort } from "./PlanSteps";
 import type { GoalRuntime } from "../port/session";
 import { goalStatusText, goalStopText, goalTone, goalUsageLine, goalUsageText, workTime } from "./goalusage";
 import { StudioIcon } from "./StudioIcon";
@@ -40,10 +40,15 @@ export function PlanFold({ plan, goal, goalStatus, goalRuntime, shown, running, 
   const list = useRef<HTMLDivElement>(null);
   const [asked, setAsked] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const removed = useRemovedSteps();
+  const ids = planStepKeys(plan);
+  // The kernel's plan list lags behind a local removal; filter locally so the
+  // strip's ordinal, label and step dots agree with the card immediately.
+  const visible = plan.filter((_, i) => !removed.has(ids[i]));
   const put = () => { refocus.current = true; setOpen(false); };
   useDismiss(open, root, put);
-  const yields = plan.length > 0 && (!!cardInView || !!paused);
-  const hidden = (plan.length === 0 && !goal) || !shown || yields;
+  const yields = visible.length > 0 && (!!cardInView || !!paused);
+  const hidden = (visible.length === 0 && !goal) || !shown || yields;
   useEffect(() => {
     if (hidden) setOpen(false);
   }, [hidden]);
@@ -85,11 +90,11 @@ export function PlanFold({ plan, goal, goalStatus, goalRuntime, shown, running, 
     bar.current?.focus();
   }, [mounted]);
   if (hidden) return null;
-  const done = plan.filter(stepDone).length;
-  const now = currentStep(plan);
-  const title = plan.length ? t("plan.strip.title", { n: stepOrdinal(plan), total: plan.length }) : t("plan.strip.goal");
+  const done = visible.filter(stepDone).length;
+  const now = currentStep(visible);
+  const title = visible.length ? t("plan.strip.title", { n: stepOrdinal(visible), total: visible.length }) : t("plan.strip.goal");
   const moving = !!running && !paused;
-  const goalOnly = plan.length === 0 && !!goal;
+  const goalOnly = visible.length === 0 && !!goal;
   const status = goalOnly && goalStatus ? (
     <span className="goal-st" data-tone={goalTone(goalStatus)}><i aria-hidden="true" />{goalStatusText(goalStatus)}{goalRuntime && goalRuntime.workDurationMs > 0 ? ` · ${workTime(goalRuntime.workDurationMs)}` : ""}</span>
   ) : null;
@@ -103,21 +108,21 @@ export function PlanFold({ plan, goal, goalStatus, goalRuntime, shown, running, 
         aria-expanded={open}
         onClick={() => setOpen((on) => !on)}
       >
-        {moving && plan.length > 0 ? <RMark className="plan-spin" /> : <StudioIcon name={goalOnly ? "target" : "list"} />}
+        {moving && visible.length > 0 ? <RMark className="plan-spin" /> : <StudioIcon name={goalOnly ? "target" : "list"} />}
         <b>{title}</b>
-        <span>{plan.length ? stepLabel(plan[now] ?? plan[0]) : goal}</span>
+        <span>{visible.length ? stepLabel(visible[now] ?? visible[0]) : goal}</span>
         {status}
-        {progress && plan.length > 0 && (
+        {progress && visible.length > 0 && (
           <span className="studio-todo-steps" aria-hidden="true">
-            {plan.map((step, i) => <i key={i} data-state={stepDone(step) ? "done" : i === now ? "current" : "todo"} />)}
+            {visible.map((step, i) => <i key={i} data-state={stepDone(step) ? "done" : i === now ? "current" : "todo"} />)}
           </span>
         )}
         <StudioIcon name="down" className="studio-todo-fold" />
       </button>
-      {!mounted && progress && plan.length > 0 && (
+      {!mounted && progress && visible.length > 0 && (
         <div className="prog2 studio-todo-progress sr-only" role="progressbar" aria-label={t("plan.strip.progress")}
-          aria-valuemin={0} aria-valuemax={plan.length} aria-valuenow={done}>
-          <span className="track"><i style={{ width: `${Math.round((done / plan.length) * 100)}%` }} /></span>
+          aria-valuemin={0} aria-valuemax={visible.length} aria-valuenow={done}>
+          <span className="track"><i style={{ width: `${Math.round((done / visible.length) * 100)}%` }} /></span>
         </div>
       )}
       {mounted && (
@@ -126,10 +131,10 @@ export function PlanFold({ plan, goal, goalStatus, goalRuntime, shown, running, 
               open the list, so it is what they click to close it again. The
               buttons inside it keep their own meaning. */}
           <div className="studio-todo-head" data-action="plan.fold" onClick={put}>
-            {moving && plan.length > 0 ? <RMark className="plan-spin" /> : goalOnly && <StudioIcon name="target" />}
+            {moving && visible.length > 0 ? <RMark className="plan-spin" /> : goalOnly && <StudioIcon name="target" />}
             <b>{title}</b>
             {status}
-            {onJump && plan.length > 0 && (
+            {onJump && visible.length > 0 && (
               <button type="button" className="studio-todo-jump" data-action="plan.jump"
                 onClick={(e) => { e.stopPropagation(); setOpen(false); onJump(); }}>
                 {t("plan.strip.jump")}
@@ -158,7 +163,7 @@ export function PlanFold({ plan, goal, goalStatus, goalRuntime, shown, running, 
               <button type="button" data-action="goal.clear" onClick={() => onGoal("clear")}>{t("plan.goal.end")}</button>
             </div>
           )}
-          <PlanSteps steps={plan} state={moving ? "moving" : "still"} port={port} />
+          <PlanSteps steps={visible} state={moving ? "moving" : "still"} port={port} />
         </div>
       )}
     </div>

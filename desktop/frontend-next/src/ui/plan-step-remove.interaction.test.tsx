@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "./testkit";
 import { Plan } from "./Plan";
+import { PlanFold } from "./PlanFold";
 import { PlanSteps, removePlanStep, resetRemovedSteps, stepKeys, type PlanSteerPort } from "./PlanSteps";
 import type { PlanStep } from "../state/session";
 
@@ -21,8 +22,10 @@ const port = { steer } as unknown as PlanSteerPort;
 const btn = (root: HTMLElement, key: string) =>
   root.querySelector<HTMLButtonElement>(`[data-action="plan.step-remove"][data-target="${key}"]`)!;
 
-beforeEach(() => { resetRemovedSteps(); steer.mockClear(); });
-afterEach(() => { cleanup(); resetRemovedSteps(); vi.restoreAllMocks(); });
+const flushNotice = async () => { await act(async () => { await vi.advanceTimersByTimeAsync(800); }); };
+
+beforeEach(() => { vi.useFakeTimers(); resetRemovedSteps(); steer.mockClear(); });
+afterEach(() => { cleanup(); resetRemovedSteps(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe("manually removing a plan step", () => {
   it("offers removal only on pending steps, not completed or in-progress ones", () => {
@@ -78,9 +81,10 @@ describe("manually removing a plan step", () => {
     expect(peek.querySelectorAll(".plan-step")).toHaveLength(3);
   });
 
-  it("silently notifies the model with a host-authored steer, never a user turn", () => {
+  it("silently notifies the model with a host-authored steer, never a user turn", async () => {
     const view = render(<Plan steps={steps} port={port} />);
     fireEvent.click(btn(view.container, "D"));
+    await flushNotice();
 
     expect(steer).toHaveBeenCalledTimes(1);
     const [text, opts] = steer.mock.calls[0]!;
@@ -91,11 +95,36 @@ describe("manually removing a plan step", () => {
     expect(document.body.textContent).not.toContain("用户手动取消了该计划步");
   });
 
-  it("never sends the same cancellation twice", () => {
+  it("never sends the same cancellation twice", async () => {
     const key = stepKeys(steps)[1]!;
     removePlanStep(key, "B", port);
     removePlanStep(key, "B", port);
+    await flushNotice();
     expect(steer).toHaveBeenCalledTimes(1);
+  });
+
+  it("merges rapid removals into a single notice", async () => {
+    const many: PlanStep[] = ["A", "B", "C", "D", "E"].map((text) => ({ text, status: "pending" }));
+    const view = render(<PlanSteps steps={many} state="proposed" port={port} />);
+    for (const key of ["A", "B", "C", "D"]) {
+      fireEvent.click(btn(view.container, key));
+    }
+    expect(view.container.querySelectorAll(".plan-step")).toHaveLength(1);
+    await flushNotice();
+    expect(steer).toHaveBeenCalledTimes(1);
+    const [text, opts] = steer.mock.calls[0]!;
+    expect(text).toContain("4");
+    expect(opts).toEqual({ origin: "host" });
+  });
+
+  it("clears the plan strip when all steps are removed locally", () => {
+    const one: PlanStep[] = [{ text: "only", status: "pending" }];
+    const view = render(<PlanFold plan={one} shown cardInView={false} port={port} />);
+    expect(view.container.querySelector(".studio-todo")).not.toBeNull();
+    expect(view.container.textContent).toContain("第 1 / 1 步");
+    fireEvent.click(view.container.querySelector<HTMLButtonElement>(".studio-todo-sum")!);
+    fireEvent.click(btn(view.container, "only"));
+    expect(view.container.querySelector(".studio-todo")).toBeNull();
   });
 
   it("hides the block once the last step is removed", () => {

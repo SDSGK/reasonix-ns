@@ -32,6 +32,7 @@ export const PLAN: Messages = {
   "plan.step.remove": { zh: "移除该步", en: "Remove this step" },
   "plan.step.removed_notice": { zh: "用户手动取消了该计划步：{step}", en: "The user manually cancelled this plan step: {step}" },
   "plan.step.todo": { zh: "未开始", en: "Not started" },
+  "plan.steps.removed_notice": { zh: "用户手动取消了这 {n} 个计划步：{steps}", en: "The user manually cancelled these {n} plan steps: {steps}" },
   "plan.stopped": { zh: "已停止", en: "Stopped" },
   "plan.stopped_at": { zh: "停在第 {n} 步：{step}", en: "Stopped at step {n}: {step}" },
   "plan.strip.collapse": { zh: "收起计划", en: "Collapse the plan" },

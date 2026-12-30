@@ -65,6 +65,10 @@ export function useOpenPane({ hub, runtimes, panePorts, active, reportsRef, runs
       // in its composer survives. The kernel refuses a path from another
       // project's session dir, which is why the root has to match.
       if (blank && req.sessionPath && blank.root === req.root) {
+        // Enter the session view before awaiting resume: the transcript shows
+        // its in-session skeleton while the kernel loads history, so a cold
+        // click never stalls on the previous blank welcome screen.
+        setActive(blank.id);
         await panePorts.get(blank.id)?.resume(req.sessionPath);
         setTakeover((prev) => ({ ...prev, [blank.id]: (prev[blank.id] ?? 0) + 1 }));
         return { id: blank.id, changed: true };
@@ -86,6 +90,7 @@ export function useOpenPane({ hub, runtimes, panePorts, active, reportsRef, runs
       };
       if (reusable && req.sessionPath) {
         folded(reusable);
+        setActive(reusable.id);
         await panePorts.get(reusable.id)?.resume(req.sessionPath);
         setTakeover((prev) => ({ ...prev, [reusable.id]: (prev[reusable.id] ?? 0) + 1 }));
         return { id: reusable.id, changed: true };
@@ -118,7 +123,7 @@ export function useOpenPane({ hub, runtimes, panePorts, active, reportsRef, runs
       setRuntimes((prev) => [...prev.filter((pane) => pane.id !== rt.id && pane.id !== blank?.id && pane.id !== retired), rt]);
       return { id: rt.id, changed: true };
     },
-    [hub, runtimes, panePorts, active, reportsRef, runsRef, setRuntimes, setTakeover],
+    [hub, runtimes, panePorts, active, reportsRef, runsRef, setActive, setRuntimes, setTakeover],
   );
 
   // A history over the safe read limit cannot open whole; the newest part of it

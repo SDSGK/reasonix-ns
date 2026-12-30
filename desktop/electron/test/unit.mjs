@@ -2586,6 +2586,47 @@ test("tray: the menu is replaced only when what it says changes, so an open menu
   tray.close();
 });
 
+test("tray: keeping galaxy projects running is an independent, persisted switch", async () => {
+  const { installTray } = require("../src/tray.js");
+  const menus = [];
+  class FakeTray {
+    on() {}
+    setImage() {}
+    setToolTip() {}
+    setContextMenu(menu) { menus.push(menu); }
+    destroy() {}
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rx-tray-"));
+  const electron = {
+    app: { getPath: () => dir },
+    Menu: { buildFromTemplate: (template) => ({ template }) },
+    Tray: FakeTray,
+    nativeImage: { createFromPath: () => ({ isEmpty: () => false }), createFromBuffer: () => ({ isEmpty: () => false }) },
+    screen: { getPrimaryDisplay: () => ({ scaleFactor: 1 }), on() {}, removeListener() {} },
+  };
+  const fold = { line: "没有在跑的", labels: { open: "Open", quit: "Quit", closeToTray: "Keep running", keepProjects: "Keep galaxy projects" } };
+  const host = {
+    trayPrefs: async () => ({ closeToTray: true }), trayState: async () => fold,
+    consoleProjects: async () => ({ projects: [{ status: { state: "running" } }, { status: { state: "stopped" } }] }),
+  };
+  const tray = installTray(host, { onOpen() {}, onQuit() {} }, electron);
+  await tray.refresh();
+  const checks = () => menus.at(-1).template.filter((item) => item.type === "checkbox");
+  assert.equal(checks().length, 2);
+  assert.equal(checks()[1].label, "Keep galaxy projects");
+  assert.equal(checks()[1].checked, false);
+  assert.equal(menus.at(-1).template.find((item) => item.enabled === false).label, "没有在跑的 · 1");
+  await checks()[1].click();
+  assert.equal(tray.prefs().keepProjects, true);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, "tray-keep-projects.json"), "utf8")).keepProjects, true);
+  tray.close();
+  const reopened = installTray(host, { onOpen() {}, onQuit() {} }, electron);
+  await reopened.refresh();
+  assert.equal(reopened.prefs().keepProjects, true);
+  reopened.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test("tray: a refused close-to-tray save redraws the checkbox, and a menu that failed to draw is tried again", async () => {
   const { installTray } = require("../src/tray.js");
   const menus = [];

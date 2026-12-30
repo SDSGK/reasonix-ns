@@ -44,6 +44,27 @@ export function useRemovedSteps(): ReadonlySet<string> {
   return useSyncExternalStore(subscribe, snapshot, snapshot);
 }
 
+// A batch removal (selecting several steps in a row) must not fill the model's
+// queue with one steer per click. Collect removals in a short window and send
+// one combined notice; local views still update immediately on every click.
+const REMOVE_NOTICE_MS = 800;
+let pendingTexts: string[] = [];
+let pendingPort: PlanSteerPort | null = null;
+let pendingTimer: ReturnType<typeof setTimeout> | null = null;
+
+function flushRemovalNotice(): void {
+  pendingTimer = null;
+  const texts = pendingTexts;
+  const port = pendingPort;
+  pendingTexts = [];
+  pendingPort = null;
+  if (!port || texts.length === 0) return;
+  const notice = texts.length === 1
+    ? t("plan.step.removed_notice", { step: texts[0] })
+    : t("plan.steps.removed_notice", { n: texts.length, steps: texts.join("、") });
+  void Promise.resolve(port.steer(notice, { origin: "host" })).catch(() => {});
+}
+
 /** Take one step out of both plan views and tell the model quietly. Idempotent
  *  by key: the sibling view or a double click never produces a second notice.
  *  The notice goes straight to steer — never through useSubmit — so no user
@@ -53,11 +74,18 @@ export function removePlanStep(key: string, text: string, port?: PlanSteerPort):
   removed = new Set(removed).add(key);
   for (const fn of listeners) fn();
   if (!port) return;
-  void Promise.resolve(port.steer(t("plan.step.removed_notice", { step: text }), { origin: "host" })).catch(() => {});
+  pendingTexts.push(text);
+  pendingPort = port;
+  if (pendingTimer !== null) clearTimeout(pendingTimer);
+  pendingTimer = setTimeout(flushRemovalNotice, REMOVE_NOTICE_MS);
 }
 
 /** Test seam: clear local removals between cases. */
 export function resetRemovedSteps(): void {
+  if (pendingTimer !== null) clearTimeout(pendingTimer);
+  pendingTimer = null;
+  pendingTexts = [];
+  pendingPort = null;
   if (removed.size === 0) return;
   removed = new Set<string>();
   for (const fn of listeners) fn();

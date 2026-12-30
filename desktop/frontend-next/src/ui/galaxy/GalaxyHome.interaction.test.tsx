@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import "./../testkit";
 import { GalaxyHome } from "./GalaxyHome";
 import type { GalaxyProject } from "./types";
@@ -24,12 +24,14 @@ const stopped = project("alpha", { usage: { count: 3, score: 2 } });
 const running = project("beta", { status: { state: "running", listening: true }, usage: { count: 7, score: 5 }, port: 9090 });
 
 beforeEach(() => {
+  vi.useFakeTimers();
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
   vi.stubGlobal("requestAnimationFrame", () => 0);
   vi.stubGlobal("cancelAnimationFrame", () => {});
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -45,9 +47,14 @@ const setup = (projects: GalaxyProject[] = [stopped, running]) => {
 };
 
 /** Select a star the way a reader does: search, then Enter flies to the hit. */
+const settleSearch = () => { act(() => { vi.advanceTimersByTime(200); }); };
+const openSearch = () => { fireEvent.mouseEnter(root().querySelector(".studio-galaxy-search")!); };
+
 const select = (name: string) => {
+  openSearch();
   const input = screen.getByTestId("galaxy-search") as HTMLInputElement;
   fireEvent.change(input, { target: { value: name } });
+  settleSearch();
   fireEvent.keyDown(input, { key: "Enter" });
 };
 
@@ -68,9 +75,7 @@ describe("the centered artistic wordmark", () => {
     expect(topHud.querySelector(".studio-galaxy-actions")).not.toBeNull();
     expect(rule(".studio-galaxy-hud-top")).toMatch(/top:\s*0/);
 
-    const inset = galaxyCss.match(/\.studio-galaxy\.dock-open\s+\.studio-galaxy-hud-top\s*\{([^}]*)\}/);
-    expect(inset).not.toBeNull();
-    expect(inset![1]).toMatch(/padding-left:\s*280px/);
+    expect(root().querySelector(".studio-galaxy-search-toggle")).not.toBeNull();
     expect(galaxyCss).toContain("@media (prefers-reduced-motion: reduce)");
     // The navigation bar and its centered wordmark live in GalaxyView.
     expect(galaxyCss).not.toContain(".studio-galaxy-view-bar");
@@ -78,8 +83,10 @@ describe("the centered artistic wordmark", () => {
     fireEvent.click(toggle);
     expect(document.querySelector(".studio-galaxy-dock-toggle")).not.toBeNull();
     expect(root().classList.contains("dock-open")).toBe(false);
+    openSearch();
     const input = screen.getByTestId("galaxy-search") as HTMLInputElement;
     fireEvent.change(input, { target: { value: "beta" } });
+    settleSearch();
     expect(screen.getByTestId("galaxy-search-count").textContent).toBe("1 / 2");
   });
 
@@ -102,12 +109,13 @@ describe("the centered artistic wordmark", () => {
 describe("the search", () => {
   it("filters by name, group, type or port and reports the hit count", () => {
     setup();
+    openSearch();
     const input = screen.getByTestId("galaxy-search") as HTMLInputElement;
-    fireEvent.change(input, { target: { value: "beta" } });
+    fireEvent.change(input, { target: { value: "beta" } }); settleSearch();
     expect(screen.getByTestId("galaxy-search-count").textContent).toBe("1 / 2");
-    fireEvent.change(input, { target: { value: "9090" } });
+    fireEvent.change(input, { target: { value: "9090" } }); settleSearch();
     expect(screen.getByTestId("galaxy-search-count").textContent).toBe("1 / 2");
-    fireEvent.change(input, { target: { value: "nothing" } });
+    fireEvent.change(input, { target: { value: "nothing" } }); settleSearch();
     expect(screen.getByTestId("galaxy-search-count").textContent).toBe("0 / 2");
     expect(screen.getByTestId("galaxy-empty")).not.toBeNull();
   });
@@ -116,6 +124,7 @@ describe("the search", () => {
     setup();
     const input = screen.getByTestId("galaxy-search") as HTMLInputElement;
     fireEvent.change(input, { target: { value: "alpha" } });
+    settleSearch();
     fireEvent.keyDown(input, { key: "Enter" });
     expect(screen.getByTestId("galaxy-selection").textContent).toContain("alpha");
     fireEvent.keyDown(input, { key: "Escape" });
