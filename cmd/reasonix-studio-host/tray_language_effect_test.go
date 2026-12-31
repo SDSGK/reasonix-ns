@@ -80,7 +80,7 @@ func TestAssembledTrayLanguage(t *testing.T) {
 					t.Fatal(err)
 				}
 				say := i18n.Catalog(want)
-				labels := serve.TrayLabels{Open: say.TrayOpen, CloseToTray: say.TrayCloseToTray, Quit: say.TrayQuit}
+				labels := serve.TrayLabels{Open: say.TrayOpen, CloseToTray: say.TrayCloseToTray, KeepProjects: say.TrayKeepProjects, Quit: say.TrayQuit}
 				if state.Labels != labels || state.Line != say.TrayIdle {
 					t.Fatalf("tray = %+v, want labels %+v and line %q", state, labels, say.TrayIdle)
 				}
