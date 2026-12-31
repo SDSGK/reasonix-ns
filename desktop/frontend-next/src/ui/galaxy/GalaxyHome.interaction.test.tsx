@@ -71,7 +71,8 @@ describe("the collapsed chrome tabs", () => {
     setup();
     const searchTab = root().querySelector(".studio-galaxy-search-toggle")!;
     const dockTab = root().querySelector(".studio-galaxy-dock-toggle")!;
-    expect(searchTab.textContent).toContain("⌄");
+    expect(searchTab.querySelector("svg.lucide-chevron-down")).not.toBeNull();
+    expect(searchTab.querySelector("svg")).not.toBeNull();
     expect(dockTab.textContent).toContain("›");
     expect(root().classList.contains("dock-open")).toBe(false);
     expect(rule(".studio-galaxy-search")).toMatch(/left:\s*50%/);
@@ -82,7 +83,8 @@ describe("the collapsed chrome tabs", () => {
     expect(root().classList.contains("dock-open")).toBe(true);
     expect(dockTab.textContent).toContain("‹");
     openSearch();
-    expect(searchTab.textContent).toContain("⌃");
+    expect(searchTab.querySelector("svg.lucide-chevron-up")).not.toBeNull();
+    expect(searchTab.querySelector("svg.lucide-chevron-down")).toBeNull();
   });
 });
 

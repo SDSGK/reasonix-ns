@@ -5,6 +5,7 @@ import { GalaxyCanvas, type GalaxyCanvasHandle } from "./GalaxyCanvas";
 import { ZOOM_MIN } from "./galaxy-zoom";
 import { useProjectAliases } from "../projectAlias";
 import { matchGalaxyProject, useThrottledValue } from "./galaxy-search";
+import { StudioIcon } from "../StudioIcon";
 import "./galaxy.css";
 
 export interface GalaxyHomeProps {
@@ -280,7 +281,9 @@ export function GalaxyHome(props: GalaxyHomeProps) {
         <div className="studio-galaxy-search" data-open={searchOpen ? "" : undefined}
           onMouseEnter={() => setSearchOpen(true)} onMouseLeave={() => { if (!query.trim()) setSearchOpen(false); }}>
           <button type="button" className="studio-galaxy-search-toggle" aria-label={t("搜索恒星…")}
-            title={t("搜索恒星…")} onClick={() => setSearchOpen((v) => !v)}>{searchOpen ? "⌃" : "⌄"}</button>
+            aria-expanded={searchOpen} title={t("搜索恒星…")} onClick={() => setSearchOpen((v) => !v)}>
+            <StudioIcon name={searchOpen ? "up" : "down"} />
+          </button>
           <div className="studio-galaxy-search-body">
             <input
               ref={searchInput}

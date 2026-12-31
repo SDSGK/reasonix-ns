@@ -100,6 +100,9 @@
   z-index: 6;
 }
 .studio-galaxy-search-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 64px;
   height: 16px;
   padding: 0;
@@ -109,9 +112,16 @@
   background: color-mix(in srgb, var(--float) 92%, transparent);
   color: var(--text);
   cursor: pointer;
-  font-size: 11px;
-  line-height: 1;
+  line-height: 0;
   box-shadow: var(--shadow-float);
+}
+/* One icon font, one icon size: both states use the same chevron glyph so
+   the arrow never jumps baseline or swaps shape when the panel opens. */
+.studio-galaxy-search-toggle svg {
+  display: block;
+  width: 12px;
+  height: 12px;
+  flex: none;
 }
 .studio-galaxy-search-body {
   position: absolute;
