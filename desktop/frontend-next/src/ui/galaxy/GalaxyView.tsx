@@ -673,7 +673,7 @@ export function GalaxyView({ port, workspaces, onClose, onError, onCountChange, 
           <span className="studio-galaxy-name">PROJECT <span>{t("星图")}</span></span>
         </div>
         <nav className="studio-galaxy-view-tabs" aria-label="Galaxy pages">
-          <button className="studio-galaxy-back" data-action="console.galaxy.back" title={t("session.galaxy_back_workspace")} aria-label={t("session.galaxy_back_workspace")} onClick={onClose}><StudioIcon name="arrowLeft" /></button>
+          <button className="studio-galaxy-back" data-action="console.galaxy.back" title={t("settings.back_to_workspace")} aria-label={t("settings.back_to_workspace")} onClick={onClose}><StudioIcon name="arrowLeft" aria-hidden="true" /><span>{t("settings.back_to_workspace")}</span></button>
           <button data-action="console.galaxy.home" className={view === "home" ? "on" : ""} aria-current={view === "home" ? "page" : undefined} onClick={() => setView("home")}>{t("星系")}</button>
           <button data-action="console.galaxy.catalog" className={view === "catalog" ? "on" : ""} aria-current={view === "catalog" ? "page" : undefined} onClick={() => setView("catalog")}>{t("目录")}</button>
           <button data-action="console.galaxy.settings" className={view === "settings" ? "on" : ""} aria-current={view === "settings" ? "page" : undefined} onClick={() => setView("settings")}>{t("设置")}</button>

@@ -110,6 +110,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 5px;
   min-width: 34px;
   min-height: 30px;
   padding: 6px 10px;

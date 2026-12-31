@@ -327,7 +327,7 @@ describe("galaxy top bar", () => {
     render(createElement(GalaxyView, { port, workspaces: [{ root: "/work/a" }], onClose: () => {} }));
     const back = await screen.findByRole("button", { name: /返回工作区/ });
     expect(back.querySelector("svg")).not.toBeNull();
-    expect(back.textContent).toBe("");
+    expect(back.textContent).toContain("返回工作区");
     expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
     const home = screen.getByRole("button", { name: "星系" });
     expect(home.className).toContain("on");
