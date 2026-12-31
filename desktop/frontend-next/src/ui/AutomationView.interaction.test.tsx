@@ -124,7 +124,50 @@ describe("automation surface", () => {
     await screen.findByText("夜间构建");
     fireEvent.click(screen.getByRole("tab", { name: "执行记录" }));
     expect(screen.getByText("全部通过")).toBeTruthy();
+    const badge = document.querySelector('.automation-run-state[data-status="succeeded"]')!;
+    expect(badge.textContent).toContain("成功");
+    expect(badge.querySelector("svg")).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "打开对话" }));
     expect(onOpenSession).toHaveBeenCalledWith("/sessions/a.jsonl");
+  });
+
+  it("badges each task state, orders by next run with completed one-offs last, and hides pause on a done one-off", async () => {
+    const now = new Date();
+    const at = (hours: number) => {
+      const d = new Date(now.getTime() + hours * 3600_000 + 60_000);
+      return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    };
+    const board: AutomationBoard = {
+      ...filled, count: 4,
+      tasks: [
+        { id: "done", name: "一次性", prompt: "跑完", repeat: "once", time: "09:00", atUnix: 1, scope: "", permission: "yolo", unattended: "default-first", enabled: true, createdAt: 1, runCount: 1 },
+        { id: "daily", name: "每天跑", prompt: "做事", repeat: "daily", time: at(2), scope: "", permission: "yolo", unattended: "default-first", enabled: true, createdAt: 2, runCount: 2 },
+        { id: "idle", name: "没跑过", prompt: "做事", repeat: "daily", time: at(1), scope: "", permission: "yolo", unattended: "default-first", enabled: true, createdAt: 3 },
+        { id: "paused", name: "暂停了", prompt: "做事", repeat: "daily", time: at(3), scope: "", permission: "yolo", unattended: "default-first", enabled: false, createdAt: 4 },
+      ],
+      executions: [],
+    };
+    draw(board);
+    await screen.findByText("一次性");
+    const rows = [...document.querySelectorAll<HTMLElement>(".automation-list li[data-task]")];
+    expect(rows.map((r) => r.dataset.task)).toEqual(["idle", "daily", "paused", "done"]);
+    const done = document.querySelector<HTMLElement>('[data-task="done"]')!;
+    expect(done.querySelector(".automation-state")!.textContent).toContain("已完成");
+    expect(done.querySelector('[data-action="automation.toggle"]')).toBeNull();
+    expect(document.querySelector('[data-task="idle"] .automation-state')!.textContent).toContain("未执行");
+    expect(document.querySelector('[data-task="daily"] .automation-state')!.textContent).toContain("已执行 2 次");
+    const paused = document.querySelector<HTMLElement>('[data-task="paused"]')!;
+    expect(paused.querySelector(".automation-state")!.textContent).toContain("暂停");
+    expect(paused.querySelector('[data-action="automation.toggle"]')!.textContent).toBe("恢复");
+  });
+
+  it("lays templates out two per row in a narrower column", async () => {
+    draw();
+    await screen.findByText(/还没有自动化/);
+    fireEvent.click(screen.getByRole("tab", { name: "模板" }));
+    const css = import.meta.glob("./automation.css", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+    expect(css["./automation.css"]).toMatch(/\.automation-templates \{[^}]*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/);
+    expect(css["./automation.css"]).toMatch(/\.automation-templates \{[^}]*max-width:\s*640px/);
+    expect(document.querySelectorAll(".automation-templates li")).toHaveLength(3);
   });
 });

@@ -3,8 +3,9 @@ import { t } from "../i18n";
 import { reason } from "../i18n/kernel";
 import type { AgentPort } from "../port/port";
 import type { AutomationBoard, AutomationTask } from "../port/automation";
-import { StudioIcon } from "./StudioIcon";
+import { StudioIcon, type StudioIconName } from "./StudioIcon";
 import { useProjectAliases } from "./projectAlias";
+import { automationState, sortTasks, type AutomationRunState } from "./automationTasks";
 import "./automation.css";
 
 type Tab = "tasks" | "templates" | "runs";
@@ -38,6 +39,23 @@ const blankForm = () => ({
 });
 
 const folderName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() || path;
+
+const TASK_STATES: Record<AutomationRunState, { icon: StudioIconName; label: string }> = {
+  done: { icon: "success", label: "已完成" },
+  paused: { icon: "pause", label: "暂停" },
+  idle: { icon: "clock", label: "未执行" },
+  ran: { icon: "repeat", label: "已执行 {n} 次" },
+};
+
+const RUN_STATES: Record<string, { icon: StudioIconName; label: string }> = {
+  succeeded: { icon: "success", label: "成功" },
+  failed: { icon: "fail", label: "失败" },
+  stopped: { icon: "circleDashed", label: "已跳过" },
+  running: { icon: "loading", label: "执行中" },
+};
+
+const taskWhen = (task: AutomationTask) =>
+  task.repeat === "once" ? (task.atUnix ? stamp(task.atUnix * 1000) : stamp()) : task.time || "—";
 
 /** Automation surface: scheduled unattended conversations, their templates and
  *  the retained execution history. It sits beside the left navigation instead
@@ -162,20 +180,30 @@ export function AutomationView({ port, onCreateWithModel, onClose, onCount, onOp
           <div className="automation-list-wrap">
             {board?.tasks.length ? (
               <ul className="automation-list">
-                {(board.tasks as AutomationTask[]).map((task) => (
-                  <li key={task.id} data-task={task.id}>
-                    <div className="automation-task-main">
-                      <b>{task.name}</b>
-                      <small>{t(REPEAT.find(([k]) => k === task.repeat)?.[1] ?? "每天")} · {task.time || stamp(task.atUnix)} · {task.permission === "yolo" ? t("允许完全访问（打破沙箱）") : t("按权限询问")} · {t("已执行 {n} 次", { n: task.runCount ?? 0 })}</small>
-                      <span>{task.prompt}</span>
-                    </div>
-                    <div className="automation-task-actions">
-                      <button type="button" disabled={busy} data-action="automation.run-now" onClick={() => void action(task.id, "run")}>{t("立即执行")}</button>
-                      <button type="button" disabled={busy} data-action="automation.toggle" onClick={() => void action(task.id, "toggle", !task.enabled)}>{task.enabled ? t("暂停") : t("恢复")}</button>
-                      <button type="button" disabled={busy} data-action="automation.delete" onClick={() => void action(task.id, "delete")}>{t("common.delete")}</button>
-                    </div>
-                  </li>
-                ))}
+                {sortTasks(board.tasks as AutomationTask[]).map((task) => {
+                  const state = automationState(task);
+                  const badge = TASK_STATES[state];
+                  const runs = task.runCount ?? 0;
+                  return (
+                    <li key={task.id} data-task={task.id} data-state={state} data-enabled={task.enabled ? "on" : "off"}>
+                      <div className="automation-task-main">
+                        <b>{task.name}<span className="automation-state" data-state={state}>
+                          <StudioIcon name={badge.icon} aria-hidden="true" />{state === "ran" ? t(badge.label, { n: runs }) : t(badge.label)}
+                        </span></b>
+                        <small>{t(REPEAT.find(([k]) => k === task.repeat)?.[1] ?? "每天")} · {taskWhen(task)} · {task.permission === "yolo" ? t("允许完全访问（打破沙箱）") : t("按权限询问")}{(state === "paused" || state === "done") && runs > 0 ? ` · ${t("已执行 {n} 次", { n: runs })}` : ""}</small>
+                        <span>{task.prompt}</span>
+                      </div>
+                      <div className="automation-task-actions">
+                        <button type="button" disabled={busy} data-action="automation.run-now" onClick={() => void action(task.id, "run")}>{t("立即执行")}</button>
+                        {state !== "done" && (
+                          <button type="button" disabled={busy} data-action="automation.toggle" title={task.enabled ? t("暂停任务") : t("恢复任务")}
+                            onClick={() => void action(task.id, "toggle", !task.enabled)}>{task.enabled ? t("暂停") : t("恢复")}</button>
+                        )}
+                        <button type="button" disabled={busy} data-action="automation.delete" onClick={() => void action(task.id, "delete")}>{t("common.delete")}</button>
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
             ) : (
               <div className="automation-empty">
@@ -200,16 +228,22 @@ export function AutomationView({ port, onCreateWithModel, onClose, onCount, onOp
 
         {tab === "runs" && (
           <ul className="automation-runs">
-            {(board?.executions ?? []).map((ex) => (
+            {(board?.executions ?? []).map((ex) => {
+              const run = RUN_STATES[ex.status] ?? { icon: "circle", label: ex.status };
+              return (
               <li key={ex.id} data-status={ex.status}>
                 <b>{ex.taskName}</b>
-                <small>{stamp(ex.startedAt)} · {ex.status}</small>
+                <small className="automation-run-meta">
+                  <span className="automation-run-state" data-status={ex.status}><StudioIcon name={run.icon} aria-hidden="true" />{t(run.label)}</span>
+                  {" · "}{stamp(ex.startedAt)}
+                </small>
                 {ex.summary && <span className="automation-run-summary">{ex.summary}</span>}
                 {ex.sessionPath && onOpenSession && (
                   <button type="button" data-action="automation.run-open" onClick={() => onOpenSession(ex.sessionPath!)}>{t("打开对话")}</button>
                 )}
               </li>
-            ))}
+              );
+            })}
             {!(board?.executions.length) && <li className="automation-none">{t("还没有执行记录")}</li>}
           </ul>
         )}

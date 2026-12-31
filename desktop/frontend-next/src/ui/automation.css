@@ -54,9 +54,28 @@
   padding: 12px 14px; border: 1px solid var(--hair); border-radius: var(--r-md);
   background: var(--raised);
 }
-.automation-templates li { justify-content: space-between; }
-.automation-templates li > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.automation-templates {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
+  width: 100%; max-width: 640px;
+}
+.automation-templates li { flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.automation-templates li button { align-self: flex-start; }
+.automation-templates li > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; width: 100%; }
 .automation-task-main { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 4px; }
+.automation-task-main > b { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.automation-state { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-micro); font-weight: var(--w-med); }
+.automation-state svg { width: 13px; height: 13px; }
+.automation-state[data-state="done"] { color: var(--ok); }
+.automation-state[data-state="paused"] { color: var(--warn); }
+.automation-state[data-state="idle"] { color: var(--muted); }
+.automation-state[data-state="ran"] { color: var(--net, #69a8ff); }
+.automation-run-meta { display: inline-flex; align-items: center; gap: 4px; }
+.automation-run-state { display: inline-flex; align-items: center; gap: 4px; }
+.automation-run-state svg { width: 13px; height: 13px; }
+.automation-run-state[data-status="succeeded"] { color: var(--ok); }
+.automation-run-state[data-status="failed"] { color: var(--err); }
+.automation-run-state[data-status="stopped"] { color: var(--warn); }
+.automation-run-state[data-status="running"] { color: var(--net, #69a8ff); }
 .automation-task-main small, .automation-runs small { color: var(--muted); font-size: var(--fs-micro); }
 .automation-task-main > span, .automation-run-summary, .automation-templates li > div > span {
   color: var(--muted); font-size: var(--fs-meta); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -93,7 +112,7 @@
 .automation-dialog footer { display: flex; align-items: center; gap: 10px; margin-top: 20px; }
 .automation-dialog footer .automation-assist { margin-right: auto; align-self: center; }
 .automation-dialog footer .session-rename-save { border-color: var(--text); background: var(--text); color: var(--surface); }
-@media (max-width: 640px) { .automation-fields { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .automation-fields, .automation-templates { grid-template-columns: 1fr; } }
 
 /* Modal backdrop with blur; the dialog itself is centered by showModal(). */
 .automation-dialog::backdrop { background: rgb(0 0 0 / .48); backdrop-filter: blur(8px); }
