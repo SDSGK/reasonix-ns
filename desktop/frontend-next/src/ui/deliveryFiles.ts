@@ -64,6 +64,41 @@ export function filesOfTool(tool: Tool): DeliveredFile[] {
   return [{ path, ...counts, diff: tool.diff }];
 }
 
+/** Folds a later record of one path into what a turn (or a transcript
+ *  snapshot) already collected. Repeated edit/write calls each report only
+ *  their own diff, so their counts add up and their hunks stack — the card
+ *  shows the whole turn's change, not the last call's share. A delivery
+ *  snapshot (present_files / bash) already states the whole change so far, so
+ *  when it carries numbers it replaces the earlier record instead of doubling
+ *  them. */
+export function mergeDelivered(prev: DeliveredFile | undefined, next: DeliveredFile, snapshot: boolean): DeliveredFile {
+  if (!prev) return { ...next };
+  const counted = next.diff !== undefined || next.added !== undefined || next.removed !== undefined;
+  if (snapshot && counted) return { ...next, description: next.description ?? prev.description };
+  return {
+    ...prev,
+    ...next,
+    description: next.description ?? prev.description,
+    added: sumCount(prev.added, next.added),
+    removed: sumCount(prev.removed, next.removed),
+    diff: stackDiffs(prev.diff, next.diff),
+  };
+}
+
+function sumCount(a?: number, b?: number): number | undefined {
+  return a === undefined && b === undefined ? undefined : (a ?? 0) + (b ?? 0);
+}
+
+// A diff arrives with its own ---/+++ header. Stacked edits of one file keep
+// the first header and drop the repeats, so the reader sees one file section
+// with every hunk rather than a section per call.
+function stackDiffs(first?: string, next?: string): string | undefined {
+  if (!first) return next;
+  if (!next) return first;
+  const body = next.replace(/^(?:diff --git [^\n]*\n)?--- [^\n]*\n\+\+\+ [^\n]*\n/, "");
+  return `${first.replace(/\n+$/, "")}\n${body}`;
+}
+
 /** Whether a tool item changed at least one file (used to decide if a turn
  *  produced a delivery snapshot). */
 export function toolChangedFile(item: Item): boolean {

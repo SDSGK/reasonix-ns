@@ -1,6 +1,6 @@
 import type { Item } from "../../state/session";
 import type { DeliveredFile } from "../../port/workspace";
-import { filesOfTool } from "../deliveryFiles";
+import { filesOfTool, mergeDelivered } from "../deliveryFiles";
 import { opensTurn } from "../blocks";
 
 export interface TurnBundle {
@@ -52,7 +52,11 @@ export function turnBundles(items: Item[], skipRunningTurn = false, turnRunning?
       const delivered = filesOfTool(item.tool);
       if (delivered.length) {
         call = item.id;
-        for (const file of delivered) files.set(JSON.stringify([file.root ?? "", file.path]), file);
+        const snapshot = !!item.tool.deliveries?.length;
+        for (const file of delivered) {
+          const key = JSON.stringify([file.root ?? "", file.path]);
+          files.set(key, mergeDelivered(files.get(key), file, snapshot));
+        }
       }
     }
   }

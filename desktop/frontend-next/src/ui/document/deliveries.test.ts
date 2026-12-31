@@ -20,6 +20,23 @@ it("keeps the latest declaration per file within a turn and preserves previous t
   expect(map.get("s2")?.map((f) => f.description)).toEqual(["second"]);
 });
 
+it("sums repeated edits of one file into the finished turn's snapshot", () => {
+  const edit = (id: string, diff: string, added: number, removed: number): Item => ({ t: "tool", id, running: false, children: [], tool: {
+    name: "edit_file", readOnly: false, args: JSON.stringify({ path: "src/api.js" }),
+    diff, added, removed,
+  } });
+  const items: Item[] = [
+    { t: "user", id: "u1", text: "go" },
+    edit("t1", "--- a/src/api.js\n+++ b/src/api.js\n@@ -1 +1 @@\n+a", 1, 0),
+    edit("t2", "--- a/src/api.js\n+++ b/src/api.js\n@@ -4 +4 @@\n+b", 2, 1),
+    { t: "say", id: "s1", text: "done", done: true },
+  ];
+  const served = deliveriesByReply(items).get("s1")!;
+  expect(served.map((f) => [f.path, f.added, f.removed])).toEqual([["src/api.js", 3, 1]]);
+  expect(served[0].diff).toContain("+a");
+  expect(served[0].diff).toContain("+b");
+});
+
 it("includes ordinary edit/write changes as a finished turn's snapshot", () => {
   const edit = (id: string): Item => ({ t: "tool", id, running: false, children: [], tool: {
     name: "edit_file", readOnly: false, args: JSON.stringify({ path: "src/api.js" }),

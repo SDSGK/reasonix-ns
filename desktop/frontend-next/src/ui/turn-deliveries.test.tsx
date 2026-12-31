@@ -27,11 +27,29 @@ describe("deliveriesOf", () => {
     expect(deliveriesOf(items).map((d) => d.path)).toEqual(["b.ts"]);
   });
 
-  it("keeps the last delivery of one file", () => {
-    const items = [user(), writerTool("a.go", "diff-1"), writerTool("a.go", "diff-2")];
+  it("adds up repeated edits of one file and stacks their hunks", () => {
+    const first = "--- a/src/x.vue\n+++ b/src/x.vue\n@@ -10,2 +10,2 @@\n-old\n+first";
+    const second = "--- a/src/x.vue\n+++ b/src/x.vue\n@@ -30,2 +30,2 @@\n-old2\n+second";
+    const items = [user(), editTool("src/x.vue", first, 22, 14), editTool("src/x.vue", second, 7, 1), editTool("src/x.vue", first.replace("+first", "+third"), 7, 0)];
     const out = deliveriesOf(items);
     expect(out).toHaveLength(1);
-    expect(out[0].diff).toBe("diff-2");
+    expect(out[0].added).toBe(36);
+    expect(out[0].removed).toBe(15);
+    // One file header, then every edit's hunks in order.
+    expect(out[0].diff?.match(/^\+\+\+/gm)).toHaveLength(1);
+    expect(out[0].diff).toContain("+first");
+    expect(out[0].diff).toContain("+second");
+    expect(out[0].diff).toContain("+third");
+  });
+
+  it("lets a later delivery snapshot replace earlier counts instead of doubling them", () => {
+    const snapshot = { path: "a.go", added: 5, removed: 2, diff: "--- a/a.go\n+++ b/a.go\n@@ -1 +1 @@\n+whole" };
+    const presented = { t: "tool", tool: { name: "present_files", readOnly: true, deliveries: [snapshot] } } as unknown as Item;
+    const out = deliveriesOf([user(), editTool("a.go", "@@\n+a", 1, 0), presented]);
+    expect(out).toHaveLength(1);
+    expect(out[0].added).toBe(5);
+    expect(out[0].removed).toBe(2);
+    expect(out[0].diff).toBe(snapshot.diff);
   });
 
   it("does not reset the count on a steer or pending user item mid-turn", () => {
@@ -76,6 +94,8 @@ describe("deliveriesOf", () => {
     const out = deliveriesOf(items);
     expect(out).toHaveLength(1);
     expect(out[0].diff).toBe("diff-2");
+    expect(out[0].added).toBe(2);
+    expect(out[0].removed).toBe(1);
   });
 
   it("counts a write only once it settles, not while it is still running", () => {
@@ -151,6 +171,22 @@ describe("the floating turn deliveries card above the input box", () => {
     expect(container.querySelector('[data-action="deliveries.open-in-workbench"]')).not.toBeNull();
     fireEvent.click(rows[0]);
     expect(wrap.hasAttribute("data-open")).toBe(false);
+  });
+
+  it("renders the turn's summed counts and every stacked hunk for repeated edits", () => {
+    const first = "--- a/src/x.vue\n+++ b/src/x.vue\n@@ -1,2 +1,2 @@\n-old\n+first";
+    const second = "--- a/src/x.vue\n+++ b/src/x.vue\n@@ -9,2 +9,2 @@\n-old2\n+second";
+    const items = [user(), editTool("src/x.vue", first, 22, 14), editTool("src/x.vue", second, 7, 1)];
+    const { container } = render(<TurnDeliveries items={items} running />);
+    const head = container.querySelector(".turndeliver-head")!;
+    expect(head.textContent).toContain("1 个文件");
+    expect(head.querySelector('[data-io="up"] .rollnum')!.getAttribute("aria-label")).toBe("29");
+    expect(head.querySelector('[data-io="down"] .rollnum')!.getAttribute("aria-label")).toBe("15");
+    fireEvent.click(container.querySelector('[data-action="deliveries.toggle"]')!);
+    fireEvent.click(container.querySelector('[data-action="deliveries.view"]')!);
+    const diff = container.querySelector(".turndeliver-diff")!.textContent!;
+    expect(diff).toContain("first");
+    expect(diff).toContain("second");
   });
 
   it("renders nothing when the turn changed no files", () => {

@@ -2,22 +2,17 @@ import { useEffect, useRef, useState } from "react";
 import { t } from "../i18n";
 import { tokens } from "../i18n/format";
 import type { DeliveredFile } from "../port/workspace";
-import { filesOfTool } from "./deliveryFiles";
+import { filesOfTool, mergeDelivered } from "./deliveryFiles";
 import { DiffView } from "./cards/DiffView";
 import { RollingNumber } from "./RollingNumber";
 import type { Item } from "../state/session";
 import { opensTurn } from "./blocks";
 import { listenAction } from "./listen";
 
-// One file a turn delivered. The last delivery of a path wins: an earlier edit
-// of the same file is superseded by the later call's final state, so the list
-// never shows a file twice or a stale diff.
-export interface TurnDelivery {
-  path: string;
-  description?: string;
-  added?: number;
-  removed?: number;
-  diff?: string;
+// One file a turn delivered. A path appears once: repeated writes of the same
+// file add their line counts and stack their diffs, so the row reports the
+// turn's whole change instead of only the last call.
+export interface TurnDelivery extends DeliveredFile {
   toolName: string;
 }
 
@@ -46,15 +41,10 @@ export function deliveriesOf(items: readonly Item[]): TurnDelivery[] {
   for (const item of items.slice(start)) {
     if (item.t !== "tool" || item.running || item.tool.err) continue;
     const tool = item.tool;
+    const snapshot = !!tool.deliveries?.length;
     for (const file of filesOfTool(tool) as DeliveredFile[]) {
-      byPath.set(file.path, {
-        path: file.path,
-        description: file.description,
-        added: file.added,
-        removed: file.removed,
-        diff: file.diff,
-        toolName: tool.name,
-      });
+      const merged = mergeDelivered(byPath.get(file.path), file, snapshot);
+      byPath.set(file.path, { ...merged, path: file.path, toolName: tool.name });
     }
   }
   return [...byPath.values()];
