@@ -1,9 +1,9 @@
 import { t } from "../i18n";
 import { StudioIcon } from "./StudioIcon";
 
-export function WorkbenchLauncher({ changes, focus = false, onFiles, onBrowser, onTerminal, onWiki, onQuickCommands, recent = [], onOpenFile }: {
+export function WorkbenchLauncher({ changes, focus = false, onFiles, onBrowser, onTerminal, onWiki, onQuickCommands, onAttachments, recent = [], onOpenFile }: {
   changes: number; focus?: boolean; onFiles: () => void; onBrowser: () => void;
-  onTerminal?: () => void; onWiki?: () => void; onQuickCommands?: () => void; recent?: string[]; onOpenFile?: (path: string) => void;
+  onTerminal?: () => void; onWiki?: () => void; onQuickCommands?: () => void; onAttachments?: () => void; recent?: string[]; onOpenFile?: (path: string) => void;
 }) {
   return (
     <div className="workbench-launcher" role="group" aria-label={t("common.start")}>
@@ -32,6 +32,12 @@ export function WorkbenchLauncher({ changes, focus = false, onFiles, onBrowser, 
         <button aria-label={t("workbench.quick_commands")} data-action="workbench.launch-quick-commands" onClick={onQuickCommands}>
           <StudioIcon name="bolt" />
           <span><b>{t("workbench.quick_commands")}</b><i>{t("workbench.quick_commands_hint")}</i></span>
+        </button>
+      )}
+      {onAttachments && (
+        <button aria-label={t("workbench.paste_files")} data-action="workbench.launch-attachments" onClick={onAttachments}>
+          <StudioIcon name="image" />
+          <span><b>{t("workbench.paste_files")}</b><i>{t("workbench.paste_files_hint")}</i></span>
         </button>
       )}
       {recent.length > 0 && onOpenFile && (

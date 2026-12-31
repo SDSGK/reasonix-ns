@@ -1,6 +1,9 @@
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { ChipCall, Completion, CompletionItem } from "../port/port";
-import { chipText, place, reconcile, snap, split, touches, type SkillChip } from "./skillchips";
+import { chipText, insertRef, place, reconcile, snap, split, touches, type SkillChip } from "./skillchips";
+import { attachmentRefLabel } from "./attachment_refs";
+import { StudioIcon } from "./StudioIcon";
+import "../styles/attachment-refs.css";
 
 interface Held {
   // The text these chips are positioned in. Text that moves away from it is an
@@ -14,6 +17,8 @@ interface Held {
 // last placed in, so no path into the box has to remember to tell them.
 export function useSkillChips(box: RefObject<HTMLTextAreaElement | null>, text: string, set: (text: string, caret: number) => void) {
   const [held, setHeld] = useState<Held>({ base: "", list: [] });
+  const latest = useRef(held);
+  latest.current = held;
   useLayoutEffect(() => {
     if (held.base === text) return;
     const el = box.current;
@@ -22,8 +27,19 @@ export function useSkillChips(box: RefObject<HTMLTextAreaElement | null>, text: 
     if (r.text !== text) set(r.text, r.caret ?? r.text.length);
   }, [text, held, box, set]);
   const list = held.base === text ? held.list : [];
+  const attachRef = useCallback((name: string) => {
+    const el = box.current;
+    const cur = latest.current;
+    const at = el ? el.selectionStart : cur.base.length;
+    const r = insertRef(cur.base, Math.min(at, cur.base.length), cur.list, name);
+    const next = { base: r.text, list: r.chips };
+    latest.current = next;
+    setHeld(next);
+    set(r.text, r.caret);
+  }, [box, set]);
   return {
     list,
+    attachRef,
     held: () => held,
     restore: (h: Held) => setHeld(h),
     place: (at: string, c: Completion, item: CompletionItem) => {
@@ -39,7 +55,7 @@ export function useSkillChips(box: RefObject<HTMLTextAreaElement | null>, text: 
       return at;
     },
     call: (compose: (v: string) => string): ChipCall | undefined => {
-      if (list.length === 0) return undefined;
+      if (!list.some((c) => c.kind !== "attachment")) return undefined;
       const s = split(text, list);
       return { submit: compose(s.submit), invocations: s.invocations };
     },
@@ -56,7 +72,7 @@ const COPIED = [
 // caret and selection stay the textarea's while the words take the chip's look.
 // Scrolling follows the textarea's scroll timeline in CSS; --travel is the
 // distance that timeline spans.
-export function ChipMirror({ box, text, chips }: { box: RefObject<HTMLTextAreaElement | null>; text: string; chips: SkillChip[] }) {
+export function ChipMirror({ box, text, chips, onRef }: { box: RefObject<HTMLTextAreaElement | null>; text: string; chips: SkillChip[]; onRef?: (name: string) => void }) {
   const mirror = useRef<HTMLDivElement>(null);
   const sync = useCallback(() => {
     const el = box.current;
@@ -80,8 +96,22 @@ export function ChipMirror({ box, text, chips }: { box: RefObject<HTMLTextAreaEl
   let from = 0;
   for (const c of chips) {
     parts.push(text.slice(from, c.at));
-    parts.push(<span key={c.at} className="skillchip" data-kind={c.kind}>{chipText(c)}</span>);
-    from = c.at + chipText(c).length;
+    const raw = chipText(c);
+    if (c.kind === "attachment") {
+      parts.push(
+        <span key={c.at} className="skillchip refchip" data-kind="attachment">
+          <span className="refchip-raw">{raw}</span>
+          <button type="button" className="refchip-face" tabIndex={-1} title={raw}
+            data-action-click="composer.attachment.open" data-action-mousedown="composer.attachment.open"
+            onMouseDown={(e) => e.preventDefault()} onClick={() => onRef?.(c.name)}>
+            <StudioIcon name="file" className="refchip-icon" />{attachmentRefLabel(c.name)}
+          </button>
+        </span>,
+      );
+    } else {
+      parts.push(<span key={c.at} className="skillchip" data-kind={c.kind}>{raw}</span>);
+    }
+    from = c.at + raw.length;
   }
   parts.push(text.slice(from) + "\u200b");
   return (

@@ -326,4 +326,8 @@ export const COMPOSER: Messages = {
   "composer.withdraw": { zh: "撤回", en: "Withdraw" },
   "composer.you_can_also_type_the": { zh: "可以直接输入完整模型 ID 添加。", en: "You can also type the full model ID to add it." },
   "composer.you_can_keep_typing_while": { zh: "运行中也可以继续输入…", en: "You can keep typing while it runs…" },
+  "composer.attachment_preview_edit": { zh: "编辑附件文本", en: "Edit the attachment text" },
+  "composer.attachment_reading": { zh: "正在读取附件…", en: "Reading the attachment…" },
+  "composer.attachment_saved": { zh: "已保存", en: "Saved" },
+  "composer.attachment_unavailable": { zh: "当前环境无法读取这个附件。", en: "This attachment cannot be read here." },
 };

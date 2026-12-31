@@ -34,10 +34,11 @@ describe("saved images in user messages", () => {
     await waitFor(() => expect(upload).toHaveBeenCalled());
     await waitFor(() => expect((screen.getByRole("button", { name: "发送" }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "发送" }));
-    await waitFor(() => expect(submit).toHaveBeenCalledWith(`@${path}`));
+    await waitFor(() => expect(submit).toHaveBeenCalledWith(`@//${path.split("/").at(-1)}/`));
     view.unmount();
+    const token = `@//${path.split("/").at(-1)}/`;
     const named = nameTurnStart(
-      { ...initialState, items: [{ t: "user", id: "me", text: submit.mock.calls[0][0] }], awaitingTurnStart: ["me"] },
+      { ...initialState, items: [{ t: "user", id: "me", text: token }], awaitingTurnStart: ["me"] },
       { kind: "turn_started", authoredTurn: 1, msgIndex: 1, attachments: [stored(path)] } as WireEvent,
     );
     render(<UserCard item={named.items[0] as typeof item} port={port} />);

@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"reasonix/internal/model/visionimage"
@@ -62,19 +61,29 @@ func attachmentWriteError(err error) error {
 	return &AttachmentError{Kind: ErrAttachmentWrite, Msg: err.Error(), Cause: err}
 }
 
-var attachmentPathSeq atomic.Uint64
 var attachmentNow = time.Now
 var safeAttachmentExt = regexp.MustCompile(`^\.[a-z0-9]{1,12}$`)
+
+// attachmentExt keeps the extension the client named when it is one a filename
+// may carry; otherwise the bytes get the extension their sniffed type implies.
+func attachmentExt(origName string, raw []byte) string {
+	ext := strings.ToLower(filepath.Ext(origName))
+	if safeAttachmentExt.MatchString(ext) {
+		return ext
+	}
+	if mime := visionimage.DetectMime(raw); mime != "" {
+		if sniffed := visionimage.Ext(mime); safeAttachmentExt.MatchString(sniffed) {
+			return sniffed
+		}
+	}
+	return ".bin"
+}
 
 func SaveAttachmentBytesInRoot(root, origName string, raw []byte) (string, error) {
 	if len(raw) == 0 || len(raw) > maxFileAttachmentBytes {
 		return "", attachmentSizeError(len(raw), maxFileAttachmentBytes)
 	}
-	ext := strings.ToLower(filepath.Ext(origName))
-	if !safeAttachmentExt.MatchString(ext) {
-		ext = ".bin"
-	}
-	return saveAttachmentBytesInRoot(root, ext, raw)
+	return saveAttachmentBytesInRoot(root, attachmentExt(origName, raw), raw)
 }
 
 func SaveImageBytes(declaredMime string, raw []byte) (string, error) {
@@ -256,10 +265,4 @@ func createAttachmentFileIn(base, ext string) (string, *os.File, error) {
 	}
 	_ = owned.directory.Close()
 	return owned.rel, owned.File, nil
-}
-
-func attachmentPath(ext string) string {
-	seq := attachmentPathSeq.Add(1)
-	name := fmt.Sprintf("clipboard-%s-%06d%s", attachmentNow().Format("20060102-150405.000000"), seq, ext)
-	return filepath.Join(".reasonix", "attachments", name)
 }

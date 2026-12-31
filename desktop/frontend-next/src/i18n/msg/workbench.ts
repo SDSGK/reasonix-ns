@@ -265,4 +265,10 @@ export const WORKBENCH: Messages = {
   "workbench.quick_command_progress": { zh: "第 {n} / {total} 步", en: "Step {n} of {total}" },
   "workbench.quick_command_failed": { zh: "快捷指令执行失败：{why}", en: "Quick command failed: {why}" },
   "workbench.quick_commands_hint": { zh: "管理并按序执行项目指令", en: "Manage and run this project's commands in order" },
+  "workbench.paste_files": { zh: "粘贴文件管理", en: "Pasted files" },
+  "workbench.paste_files_hint": { zh: "查看与预览工作区里粘贴保存的图片和文本", en: "View the images and text pasted into this workspace" },
+  "workbench.paste_files_empty": { zh: "还没有粘贴的文件。在输入框粘贴图片或文本后，会自动保存在这里。", en: "No pasted files yet. Images and text you paste into the composer are saved here." },
+  "workbench.paste_files_list": { zh: "粘贴的文件", en: "Pasted files" },
+  "workbench.paste_files_reading": { zh: "正在读取…", en: "Reading…" },
+  "workbench.paste_files_preview": { zh: "预览 {name}", en: "Preview {name}" },
 };

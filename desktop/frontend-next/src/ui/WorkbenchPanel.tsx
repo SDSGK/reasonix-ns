@@ -14,7 +14,7 @@ import { useColumnOpening } from "./useColumnOpening";
 import { WorkbenchLauncher } from "./WorkbenchLauncher";
 import { WorkbenchWiki } from "./WorkbenchWiki";
 import { useWorkbenchWiki, type WikiHub } from "./useWorkbenchWiki";
-import { useWorkbenchQuickCommands } from "./useWorkbenchQuickCommands";
+import { useWorkbenchQuickCommands } from "./useWorkbenchQuickCommands"; import { useWorkbenchAttachments } from "./useWorkbenchAttachments"; import { WorkbenchAttachments } from "./WorkbenchAttachments";
 import { runRequest, watchRun } from "./runCommands";
 import { WorkbenchStatus } from "./WorkbenchStatus";
 import { WorkbenchFileTree } from "./WorkbenchFileTree";
@@ -158,7 +158,7 @@ export function WorkbenchPanel({
   const [dismissed, setDismissed] = useState<Set<string>>(() => new Set()),
     [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const { wikiOpen, openWiki, wikiRoot } = useWorkbenchWiki({ supersede, setLauncher, setShowFiles, setDismissed, setSelected });
-  const { quickCommandsOpen, openQuickCommands, quickCommandsRoot } = useWorkbenchQuickCommands({ supersede, setLauncher, setShowFiles, setDismissed, setSelected });
+  const { quickCommandsOpen, openQuickCommands, quickCommandsRoot } = useWorkbenchQuickCommands({ supersede, setLauncher, setShowFiles, setDismissed, setSelected }); const { attachmentsOpen, openAttachments, attachmentsRoot } = useWorkbenchAttachments({ supersede, setLauncher, setShowFiles, setDismissed, setSelected });
   const { agents, setAgents } = useAgentTabs(agentRequest, pick, setDismissed, agentScope);
   // The explorer's own failure, drawn in the explorer: the file view's error
   // sits in a canvas the docked file list hides.
@@ -353,14 +353,14 @@ export function WorkbenchPanel({
       [
         ...(changesOpen ? [{ kind: "changes" } as const] : []),
         ...(wikiOpen ? [{ kind: "wiki", root: wikiRoot } as const] : []),
-        ...(quickCommandsOpen ? [{ kind: "quickCommands", root: quickCommandsRoot } as const] : []),
+        ...(quickCommandsOpen ? [{ kind: "quickCommands", root: quickCommandsRoot } as const] : []), ...(attachmentsOpen ? [{ kind: "attachments", root: attachmentsRoot } as const] : []),
         ...browsers.map((id) => ({ kind: "manual", id }) as const),
         ...tabs.map((tab) => ({ kind: "browser", tab }) as const),
         ...openFiles.map((path) => ({ kind: "file", path }) as const),
         ...agents,
         ...terminals.tabs,
       ].filter((s) => !dismissed.has(keyOf(s))),
-    [changesOpen, wikiOpen, wikiRoot, quickCommandsOpen, quickCommandsRoot, browsers, tabs, openFiles, agents, terminals.tabs, dismissed],
+    [changesOpen, wikiOpen, wikiRoot, quickCommandsOpen, quickCommandsRoot, attachmentsOpen, attachmentsRoot, browsers, tabs, openFiles, agents, terminals.tabs, dismissed],
   );
   const active =
     surfaces.find((s) => keyOf(s) === selected) ??
@@ -672,7 +672,7 @@ export function WorkbenchPanel({
                 else if (e.key === "F2" && surface.kind === "browser") { e.preventDefault(); setRenaming(keyOf(surface)); }
               }}
             >
-              {surface.kind === "wiki" ? <StudioIcon name="book" /> : surface.kind === "quickCommands" ? <StudioIcon name="bolt" /> : <WorkbenchTabIcon surface={surface} />}
+              {surface.kind === "wiki" ? <StudioIcon name="book" /> : surface.kind === "quickCommands" ? <StudioIcon name="bolt" /> : surface.kind === "attachments" ? <StudioIcon name="image" /> : <WorkbenchTabIcon surface={surface} />}
               <span className="workbench-tab-name">{labelFor(surface)}</span>
               {fitted[keyOf(surface)]?.narrow && <span className="workbench-tab-short" aria-hidden="true">{shortTitle(labelFor(surface))}</span>}
               {surface.kind === "terminal" && surface.busy && <i className="workbench-tab-busy" aria-hidden />}
@@ -744,7 +744,7 @@ export function WorkbenchPanel({
               changes={changes.length}
               onFiles={chooseFiles}
               onBrowser={() => void addBrowser()} onTerminal={() => void terminals.open()} onWiki={() => openWiki(workspaceRoot)}
-              onQuickCommands={() => openQuickCommands(workspaceRoot)}
+              onQuickCommands={() => openQuickCommands(workspaceRoot)} onAttachments={() => openAttachments(workspaceRoot)}
               recent={recentFiles} onOpenFile={openFile}
             />
           )}
@@ -765,7 +765,7 @@ export function WorkbenchPanel({
               remote={remote} onOpen={openDiff} onChanged={onTreeChanged} />
           )}
           {active?.kind === "wiki" && <WorkbenchWiki hub={hub} root={active.root} onError={(e) => setFailed(reason(e))} />}
-          {active?.kind === "quickCommands" && <WorkbenchQuickCommands root={active.root} port={port} terminals={terminals.terminals} openTerminal={terminals.open} focusTerminal={(id) => pick(`terminal:${id}`)} onError={setFailed} />}
+          {active?.kind === "quickCommands" && <WorkbenchQuickCommands root={active.root} port={port} terminals={terminals.terminals} openTerminal={terminals.open} focusTerminal={(id) => pick(`terminal:${id}`)} onError={setFailed} />} {active?.kind === "attachments" && <WorkbenchAttachments root={active.root} port={port} />}
           {active?.kind === "job" && <JobRunView key={active.id} port={port} id={active.id} name={active.name} shown={shown && !launcher} />}
           {active?.kind === "agent" && <AgentRunView key={active.ref} port={port} run={active} shown={shown && !launcher} onShowCall={onShowCall} />}
           {active?.kind === "file" && (

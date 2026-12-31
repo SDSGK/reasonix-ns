@@ -1,6 +1,7 @@
 package control
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"io"
@@ -19,8 +20,17 @@ func SaveAttachmentStreamInRoot(ctx context.Context, root, origName string, src 
 		limit = limits[0]
 	}
 	ext := strings.ToLower(filepath.Ext(origName))
+	reader := src
 	if !safeAttachmentExt.MatchString(ext) {
-		ext = ".bin"
+		// No usable extension on the name: sniff the first bytes so an image or
+		// another recognised file still lands under the extension it is.
+		buffered := bufio.NewReaderSize(src, 512)
+		if head, _ := buffered.Peek(512); len(head) > 0 {
+			ext = attachmentExt("", head)
+		} else {
+			ext = ".bin"
+		}
+		reader = buffered
 	}
 	owned, err := createOwnedAttachmentFile(root, ext)
 	if err != nil {
@@ -28,7 +38,7 @@ func SaveAttachmentStreamInRoot(ctx context.Context, root, origName string, src 
 	}
 	defer owned.cleanup()
 
-	n, err := copyAttachmentStream(owned, attachmentContextReader{ctx, src}, limit)
+	n, err := copyAttachmentStream(owned, attachmentContextReader{ctx, reader}, limit)
 	if err != nil {
 		return "", attachmentWriteError(err)
 	}

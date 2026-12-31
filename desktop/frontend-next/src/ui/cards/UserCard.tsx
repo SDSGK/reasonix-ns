@@ -116,7 +116,7 @@ export function UserCard({
                 const src = port.workspaceImageURL(path);
                 return <SavedImage key={src} path={path} src={src} />;
               })}</div>}
-              {pin ? <SkillPinView pin={pin} /> : <div className="txt" dir="auto"><HeldTextBody text={item.text} /></div>}
+              {pin ? <SkillPinView pin={pin} /> : <div className="txt" dir="auto"><HeldTextBody text={item.text} port={port} /></div>}
             </>
           ) : (
             <div className="reask">

@@ -1,4 +1,5 @@
 import type { AutomationBoard, AutomationTask } from "./automation";
+import type { AttachmentFile } from "./attachment";
 import { SseShell } from "./sse_shell";
 import type { PresentFilesSettings } from "./boundary";
 import type { AgentComposition, AgentPresetVersion, AgentPresetCatalog, CompositionSummary } from "./composition";
@@ -95,6 +96,9 @@ export class SseBoundary extends SseShell {
   }
   createSchedule(draft: ScheduleDraft, confirm: string) {
     return this.post0<ScheduleView>("/schedules", { ...draft, confirm });
+  }
+  attachmentFiles(root?: string) {
+    return this.get<{ files: AttachmentFile[] }>(`/attachments/files${root ? `?root=${encodeURIComponent(root)}` : ""}`).then((r) => r.files ?? []);
   }
   automations() {
     return this.get<AutomationBoard>("/automations");

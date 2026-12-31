@@ -2,6 +2,7 @@ import type { Dispatch, SetStateAction } from "react";
 import { t } from "../i18n";
 import { reason } from "../i18n/kernel";
 import type { AgentPort, KeptText } from "../port/port";
+import { attachmentNameFromPath, isAttachmentRefName } from "./attachment_refs";
 import { StudioIcon } from "./StudioIcon";
 import { TooltipButton } from "./TooltipButton";
 
@@ -22,11 +23,15 @@ type Held = { id: string; k: string };
 
 // Saving is a choice made per paste; nothing is moved on its own. A failure
 // leaves the text in the chip, so the paste can still be sent as it is.
-export function keepPasteAsFile<T extends Held>(port: AgentPort, chip: PasteChip, set: Dispatch<SetStateAction<T[]>>) {
+export function keepPasteAsFile<T extends Held>(port: AgentPort, chip: PasteChip, set: Dispatch<SetStateAction<T[]>>, onSaved?: (name: string) => void) {
   const change = (patch: Partial<PasteChip>) => set((all) => all.map((x) => (x.id === chip.id && x.k === "paste" ? ({ ...x, ...patch } as T) : x)));
   change({ saving: true, error: "" });
   port.keepText(chip.body).then(
-    (saved) => change({ saving: false, saved }),
+    (saved) => {
+      change({ saving: false, saved });
+      const name = attachmentNameFromPath(saved.path);
+      if (onSaved && isAttachmentRefName(name)) onSaved(name);
+    },
     (e: unknown) => change({ saving: false, error: reason(e) }),
   );
 }

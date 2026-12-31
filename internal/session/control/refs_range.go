@@ -37,6 +37,7 @@ func splitRefLineRange(token string) (string, *refLineRange) {
 }
 
 func (c *Controller) detectFileRef(token string, scopedOnly bool) (ref, bool) {
+	token = attachmentIndexToken(token)
 	if r, ok := c.externalFolderRef(token); ok {
 		_, ok := workspaceRefPath(r.path, r.baseDir)
 		return r, ok

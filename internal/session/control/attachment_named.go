@@ -20,13 +20,13 @@ const attachmentsDir = ".reasonix/attachments"
 // same checks an @-reference gets (no symlinks, bounded size, a real image).
 // Nothing about the sentence around the path is read.
 func (c *Controller) attachmentImagesNamedIn(text string) []string {
-	if c.workspaceRoot == "" || !strings.Contains(filepath.ToSlash(text), attachmentsDir+"/") {
+	if c.workspaceRoot == "" || (!strings.Contains(filepath.ToSlash(text), attachmentsDir+"/") && !strings.Contains(text, "@//")) {
 		return nil
 	}
 	var urls []string
 	seen := map[string]bool{}
 	for _, tok := range taskPathTokens(text) {
-		rel, ok := workspaceRefPath(tok, c.workspaceRoot)
+		rel, ok := workspaceRefPath(attachmentIndexToken(tok), c.workspaceRoot)
 		if !ok || seen[rel] || path.Dir(rel) != attachmentsDir || !isImageAttachmentRef(rel) {
 			continue
 		}

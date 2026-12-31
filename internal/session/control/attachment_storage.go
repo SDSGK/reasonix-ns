@@ -4,10 +4,48 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"reasonix/internal/base/fileutil"
 )
+
+// attachmentSeqLen is the six digits every day's counter is written with.
+const attachmentSeqLen = 6
+
+// nextAttachmentSeq is one past the highest number already used for this local
+// day, so a day starts at 000001 and a new day starts over.
+func nextAttachmentSeq(directory *os.Root, day string) int {
+	dir, err := directory.Open(".")
+	if err != nil {
+		return 1
+	}
+	defer dir.Close()
+	entries, err := dir.ReadDir(-1)
+	if err != nil {
+		return 1
+	}
+	prefix := day + "-"
+	high := 0
+	for _, entry := range entries {
+		name := entry.Name()
+		if !strings.HasPrefix(name, prefix) || len(name) < len(prefix)+attachmentSeqLen {
+			continue
+		}
+		n, err := strconv.Atoi(name[len(prefix) : len(prefix)+attachmentSeqLen])
+		if err != nil || n < 0 {
+			continue
+		}
+		rest := name[len(prefix)+attachmentSeqLen:]
+		if rest != "" && rest[0] != '.' {
+			continue
+		}
+		if n > high {
+			high = n
+		}
+	}
+	return high + 1
+}
 
 type ownedAttachmentFile struct {
 	*os.File
@@ -28,10 +66,13 @@ func createOwnedAttachmentFile(base, ext string) (*ownedAttachmentFile, error) {
 	if !safeAttachmentExt.MatchString(ext) {
 		ext = ".bin"
 	}
+	day := attachmentNow().Format("2006-01-02")
+	seq := nextAttachmentSeq(directory, day)
 	for range maxAttachmentCreateAttempts {
-		name := filepath.Base(attachmentPath(ext))
+		name := fmt.Sprintf("%s-%0*d%s", day, attachmentSeqLen, seq, ext)
 		f, err := directory.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 		if os.IsExist(err) {
+			seq++
 			continue
 		}
 		if err != nil {

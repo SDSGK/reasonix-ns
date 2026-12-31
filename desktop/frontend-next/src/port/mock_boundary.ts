@@ -257,6 +257,7 @@ export class MockBoundary extends MockShell {
     ],
   };
 
+  async attachmentFiles(): Promise<import("./attachment").AttachmentFile[]> { return []; }
   async automations(): Promise<AutomationBoard> { return { tasks: [], executions: [], count: 0 }; }
   async createAutomation(task: Partial<AutomationTask>): Promise<AutomationTask> {
     return { id: "auto-mock", name: task.name ?? "", prompt: task.prompt ?? "", repeat: task.repeat ?? "daily",

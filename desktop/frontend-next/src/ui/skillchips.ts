@@ -1,15 +1,16 @@
 import type { CompletionItem, InvocationRequest } from "../port/port";
+import { attachmentRefToken } from "./attachment_refs";
 
 // A skill the user picked from the menu, held in the box as the text "/name"
 // starting at `at`. The chip is the record of that pick: the same characters
 // typed by hand are prose, and nothing here ever promotes them into a chip.
 export interface SkillChip {
   name: string;
-  kind: "skill" | "subagent";
+  kind: "skill" | "subagent" | "attachment";
   at: number;
 }
 
-export const chipText = (c: SkillChip) => "/" + c.name;
+export const chipText = (c: SkillChip) => (c.kind === "attachment" ? attachmentRefToken(c.name) : "/" + c.name);
 const chipEnd = (c: SkillChip) => c.at + chipText(c).length;
 
 export function chipKind(item: CompletionItem): SkillChip["kind"] | null {
@@ -71,6 +72,20 @@ export function place(text: string, from: number, to: number, chips: SkillChip[]
   return { text: next, chips: [...moved, chip].sort((a, b) => a.at - b.at), caret: from + chipText(chip).length + 1 };
 }
 
+// Inserts an attachment placeholder for name at the caret, keeping the chips
+// already in the box aligned with the new text.
+export function insertRef(text: string, at: number, chips: SkillChip[], name: string): { text: string; chips: SkillChip[]; caret: number } {
+  const token = attachmentRefToken(name);
+  const before = text.slice(0, at);
+  const tail = text.slice(at);
+  const lead = at > 0 && !/\s$/.test(before) ? " " : "";
+  const trail = tail.startsWith(" ") || tail.startsWith("\n") || tail === "" ? "" : " ";
+  const insert = lead + token + trail;
+  const next = before + insert + tail;
+  const moved = reconcile(text, next, chips, at + insert.length).chips;
+  return { text: next, chips: [...moved, { name, kind: "attachment" as const, at: at + lead.length }].sort((a, b) => a.at - b.at), caret: at + insert.length };
+}
+
 // Where a caret that landed inside a chip belongs: a chip is one thing, so the
 // caret sits before or after it, on the side it was moving toward.
 export function snap(chips: SkillChip[], caret: number, before: number): number {
@@ -90,6 +105,7 @@ export function split(text: string, chips: SkillChip[]): { submit: string; invoc
   let from = 0;
   const invocations: InvocationRequest[] = [];
   for (const c of [...chips].sort((a, b) => a.at - b.at)) {
+    if (c.kind === "attachment") continue;
     submit += text.slice(from, c.at);
     from = chipEnd(c);
     if (/\s$/.test(submit) || submit === "") while (text[from] === " ") from++;

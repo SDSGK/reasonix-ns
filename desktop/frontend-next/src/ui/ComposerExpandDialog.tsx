@@ -8,6 +8,8 @@ import { t } from "../i18n";
 import { useEscape } from "./dismiss";
 import { StudioIcon } from "./StudioIcon";
 import { heldDisplayBody, splitHeld, type HeldSegment } from "./composerChips";
+import { useAttachmentPreview, type AttachmentPreviewPort } from "./AttachmentRefDialog";
+import { attachmentRefLabel, splitAttachmentRefs } from "./attachment_refs";
 
 function focusable(panel: HTMLElement | null): HTMLElement[] {
   if (!panel) return [];
@@ -226,20 +228,34 @@ export function HeldTextDialog({ open, title, body, onClose }: { open: boolean; 
 }
 
 /** 用户消息正文：普通文字照旧显示，标记的段落收成下划线锚点。 */
-export function HeldTextBody({ text }: { text: string }) {
+export function HeldTextBody({ text, port }: { text: string; port?: AttachmentPreviewPort }) {
   const parts = useMemo(() => splitHeld(text), [text]);
   // Ordinary messages have no held segment. Render the raw string so the text
   // stays a direct child of `.txt` — callers (and the transcript's own
   // selection/copy paths) rely on that node being the message text, unchanged.
   const hasHeld = parts.some((part) => typeof part !== "string");
+  const hasRef = parts.some((part) => typeof part === "string" && splitAttachmentRefs(part).some((chunk) => typeof chunk !== "string"));
   const [open, setOpen] = useState<number | null>(null);
+  const refPreview = useAttachmentPreview(port);
   const current = open === null ? null : parts[open];
   const held = current && typeof current !== "string" ? current as HeldSegment : null;
   const title = held?.kind === "quote" ? t("composer.held_quote_title") : t("composer.held_paste_title");
-  if (!hasHeld) return <>{text}</>;
+  if (!hasHeld && !hasRef) return <>{text}</>;
   return <>
     {parts.map((part, i) => typeof part === "string"
-      ? <span className="composer-held-plain" key={i}>{part}</span>
+      ? splitAttachmentRefs(part).map((chunk, j) => typeof chunk === "string"
+          ? <span className="composer-held-plain" key={`${i}-${j}`}>{chunk}</span>
+          : <button
+              type="button"
+              className="attref-chip"
+              data-action="composer.attachment.open"
+              data-target={chunk.name}
+              title={chunk.token}
+              key={`${i}-${j}`}
+              onClick={() => refPreview.open(chunk.name)}
+            >
+              <StudioIcon name="file" className="attref-chip-icon" />{attachmentRefLabel(chunk.name)}
+            </button>)
       : <button
           type="button"
           className="composer-held-anchor"
@@ -252,6 +268,7 @@ export function HeldTextBody({ text }: { text: string }) {
         </button>,
     )}
     <HeldTextDialog open={!!held} title={title} body={held ? heldDisplayBody(held) : ""} onClose={() => setOpen(null)} />
+    {refPreview.dialog}
   </>;
 }
 

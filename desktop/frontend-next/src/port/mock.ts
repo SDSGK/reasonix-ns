@@ -371,7 +371,7 @@ export class MockPort extends MockWorkspace implements AgentPort {
   }
 
   // No host behind the fixture, so a paste resolves to a token nothing reads.
-  async attach(): Promise<Attachment> {
+  async attach(_blob?: Blob, _name?: string, _signal?: AbortSignal): Promise<Attachment> {
     return { path: ".reasonix/attachments/mock.png", ref: "@.reasonix/attachments/mock.png" };
   }
 

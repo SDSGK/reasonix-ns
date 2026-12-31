@@ -20,8 +20,8 @@ func TestSaveTextAttachmentStoresThePasteAndPointsAtIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(rel, ".reasonix/attachments/") || !strings.HasSuffix(rel, ".txt") {
-		t.Fatalf("stored at %q, want a .txt under .reasonix/attachments", rel)
+	if !strings.HasPrefix(rel, ".reasonix/attachments/") || !strings.HasSuffix(rel, ".md") {
+		t.Fatalf("stored at %q, want a .md under .reasonix/attachments", rel)
 	}
 	got, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
 	if err != nil || string(got) != body {

@@ -48,7 +48,7 @@ export function ImagePreview({
   );
 }
 
-function ImageViewer({
+export function ImageViewer({
   src,
   name,
   onClose,

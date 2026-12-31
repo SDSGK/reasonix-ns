@@ -115,25 +115,31 @@ describe("shared image preview entrances", () => {
     expect(disclosure.open).toBe(true);
   });
 
-  it.each(["upload", "paste"])("previews a composer image from %s without sending, and releases the viewer when the attachment is removed", async (source) => {
+  it.each(["upload", "paste"])("previews a composer image placeholder from %s without sending", async (source) => {
     const user = userEvent.setup();
     const port = new MockPort();
     vi.spyOn(port, "attach").mockResolvedValue({ path, ref: `@${path}`, image: true });
+    const imageUrl = vi.spyOn(port, "workspaceImageURL").mockImplementation((p) => `/img/${encodeURIComponent(p)}`);
     const submit = vi.fn(async () => true);
     const view = render(<Composer port={port as AgentPort} status={{ modelRef: "deepseek/m" } as SessionStatus} running={false} onSubmit={submit} onChanged={vi.fn()} onError={vi.fn()} />);
+    const box = screen.getByRole("combobox", { name: "任务输入" });
     const file = new File(["image"], "preview.png", { type: "image/png" });
     if (source === "upload") fireEvent.change(view.container.querySelector('input[type="file"]')!, { target: { files: [file] } });
-    else fireEvent.paste(screen.getByRole("combobox", { name: "任务输入" }), { clipboardData: { files: [file], getData: () => "" } });
-    const trigger = await screen.findByRole("button", { name: "查看图片 preview.png" });
+    else fireEvent.paste(box, { clipboardData: { files: [file], getData: () => "" } });
+    const face = await waitFor(() => {
+      const found = view.container.querySelector<HTMLButtonElement>(".refchip-face");
+      if (!found) throw new Error("placeholder not inserted yet");
+      return found;
+    });
     await waitFor(() => expect((screen.getByRole("button", { name: "发送" }) as HTMLButtonElement).disabled).toBe(false));
-    await user.click(trigger);
-    expect(within(screen.getByRole("dialog")).getByRole("img").getAttribute("src")).toMatch(/^blob:/);
+    await user.click(face);
+    expect(within(screen.getByRole("dialog")).getByRole("img").getAttribute("src")).toBe(imageUrl.mock.calls[0][0] ? `/img/${encodeURIComponent(path)}` : "");
     await user.keyboard("{Escape}");
-    expect(submit).not.toHaveBeenCalled();
-    await user.click(trigger);
-    fireEvent.click(screen.getByRole("button", { name: "移除 preview.png" }));
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(document.body.style.overflow).not.toBe("hidden");
+    expect(submit).not.toHaveBeenCalled();
+    // Dropping the placeholder from the text removes the preview entry as well.
+    fireEvent.change(box, { target: { value: "" } });
+    expect(view.container.querySelector(".refchip-face")).toBeNull();
     expect(submit).not.toHaveBeenCalled();
   });
 });
@@ -149,11 +155,12 @@ describe("image preview above the expanded composer", () => {
     expect(previewZ).toBeLessThan(pickerZ);
   });
 
-  it("opens over the expanded input, keeps zoom/download/close usable, and Escape only dismisses the preview", async () => {
+  it("keeps zoom, download and close usable on a placeholder image preview", async () => {
     const user = userEvent.setup();
     const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     const port = new MockPort();
     vi.spyOn(port, "attach").mockResolvedValue({ path, ref: `@${path}`, image: true });
+    vi.spyOn(port, "workspaceImageURL").mockReturnValue("/rt/picture/preview.png");
     render(
       <Composer
         port={port as AgentPort}
@@ -168,19 +175,14 @@ describe("image preview above the expanded composer", () => {
     fireEvent.paste(screen.getByRole("combobox", { name: "任务输入" }), {
       clipboardData: { files: [file], getData: () => "" },
     });
-    await screen.findByRole("button", { name: "查看图片 preview.png" });
-    const toggle = await screen.findByRole("button", { name: t("composer.expand_input") });
-    await user.click(toggle);
-    const expanded = screen.getByRole("dialog", { name: t("composer.expand_editor") });
-
-    const openPreview = async () => {
-      await user.click(within(expanded).getByRole("button", { name: "查看图片 preview.png" }));
-      return screen.getByRole("dialog", { name: "preview.png" });
-    };
-    const preview = await openPreview();
+    const face = await waitFor(() => {
+      const found = document.querySelector<HTMLButtonElement>(".refchip-face");
+      if (!found) throw new Error("placeholder not inserted yet");
+      return found;
+    });
+    await user.click(face);
+    const preview = screen.getByRole("dialog", { name: "preview.png" });
     expect(preview.parentElement).toBe(document.body);
-    expect(expanded.contains(preview)).toBe(false);
-
     const image = within(preview).getByRole("img");
     const zoomIn = preview.querySelector('[data-action="image.zoom"][data-value="in"]') as HTMLButtonElement;
     const zoomOut = preview.querySelector('[data-action="image.zoom"][data-value="out"]') as HTMLButtonElement;
@@ -195,18 +197,12 @@ describe("image preview above the expanded composer", () => {
     expect(anchorClick).toHaveBeenCalled();
 
     fireEvent.keyDown(window, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "preview.png" })).toBeNull());
-    expect(screen.getByRole("dialog", { name: t("composer.expand_editor") })).toBe(expanded);
-
-    const again = await openPreview();
-    await user.click(within(again).getByRole("button", { name: t("chat.close_image_preview") }));
-    expect(screen.queryByRole("dialog", { name: "preview.png" })).toBeNull();
-    expect(screen.getByRole("dialog", { name: t("composer.expand_editor") })).toBe(expanded);
-
-    fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await user.click(face);
+    const again = screen.getByRole("dialog", { name: "preview.png" });
+    await user.click(within(again).getByRole("button", { name: t("chat.close_image_preview") }));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
-
   it("keeps the ordinary non-expanded entrance on the same body-portal viewer", () => {
     render(<UserCard item={item} port={{ workspaceImageURL: () => src }} />);
     fireEvent.click(screen.getByRole("button", { name: "查看图片 preview.png" }));

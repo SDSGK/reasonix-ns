@@ -101,4 +101,7 @@ export const WORKBENCH_ACTIONS: UIAction[] = [
   { id: "workbench.quick-command.cancel", kind: "view", target: "none", proof: "interaction" },
   { id: "workbench.commit", kind: "view", target: "entity", proof: "interaction" },
   { id: "workbench.commit-file", kind: "view", target: "entity", proof: "interaction" },
+  { id: "workbench.launch-attachments", kind: "view", target: "none", proof: "interaction" },
+  { id: "workbench.attachments.open", kind: "view", target: "entity", proof: "interaction" },
+  { id: "workbench.attachments.close-preview", kind: "view", target: "none", proof: "interaction" },
 ];

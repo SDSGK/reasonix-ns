@@ -44,6 +44,7 @@ import { touchKeyboard } from "./touchKeyboard";
 import { chipId, chipName, isPicture, quoteBlock, releaseChip, wrapHeld, type Chip } from "./composerChips";
 import { ComposerShots } from "./composer_shots";
 import { ComposerExpandDialog, HeldEditDialog } from "./ComposerExpandDialog";
+import { useAttachmentPreview, attachmentNameFromPath, attachmentRefNamesInText, isAttachmentRefName, isImageAttachmentName } from "./AttachmentRefDialog";
 import { readRememberedModel, type ModelMemoryScope } from "./modelMemory";
 import { UNCONFIGURED_REF } from "./ConnectNote";
 
@@ -105,6 +106,7 @@ interface Props {
 
 export function Composer({ port, status, running, queued = false, quote, restore, inject, focus, onSubmit, onChanged, onError, onSettings = () => {}, queueStrip, changeCount = 0, countElsewhere = false, git = null, workspace = null, onTreeChanged, pulse = 0, draftKey = "", fresh = false, scope = "", newAt = 0, worktreeTarget, onWorktreePhase }: Props) {
   const touch = touchKeyboard();
+  const refPreview = useAttachmentPreview(port);
   const providerOrder = useProviderOrder();
   const modelGroups = useModelFilter();
   const [submitting, setSubmitting] = useState(false);
@@ -240,7 +242,7 @@ export function Composer({ port, status, running, queued = false, quote, restore
     : undefined;
   const ime = useIme();
   const sendShortcut = useSendShortcut();
-  const runningIntent = runningSendIntent(useRunningMessageIntent(), chips.list.length > 0);
+  const runningIntent = runningSendIntent(useRunningMessageIntent(), chips.list.some((c) => c.kind !== "attachment"));
 
   // A counter, not a boolean: asking twice in a row has to move the cursor twice.
   useEffect(() => {
@@ -290,7 +292,7 @@ export function Composer({ port, status, running, queued = false, quote, restore
   // the CLI — the host saved the bytes, the turn parser resolves the token. A
   // held-back paste follows the typed text, which is where it reads as the
   // material the message is about rather than as part of the sentence.
-  const keepPaste = (chip: PasteChip) => keepPasteAsFile(port, chip, setShots);
+  const keepPaste = (chip: PasteChip) => keepPasteAsFile(port, chip, setShots, (name) => { chips.attachRef(name); setShots((prev) => prev.filter((x) => x.id !== chip.id)); });
 
   const send = () => {
     if (submittingRef.current || shots.some((c) => c.k === "attachment" && c.state !== "ready")) return;
@@ -379,9 +381,7 @@ export function Composer({ port, status, running, queued = false, quote, restore
       uploads.current.set(id, controller);
       void port
         .attach(blob, blob.name, controller.signal)
-        .then((a) =>
-          setShots((prev) => prev.map((c) => (c.k === "attachment" && c.id === id ? { ...c, a, state: "ready", error: "" } : c))),
-        )
+        .then((a) => { const name = attachmentNameFromPath(a.path); if (!isAttachmentRefName(name)) { setShots((prev) => prev.map((c) => (c.k === "attachment" && c.id === id ? { ...c, a, state: "ready", error: "" } : c))); return; } chips.attachRef(name); setShots((prev) => prev.flatMap((c) => { if (c.k === "attachment" && c.id === id) { releaseChip(c); return []; } return [c]; })); })
         .catch((e: unknown) =>
           setShots((prev) => prev.map((c) => (c.k === "attachment" && c.id === id ? { ...c, state: "failed", error: reason(e) } : c))),
         )
@@ -525,7 +525,7 @@ export function Composer({ port, status, running, queued = false, quote, restore
   const lines = countLines(text);
   const showCount = text.length >= 240 || lines > 3;
   const sendDisabled = submitting || stopping || adding || failed || !hasDraft || !!worktree.stage;
-  const warnPictures = status?.vision === false && shots.some((c) => c.k === "attachment" && c.state === "ready" && isPicture(c));
+  const warnPictures = status?.vision === false && (shots.some((c) => c.k === "attachment" && c.state === "ready" && isPicture(c)) || attachmentRefNamesInText(text).some(isImageAttachmentName));
 
   const setupPage = worktree.stage && <WorktreeSetupPage stage={worktree.stage} task={setupDraft.text} files={setupDraft.files} busy={submitting} onRetry={send} onCancel={() => void worktree.cancel()} onEdit={worktree.dismiss}/>;
   // composer_shots.tsx 不在本任务写域，编辑入口做成紧贴 chip 行的一排小按钮；
@@ -713,7 +713,7 @@ export function Composer({ port, status, running, queued = false, quote, restore
             }
           }}
         />
-        <ChipMirror box={box} text={text} chips={chips.list} />
+        <ChipMirror box={box} text={text} chips={chips.list} onRef={refPreview.open} />
       </div>
       <div className="composeguide" id={guide}>
         <span className="composecaps" aria-hidden="true">
@@ -913,5 +913,5 @@ export function Composer({ port, status, running, queued = false, quote, restore
       onSave={saveEdit}
       onClose={() => setEditingChip(null)}
     />
-  </>);
+  {refPreview.dialog}</>);
 }

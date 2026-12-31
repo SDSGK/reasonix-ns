@@ -14,7 +14,7 @@ const MaxTextAttachmentBytes = 8 * 1024 * 1024
 // ErrAttachmentNotText is a paste that is not UTF-8 text.
 var ErrAttachmentNotText = fmt.Errorf("attachment is not UTF-8 text")
 
-// SaveTextAttachmentInRoot stores a pasted text as a .txt under the attachment
+// SaveTextAttachmentInRoot stores a pasted text as a .md under the attachment
 // directory, by the same rules as every other attachment. The extension is
 // fixed here, not taken from the client.
 func SaveTextAttachmentInRoot(root, text string) (string, error) {
@@ -27,7 +27,7 @@ func SaveTextAttachmentInRoot(root, text string) (string, error) {
 	if !utf8.ValidString(text) || strings.IndexByte(text, 0) >= 0 {
 		return "", &AttachmentError{Kind: ErrAttachmentNotText, Msg: "pasted data is not UTF-8 text"}
 	}
-	return saveAttachmentBytesInRoot(root, ".txt", []byte(text))
+	return saveAttachmentBytesInRoot(root, ".md", []byte(text))
 }
 
 // TextAttachmentPointer is what stands in the message for a kept paste: its

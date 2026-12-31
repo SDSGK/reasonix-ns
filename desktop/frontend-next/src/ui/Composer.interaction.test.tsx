@@ -214,7 +214,7 @@ describe("a long paste kept as a file", () => {
   const body = Array.from({ length: 120 }, (_, i) => `log line ${i}`).join("\n");
   const pointer = "[pasted text kept out of this message: 120 lines, 1.2 KB]\nSaved: .reasonix/attachments/clipboard-1.txt\nRead a window of it with read_file (offset/limit), or search it with grep. It is not in this message.\n";
 
-  it("saves only when asked, and sends the pointer in place of the text", async () => {
+  it("saves only when asked, and leaves a placeholder in place of the text", async () => {
     const port = new MockPort();
     const keep = vi.spyOn(port, "keepText").mockResolvedValue({ path: ".reasonix/attachments/clipboard-1.txt", pointer });
     const onSubmit = vi.fn(async () => true);
@@ -224,14 +224,15 @@ describe("a long paste kept as a file", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "存为文件" }));
     await waitFor(() => expect(keep).toHaveBeenCalledWith(body));
-    expect(await screen.findByText("已存为文件 · 模型按需读取")).toBeTruthy();
+    await waitFor(() => expect(box.value).toBe("@//clipboard-1.txt/"));
+    expect(screen.queryByText("已存为文件 · 模型按需读取")).toBeNull();
 
-    fireEvent.change(box, { target: { value: "看一下这段日志", selectionStart: 7 } });
+    fireEvent.change(box, { target: { value: `看一下这段日志 ${box.value}`, selectionStart: 7 } });
     fireEvent.click(screen.getByRole("button", { name: "发送" }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
     const sent = String((onSubmit.mock.calls[0] as unknown[])[0]);
     expect(sent).toContain("看一下这段日志");
-    expect(sent).toContain(".reasonix/attachments/clipboard-1.txt");
+    expect(sent).toContain("@//clipboard-1.txt/");
     expect(sent).not.toContain("log line 7");
   });
 
@@ -257,15 +258,14 @@ describe("a long paste kept as a file", () => {
     expect(String((onSubmit.mock.calls[0] as unknown[])[0])).toContain("log line 7");
   });
 
-  it("can still expand a saved chip back into the box", async () => {
+  it("replaces the saved paste with a placeholder for the stored file", async () => {
     const port = new MockPort();
     vi.spyOn(port, "keepText").mockResolvedValue({ path: ".reasonix/attachments/clipboard-1.txt", pointer });
     const { box } = draw({ port });
     fireEvent.paste(box, { clipboardData: { files: [], getData: () => body } });
     fireEvent.click(screen.getByRole("button", { name: "存为文件" }));
-    await screen.findByText("已存为文件 · 模型按需读取");
-    fireEvent.click(screen.getByRole("button", { name: /展开到输入框/ }));
-    expect(box.value).toContain("log line 7");
+    await waitFor(() => expect(box.value).toBe("@//clipboard-1.txt/"));
+    expect(screen.queryByRole("button", { name: /展开到输入框/ })).toBeNull();
   });
 });
 
@@ -381,7 +381,7 @@ describe("composer run controls", () => {
     expect((send as HTMLButtonElement).disabled).toBe(false);
     expect(screen.queryByRole("button", { name: "停下" })).toBeNull();
     fireEvent.click(send);
-    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith("@note.txt"));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith("@//note.txt/"));
   });
 
   it("does not take Shift+Tab away from reverse focus navigation", () => {
@@ -742,7 +742,7 @@ describe("composer attachments", () => {
     expect(query.get("mime")).toBe(mime);
     await waitFor(() => expect((screen.getByRole("button", { name: "发送" }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "发送" }));
-    await waitFor(() => expect(onSubmit).toHaveBeenCalledExactlyOnceWith(saved.ref));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledExactlyOnceWith("@//clipboard-report.pdf/"));
   });
 
   it("cancels an upload when its attachment is removed", async () => {

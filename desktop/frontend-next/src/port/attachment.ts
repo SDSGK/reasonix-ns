@@ -28,3 +28,18 @@ export interface KeptText {
   path: string;
   pointer: string;
 }
+
+// One entry in the workspace's paste store, as the manager surface lists it.
+export interface AttachmentFile {
+  name: string;
+  path: string;
+  size: number;
+  mtime: number;
+  image: boolean;
+}
+
+// The workspace's paste store, listed without creating it. A workspace that
+// never pasted anything answers an empty list.
+export interface AttachmentLibraryPort {
+  attachmentFiles(root?: string): Promise<AttachmentFile[]>;
+}

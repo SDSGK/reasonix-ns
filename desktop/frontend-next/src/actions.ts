@@ -235,7 +235,7 @@ export const ACTIONS: UIAction[] = [
   { id: "composer.more-tools", kind: "view", target: "none", proof: "interaction" },
   { id: "composer.expand", kind: "view", target: "none", proof: "interaction" }, { id: "composer.held.open", kind: "view", target: "entity", proof: "interaction" },
   { id: "composer.held.save", kind: "kernel-mutation", target: "entity", proof: "interaction" }, { id: "composer.held.cancel", kind: "view", target: "entity", proof: "interaction" },
-  { id: "composer.held.edit", kind: "view", target: "entity", proof: "interaction" }, { id: "composer.held.putback", kind: "view", target: "entity", proof: "interaction" },
+  { id: "composer.held.edit", kind: "view", target: "entity", proof: "interaction" }, { id: "composer.held.putback", kind: "view", target: "entity", proof: "interaction" }, { id: "composer.attachment.open", kind: "view", target: "entity", proof: "interaction" }, { id: "composer.attachment.edit", kind: "view", target: "entity", proof: "interaction" }, { id: "composer.attachment.save", kind: "kernel-mutation", target: "entity", proof: "interaction" },
   { id: "ext.scope", kind: "view", target: "none", proof: "interaction" },
   { id: "ext.scope-back", kind: "navigation", target: "none", proof: "interaction" },
   { id: "session.import-native-choose", kind: "view", target: "none", proof: "interaction" },

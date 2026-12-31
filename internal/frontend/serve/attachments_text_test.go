@@ -45,7 +45,7 @@ func TestTextAttachmentReturnsAPointerNotAnAtReference(t *testing.T) {
 	}
 	path, _ := got["path"].(string)
 	pointer, _ := got["pointer"].(string)
-	if !strings.HasSuffix(path, ".txt") || !strings.Contains(pointer, path) || strings.Contains(pointer, "pasted log line") {
+	if !strings.HasSuffix(path, ".md") || !strings.Contains(pointer, path) || strings.Contains(pointer, "pasted log line") {
 		t.Fatalf("path %q, pointer %q", path, pointer)
 	}
 	if _, has := got["ref"]; has {
