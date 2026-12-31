@@ -717,7 +717,7 @@ export function App({ hub }: { hub: HubPort }) {
             }}
             onGalaxy={openGalaxy}
             galaxyRunning={galaxyRunning}
-            galaxyOpen={galaxyOpen} onAutomations={() => { hidePrefs(); auto.setOpen(true); }} automationCount={auto.count} automationOpen={auto.open}
+            galaxyOpen={galaxyOpen} onAutomations={() => { hidePrefs(); auto.open ? auto.setOpen(false) : auto.show(); }} automationCount={auto.count} automationOpen={auto.open}
             feedbackUnread={feedbackUnread}
             shown={navRail.shown}
           />
@@ -750,7 +750,7 @@ export function App({ hub }: { hub: HubPort }) {
           onOpen={openFromSidebar}
           onNew={startConversation}
           onGalaxy={openGalaxy}
-          galaxyRunning={galaxyRunning} onAutomations={() => { hidePrefs(); auto.setOpen(true); }} automationCount={auto.count}
+          galaxyRunning={galaxyRunning} onAutomations={() => { hidePrefs(); auto.open ? auto.setOpen(false) : auto.show(); }} automationCount={auto.count}
           onOpenRemote={openRemotePane}
           onFocusPane={focusPane}
           onClosePanes={closePanes}

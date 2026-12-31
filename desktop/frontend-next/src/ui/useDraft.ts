@@ -1,14 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { readDraft, writeDraft } from "./drafts";
+import { readDraft, takeDraftTemplate, writeDraft } from "./drafts";
 
 export function useDraft(draftKey: string, submitting: boolean) {
-  const [text, setText] = useState(() => readDraft(draftKey));
+  const [text, setText] = useState(() => takeDraftTemplate() || readDraft(draftKey));
   const keyRef = useRef(draftKey);
   const textRef = useRef(text);
   const pendingRef = useRef<{ text: string; key: string } | null>(null);
   const skipWrite = useRef(false);
   textRef.current = text;
-  useEffect(() => { const f = (e: Event) => setText((e as CustomEvent<string>).detail); window.addEventListener("rx-automation-template", f); return () => window.removeEventListener("rx-automation-template", f); }, [setText]);
 
   useEffect(() => {
     if (keyRef.current === draftKey) return;

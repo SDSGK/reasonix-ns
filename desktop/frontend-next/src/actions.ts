@@ -1,5 +1,5 @@
 import { MARKET_ACTIONS } from "./actions_market"; import { SCHEDULE_ACTIONS } from "./actions_schedule"; import { DOCUMENT_ACTIONS } from "./actions_document";
-import { FEEDBACK_ACTIONS } from "./actions_feedback"; import { WORKBENCH_ACTIONS } from "./actions_workbench"; import { GALAXY_ACTIONS } from "./actions_galaxy";
+import { FEEDBACK_ACTIONS } from "./actions_feedback"; import { WORKBENCH_ACTIONS } from "./actions_workbench"; import { GALAXY_ACTIONS } from "./actions_galaxy"; import { AUTOMATION_ACTIONS } from "./actions_automation";
 
 // The census oracle is independent of production literals so disagreements fail.
 // An id names the intent; data-target and data-value name its entity and choice.
@@ -798,7 +798,7 @@ export const ACTIONS: UIAction[] = [
   { id: "rail.pick", kind: "view", target: "none", proof: "interaction" },
   { id: "rail.jump", kind: "view", target: "none", proof: "interaction" },
   ...SCHEDULE_ACTIONS,
-  ...DOCUMENT_ACTIONS,
+  ...DOCUMENT_ACTIONS, ...AUTOMATION_ACTIONS,
 ];
 
 // No action in Studio is keyboard-only: every shortcut has an on-screen control,

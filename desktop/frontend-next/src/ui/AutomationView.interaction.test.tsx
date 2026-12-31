@@ -27,7 +27,7 @@ function draw(board: AutomationBoard = empty) {
   } as unknown as AgentPort;
   const onCreateWithModel = vi.fn();
   const onOpenSession = vi.fn();
-  render(<AutomationView port={port} onClose={() => {}} onCreateWithModel={onCreateWithModel} onOpenSession={onOpenSession} />);
+  render(<AutomationView port={port} onCreateWithModel={onCreateWithModel} onOpenSession={onOpenSession} />);
   return { port, onCreateWithModel, onOpenSession };
 }
 
@@ -37,7 +37,8 @@ describe("automation surface", () => {
     expect(await screen.findByText("夜间构建")).toBeTruthy();
     expect(screen.getByText("1")).toBeTruthy();
     expect(screen.getByText(/允许完全访问（打破沙箱）/)).toBeTruthy();
-    fireEvent.click(screen.getByText("不知道如何创建？开启对话让 Studio 帮你创建"));
+    fireEvent.click(screen.getByRole("button", { name: "新建自动化" }));
+    fireEvent.click(document.querySelector(".automation-dialog footer .session-rename-auto") as HTMLButtonElement);
     expect(onCreateWithModel).toHaveBeenCalledTimes(1);
   });
 
@@ -50,6 +51,15 @@ describe("automation surface", () => {
     expect((screen.getByTestId("automation-prompt") as HTMLTextAreaElement).className).toContain("compose");
     expect(document.querySelector(".automation-dialog footer .session-rename-auto")?.textContent).toContain("不知道如何创建");
     expect(document.querySelector(".automation-dialog .automation-note")).toBeNull();
+    expect(document.querySelector(".automation-view .session-rename-close")).toBeNull();
+    expect(document.querySelector(".automation-dialog .session-rename-close")).toBeNull();
+    expect(document.querySelector(".automation-body .automation-assist")).toBeNull();
+    const css = import.meta.glob(["./automation.css", "../styles/session-rename.css"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+    const rules = Object.values(css).join("\n");
+    expect(rules).toMatch(/\.automation-dialog::backdrop \{[^}]*backdrop-filter:\s*blur\(/);
+    expect(rules).toMatch(/\.automation-dialog select,[^}]*text-align:\s*center/);
+    expect(rules).toMatch(/color-scheme:\s*dark;/);
+    expect(rules).toMatch(/\.automation-dialog header \{ cursor:\s*move/);
     fireEvent.change(screen.getByTestId("automation-repeat"), { target: { value: "once" } });
     expect(screen.getByTestId("automation-at")).toBeTruthy();
     fireEvent.change(screen.getByTestId("automation-repeat"), { target: { value: "daily" } });

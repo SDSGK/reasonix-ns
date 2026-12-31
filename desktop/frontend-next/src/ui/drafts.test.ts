@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { clearDraftForSession, draftKey, readDraft, writeDraft } from "./drafts";
+import { clearDraftForSession, draftKey, queueDraftTemplate, readDraft, takeDraftTemplate, writeDraft } from "./drafts";
 
 afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); });
 
@@ -21,6 +21,13 @@ describe("session draft storage", () => {
     clearDraftForSession("", "/sessions/one.jsonl");
     expect(readDraft(local)).toBe("");
     expect(readDraft(remote)).toBe("remote");
+  });
+
+  it("hands a templated conversation its prompt once and then forgets it", () => {
+    expect(takeDraftTemplate()).toBe("");
+    queueDraftTemplate("帮我创建一个定时任务");
+    expect(takeDraftTemplate()).toBe("帮我创建一个定时任务");
+    expect(takeDraftTemplate()).toBe("");
   });
 
   it("does not restore stale or oversized text and tolerates unavailable storage", () => {

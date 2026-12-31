@@ -42,3 +42,13 @@ export function clearDraftForSession(host: string, path: string): void {
     // Clearing a draft must never block archiving its session.
   }
 }
+
+// A template conversation started from the automation panel seeds the next
+// blank composer without a global DOM event.
+let pendingTemplate = "";
+export function queueDraftTemplate(text: string): void { pendingTemplate = text; }
+export function takeDraftTemplate(): string {
+  const out = pendingTemplate;
+  pendingTemplate = "";
+  return out;
+}

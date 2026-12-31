@@ -17,13 +17,11 @@
 }
 .automation-head h1 { margin: 0; font: var(--w-semi) var(--fs-title)/1.3 var(--ui); }
 .automation-head p { margin: 4px 0 0; color: var(--muted); font-size: var(--fs-meta); }
-.automation-head .session-rename-close { margin-left: auto; }
 .automation-new {
   margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
   min-height: 34px; padding: 0 14px; border: 1px solid var(--hair); border-radius: var(--r-md);
   background: var(--raised); color: var(--text); cursor: pointer; font: inherit;
 }
-.automation-head .automation-new + .session-rename-close { margin-left: 0; }
 .automation-new:hover { background: var(--overlay); border-color: var(--border); }
 .automation-tabs {
   display: flex; align-items: center; gap: 4px; padding: 10px 24px; border-bottom: 1px solid var(--hair);
@@ -84,3 +82,16 @@
 .automation-dialog footer .automation-assist { margin-right: auto; align-self: center; }
 .automation-dialog footer .session-rename-save { border-color: var(--text); background: var(--text); color: var(--surface); }
 @media (max-width: 640px) { .automation-fields { grid-template-columns: 1fr; } }
+
+/* Modal backdrop with blur; the dialog itself is centered by showModal(). */
+.automation-dialog::backdrop { background: rgb(0 0 0 / .48); backdrop-filter: blur(8px); }
+.automation-dialog { color-scheme: dark; }
+.automation-dialog header { cursor: move; user-select: none; touch-action: none; }
+.automation-dialog select,
+.automation-dialog input[type="time"],
+.automation-dialog input[type="datetime-local"] {
+  color-scheme: dark;
+  text-align: center;
+  text-align-last: center;
+  font-size: var(--fs-ui, 14px);
+}
