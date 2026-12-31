@@ -23,7 +23,6 @@ export interface GalaxyHomeProps {
   canvasRef?: RefObject<GalaxyCanvasHandle | null>;
 }
 
-type FlightKind = "launch" | "recall";
 
 const isOrbit = (p: GalaxyProject) => {
   const s = p.status?.state;
@@ -75,7 +74,7 @@ async function copyText(text: string): Promise<void> {
   }
 }
 
-/** The galaxy home: a star chart with a quick rail, HUD and flight ticker.
+/** The galaxy home: a star chart with a quick rail and HUD.
  *  Self-contained: all data and callbacks arrive through props. */
 export function GalaxyHome(props: GalaxyHomeProps) {
   const { projects, loaded = true, onLaunch, onRecall, onOpenDetail, onOpenLogs, focusRequest, holdingStops = [], theme = "nebula" } = props;
@@ -84,7 +83,6 @@ export function GalaxyHome(props: GalaxyHomeProps) {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
   const [zoom, setZoom] = useState(ZOOM_MIN);
-  const [flight, setFlight] = useState<{ kind: FlightKind; name: string } | null>(null);
   const [dockOpen, setDockOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
@@ -185,12 +183,10 @@ export function GalaxyHome(props: GalaxyHomeProps) {
     // start result arrives and sync promotes the star.
     canvas.current?.beginSpin(p.id, "orbit");
     onLaunch(p.id);
-    setFlight({ kind: "launch", name: p.name });
   };
   const recall = (p: GalaxyProject) => {
     canvas.current?.beginSpin(p.id, "home");
     onRecall(p.id);
-    setFlight({ kind: "recall", name: p.name });
   };
   const quick = (id: string) => {
     const p = projects.find((item) => item.id === id);
@@ -355,15 +351,9 @@ export function GalaxyHome(props: GalaxyHomeProps) {
       )}
 
       <footer className="studio-galaxy-hud studio-galaxy-hud-bottom">
-        {flight ? (
-          <button type="button" className="studio-galaxy-flight" data-testid="galaxy-flight" onClick={() => onOpenLogs("")}>
-            {flight.kind === "launch" ? t("发射") : t("回收")} · {flight.name}
-          </button>
-        ) : (
-          <span className="studio-galaxy-hint">
-            {t("单击选中 · 双击档案 · 右键发射 / 回收 · 滚轮缩放 · 拖拽平移")}
-          </span>
-        )}
+        <span className="studio-galaxy-hint">
+          {t("单击选中 · 双击档案 · 右键发射 / 回收 · 滚轮缩放 · 拖拽平移")}
+        </span>
       </footer>
     </div>
   );

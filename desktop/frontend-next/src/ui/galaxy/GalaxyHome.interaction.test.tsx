@@ -162,7 +162,7 @@ describe("the selected star's actions", () => {
     fireEvent.click(screen.getByTestId("galaxy-launch"));
     expect(onLaunch).toHaveBeenCalledWith("alpha");
     expect(onRecall).not.toHaveBeenCalled();
-    expect(screen.getByTestId("galaxy-flight").textContent).toContain("alpha");
+    expect(screen.queryByTestId("galaxy-flight")).toBeNull();
   });
 
   it("recalls an in-orbit project", () => {
