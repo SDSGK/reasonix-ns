@@ -100,6 +100,10 @@ export class SseBoundary extends SseShell {
   attachmentFiles(root?: string) {
     return this.get<{ files: AttachmentFile[] }>(`/attachments/files${root ? `?root=${encodeURIComponent(root)}` : ""}`).then((r) => r.files ?? []);
   }
+  deleteAttachmentFile(name: string, root?: string) {
+    const query = new URLSearchParams({ name, ...(root ? { root } : {}) });
+    return this.del(`/attachments/files?${query.toString()}`);
+  }
   automations() {
     return this.get<AutomationBoard>("/automations");
   }

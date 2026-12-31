@@ -1,6 +1,6 @@
 import { useCallback, useRef } from "react";
 import { host } from "../port/host";
-import { PATH_TYPE } from "./filedrag";
+import { ATTACHMENT_TYPE, PATH_TYPE } from "./filedrag";
 import { listenAction } from "./listen";
 
 // What a drop hands over depends on which shell the page is in, and the two
@@ -10,6 +10,10 @@ import { listenAction } from "./listen";
 export interface Dropped {
   paths: string[];
   files: File[];
+  // Paste-store attachment names dragged out of the workbench's paste manager.
+  // The file is already saved under .reasonix/attachments, so a drop references
+  // it (@//name/) instead of carrying the bytes a second time.
+  attachments?: string[];
   // A drag that carried no file at all — a link, a selection. Absent for every
   // drop that did, so the two never have to be told apart downstream.
   text?: string;
@@ -100,7 +104,7 @@ let lit: Zone | null = null;
 
 function carriesFiles(e: DragEvent): boolean {
   const types = e.dataTransfer ? [...e.dataTransfer.types] : [];
-  return types.includes(PATH_TYPE) || types.includes("Files") || types.includes("text/uri-list") || types.includes("text/plain");
+  return types.includes(PATH_TYPE) || types.includes(ATTACHMENT_TYPE) || types.includes("Files") || types.includes("text/uri-list") || types.includes("text/plain");
 }
 
 // The innermost zone holding the target: a wide zone must not shadow a narrow
@@ -164,6 +168,11 @@ export function install() {
       light(null);
       if (!zone) return;
       const dt = e.dataTransfer;
+      const dragged = dt?.types.includes(ATTACHMENT_TYPE) ? dt.getData(ATTACHMENT_TYPE) : "";
+      if (dragged) {
+        const attachments = dragged.split("\n").map((n) => n.trim()).filter(Boolean);
+        if (attachments.length > 0) { zone.onDrop({ paths: [], files: [], attachments }); return; }
+      }
       const path = dt?.types.includes(PATH_TYPE) ? dt.getData(PATH_TYPE) : "";
       if (path) {
         // Internal paths have no native follow-up event and must not enter the

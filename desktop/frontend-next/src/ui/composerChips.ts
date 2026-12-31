@@ -15,6 +15,9 @@ export type Chip =
       blob?: File;
       url?: string;
       error?: string;
+      /** Inserted into the box as an @//name/ placeholder too; the card above
+       *  the box and the inline chip then stay in step. */
+      inBox?: boolean;
     }
   | PasteChip
   | { k: "quote"; id: string; body: string; turn?: number; source?: string; lines: number }

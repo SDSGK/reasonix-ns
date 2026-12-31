@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
 import "./testkit";
 import { Composer } from "./Composer";
+import { attachmentRefSource } from "./attachment_refs";
 import { MockPort } from "../port/mock";
 import { SsePort } from "../port/sse";
 import { host } from "../port/host";
@@ -224,7 +225,7 @@ describe("a long paste kept as a file", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "存为文件" }));
     await waitFor(() => expect(keep).toHaveBeenCalledWith(body));
-    await waitFor(() => expect(box.value).toBe("@//clipboard-1.txt/"));
+    await waitFor(() => expect(box.value).toBe(attachmentRefSource("clipboard-1.txt")));
     expect(screen.queryByText("已存为文件 · 模型按需读取")).toBeNull();
 
     fireEvent.change(box, { target: { value: `看一下这段日志 ${box.value}`, selectionStart: 7 } });
@@ -264,7 +265,7 @@ describe("a long paste kept as a file", () => {
     const { box } = draw({ port });
     fireEvent.paste(box, { clipboardData: { files: [], getData: () => body } });
     fireEvent.click(screen.getByRole("button", { name: "存为文件" }));
-    await waitFor(() => expect(box.value).toBe("@//clipboard-1.txt/"));
+    await waitFor(() => expect(box.value).toBe(attachmentRefSource("clipboard-1.txt")));
     expect(screen.queryByRole("button", { name: /展开到输入框/ })).toBeNull();
   });
 });

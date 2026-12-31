@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { t } from "../i18n";
 import { reason } from "../i18n/kernel";
 import { keepPasteAsFile, type PasteChip } from "./pastekeep";
+import { attachmentRefsFor, dropUnlinkedCards, receiveAttachmentRefs, restoreAttachmentCards, sendableText, uploadedCard, uploadedName } from "./attachment_handoff";
 import { TooltipButton } from "./TooltipButton";
 import type { AgentPort, ChipCall, SessionStatus, WorkspaceGit, WorkspaceInfo } from "../port/port";
 import { Picker } from "./Menu";
@@ -44,7 +45,7 @@ import { touchKeyboard } from "./touchKeyboard";
 import { chipId, chipName, isPicture, quoteBlock, releaseChip, wrapHeld, type Chip } from "./composerChips";
 import { ComposerShots } from "./composer_shots";
 import { ComposerExpandDialog, HeldEditDialog } from "./ComposerExpandDialog";
-import { useAttachmentPreview, attachmentNameFromPath, attachmentRefNamesInText, isAttachmentRefName, isImageAttachmentName } from "./AttachmentRefDialog";
+import { useAttachmentPreview, attachmentRefNamesInText, isImageAttachmentName } from "./AttachmentRefDialog";
 import { readRememberedModel, type ModelMemoryScope } from "./modelMemory";
 import { UNCONFIGURED_REF } from "./ConnectNote";
 
@@ -287,13 +288,9 @@ export function Composer({ port, status, running, queued = false, quote, restore
   const fittedPlaceholder = usePlaceholderFit(box, queued ? [t("composer.keep_typing_to_queue_further"), t("composer.keep_typing"), "…"] : running ? [t("composer.you_can_keep_typing_while"), t("composer.keep_typing"), "…"] : [t("composer.describe_a_task_question_or"), t("composer.describe_a_task"), "…"]);
   const typedPlaceholder = useTypedPlaceholder(fittedPlaceholder, text.length > 0);
   const placeholder = showHint ? typedPlaceholder : "";
-
   // Attachments ride into the turn as path references, exactly as they do from
-  // the CLI — the host saved the bytes, the turn parser resolves the token. A
-  // held-back paste follows the typed text, which is where it reads as the
-  // material the message is about rather than as part of the sentence.
+  // the CLI; a held-back paste follows the typed text as the material it is about.
   const keepPaste = (chip: PasteChip) => keepPasteAsFile(port, chip, setShots, (name) => { chips.attachRef(name); setShots((prev) => prev.filter((x) => x.id !== chip.id)); });
-
   const send = () => {
     if (submittingRef.current || shots.some((c) => c.k === "attachment" && c.state !== "ready")) return;
     const v = text.trim();
@@ -303,14 +300,14 @@ export function Composer({ port, status, running, queued = false, quote, restore
     setModelNote(null);
     setExpanded(false);
     setEditingChip(null);
-    const refs = shots.flatMap((c) => (c.k === "attachment" && c.a ? [c.a.ref] : c.k === "session" ? ["@session:" + c.session] : []));
+    const refs = [...attachmentRefsFor(text, shots), ...shots.flatMap((c) => (c.k === "session" ? ["@session:" + c.session] : []))];
     // 未存文件的粘贴和引用仍整段送给模型，只在外面包一层渲染层认得的标记：
     // 消息渲染时收成下划线锚点，不必给 wire 加分段字段，历史重读也认得。
     const pastes = shots.flatMap((c) => (c.k === "paste" ? [c.saved ? c.saved.pointer.trim() : wrapHeld("paste", c.body)] : []));
     // A quote is what the question is about, so it leads; a held-back paste is
     // the material the answer needs and follows what was typed.
     const quotes = shots.flatMap((c) => (c.k === "quote" ? [wrapHeld("quote", quoteBlock(c))] : []));
-    const compose = (t: string) => [...quotes, [...refs, t.trim()].filter(Boolean).join(" "), ...pastes].filter(Boolean).join("\n\n");
+    const compose = (t: string) => [...quotes, [...refs, sendableText(t).trim()].filter(Boolean).join(" "), ...pastes].filter(Boolean).join("\n\n");
     const line = compose(v);
     const call = chips.call(compose);
     const draft = { text, shots, caret: caretRef.current, chips: chips.held() };
@@ -368,12 +365,14 @@ export function Composer({ port, status, running, queued = false, quote, restore
   }, []);
 
   const discard = useCallback((c: Chip) => {
-    uploads.current.get(c.id)?.abort();
-    uploads.current.delete(c.id);
-    releaseChip(c);
-    setShots((prev) => prev.filter((x) => x !== c));
-  }, []);
-
+    uploads.current.get(c.id)?.abort(); uploads.current.delete(c.id);
+    if (c.k === "attachment" && c.inBox) chips.detachRef(c.name);
+    releaseChip(c); setShots((prev) => prev.filter((x) => x !== c));
+  }, [chips]);
+  // Names come from the text, not chips.list (briefly empty between a keystroke
+  // and the chip reconcile); a chip that reappears gets its card back too.
+  const boxRefs = attachmentRefNamesInText(text).join("\n"); const chipRefs = chips.list.flatMap((c) => (c.kind === "attachment" ? [c.name] : [])).join("\n");
+  useEffect(() => { setShots((prev) => dropUnlinkedCards(prev, boxRefs ? boxRefs.split("\n") : [])); restoreAttachmentCards(chipRefs ? chipRefs.split("\n") : [], setShots, port); }, [boxRefs, chipRefs, port]);
   const upload = useCallback(
     (id: string, blob: File) => {
       const controller = new AbortController();
@@ -381,7 +380,10 @@ export function Composer({ port, status, running, queued = false, quote, restore
       uploads.current.set(id, controller);
       void port
         .attach(blob, blob.name, controller.signal)
-        .then((a) => { const name = attachmentNameFromPath(a.path); if (!isAttachmentRefName(name)) { setShots((prev) => prev.map((c) => (c.k === "attachment" && c.id === id ? { ...c, a, state: "ready", error: "" } : c))); return; } chips.attachRef(name); setShots((prev) => prev.flatMap((c) => { if (c.k === "attachment" && c.id === id) { releaseChip(c); return []; } return [c]; })); })
+        .then((a) => {
+          const name = uploadedName(a); if (name) chips.attachRef(name);
+          setShots((prev) => prev.map((c) => uploadedCard(c, id, a)));
+        })
         .catch((e: unknown) =>
           setShots((prev) => prev.map((c) => (c.k === "attachment" && c.id === id ? { ...c, state: "failed", error: reason(e) } : c))),
         )
@@ -439,17 +441,28 @@ export function Composer({ port, status, running, queued = false, quote, restore
   );
 
   // One place decides what a payload becomes, whichever channel carried it.
+  // Clipboard files are copied into host-owned attachments. Their native
+  // paths can belong to a source application's restricted or short-lived cache.
+  const paste = (e: { preventDefault(): void; clipboardData: DataTransfer }) => {
+    if (submitting) { e.preventDefault(); return; }
+    const files = [...e.clipboardData.files];
+    if (files.length > 0) { e.preventDefault(); attach(files.map((file) => new File([file], file.name, { type: file.type }))); return; }
+    const body = e.clipboardData.getData("text/plain");
+    if (!pasteIsLong(body)) return;
+    // Long enough to bury the composer. It still goes with the turn — it is
+    // just held beside the box instead of becoming it.
+    e.preventDefault(); setShots((prev) => [...prev, { k: "paste", id: chipId(), body, lines: countLines(body) }]);
+  };
+
   const receive = useCallback(
     (d: Dropped) => {
+      if (d.attachments?.length) receiveAttachmentRefs(d.attachments, chips, setShots, port);
       if (d.paths.length > 0) refIn(d.paths);
-      else if (d.files.length > 0) {
-        attach(d.files);
-      }
+      else if (d.files.length > 0) attach(d.files);
       if (d.text) insert(d.text + " ");
-      // A drop is the start of typing, not the end of it.
       box.current?.focus();
     },
-    [refIn, attach, insert],
+    [chips, refIn, attach, insert, port],
   );
 
   const { plan: drag, ref: dropzone } = useIntake({
@@ -593,7 +606,7 @@ export function Composer({ port, status, running, queued = false, quote, restore
       )}
       {refine.card}
       {shots.length > 0 && (
-        <ComposerShots shots={shots} setShots={setShots} discard={discard} insert={insert} onUpload={upload} keepPaste={keepPaste} onEdit={openShotEdit} />
+        <ComposerShots shots={shots} setShots={setShots} discard={discard} insert={insert} onUpload={upload} keepPaste={keepPaste} onEdit={openShotEdit} onOpen={refPreview.open} />
       )}
       {/* A warning cannot be the last horizontally scrolling attachment: that
           is exactly where it disappears when there are enough files to matter. */}
@@ -649,26 +662,7 @@ export function Composer({ port, status, running, queued = false, quote, restore
           onKeyUp={(e) => setCaret(chips.snap(e.currentTarget, caret))}
           onClick={(e) => setCaret(chips.snap(e.currentTarget, caret))}
           data-action-paste="session.attach"
-          // Clipboard files are copied into host-owned attachments. Their native
-          // paths can belong to a source application's restricted or short-lived cache.
-          onPaste={(e) => {
-            if (submitting) {
-              e.preventDefault();
-              return;
-            }
-            const files = [...e.clipboardData.files];
-            if (files.length > 0) {
-              e.preventDefault();
-              attach(files.map((file) => new File([file], file.name, { type: file.type })));
-              return;
-            }
-            const body = e.clipboardData.getData("text/plain");
-            if (!pasteIsLong(body)) return;
-            // Long enough to bury the composer. It still goes with the turn — it
-            // is just held beside the box instead of becoming it.
-            e.preventDefault();
-            setShots((prev) => [...prev, { k: "paste", id: chipId(), body, lines: countLines(body) }]);
-          }}
+          onPaste={paste}
           {...ime.handlers}
           onKeyDown={(e) => {
             if (!ime.isIme(e.nativeEvent) && refine.onKey(e)) return;
@@ -898,10 +892,13 @@ export function Composer({ port, status, running, queued = false, quote, restore
       value={text}
       onChange={type}
       onClose={() => setExpanded(false)}
+      chips={chips.list}
+      onRef={refPreview.open}
+      onPaste={paste}
     >
       <div className="composer-expand-shots">
         {shots.length > 0 && (
-          <ComposerShots shots={shots} setShots={setShots} discard={discard} insert={insert} onUpload={upload} keepPaste={keepPaste} onEdit={openShotEdit} />
+          <ComposerShots shots={shots} setShots={setShots} discard={discard} insert={insert} onUpload={upload} keepPaste={keepPaste} onEdit={openShotEdit} onOpen={refPreview.open} />
         )}
       </div>
     </ComposerExpandDialog>

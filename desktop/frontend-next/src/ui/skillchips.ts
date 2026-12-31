@@ -1,5 +1,5 @@
 import type { CompletionItem, InvocationRequest } from "../port/port";
-import { attachmentRefToken } from "./attachment_refs";
+import { attachmentRefSource, splitAttachmentRefs, stripAttachmentJoiners } from "./attachment_refs";
 
 // A skill the user picked from the menu, held in the box as the text "/name"
 // starting at `at`. The chip is the record of that pick: the same characters
@@ -10,7 +10,7 @@ export interface SkillChip {
   at: number;
 }
 
-export const chipText = (c: SkillChip) => (c.kind === "attachment" ? attachmentRefToken(c.name) : "/" + c.name);
+export const chipText = (c: SkillChip) => (c.kind === "attachment" ? attachmentRefSource(c.name) : "/" + c.name);
 const chipEnd = (c: SkillChip) => c.at + chipText(c).length;
 
 export function chipKind(item: CompletionItem): SkillChip["kind"] | null {
@@ -75,7 +75,7 @@ export function place(text: string, from: number, to: number, chips: SkillChip[]
 // Inserts an attachment placeholder for name at the caret, keeping the chips
 // already in the box aligned with the new text.
 export function insertRef(text: string, at: number, chips: SkillChip[], name: string): { text: string; chips: SkillChip[]; caret: number } {
-  const token = attachmentRefToken(name);
+  const token = attachmentRefSource(name);
   const before = text.slice(0, at);
   const tail = text.slice(at);
   const lead = at > 0 && !/\s$/.test(before) ? " " : "";
@@ -98,6 +98,23 @@ export function touches(chips: SkillChip[], caret: number): boolean {
   return chips.some((c) => caret >= c.at && caret <= chipEnd(c));
 }
 
+// A placeholder already in the text (restored by undo, a draft, or a paste)
+// becomes an attachment chip again instead of staying raw prose. Only the
+// canonical joined form is adopted, so the chip's length matches the text.
+export function adoptAttachmentChips(text: string, chips: SkillChip[]): SkillChip[] {
+  const extra: SkillChip[] = [];
+  for (const part of splitAttachmentRefs(text)) {
+    if (typeof part === "string") continue;
+    const raw = attachmentRefSource(part.name);
+    if (!text.startsWith(raw, part.at)) continue;
+    const end = part.at + raw.length;
+    if (chips.some((c) => part.at < c.at + chipText(c).length && c.at < end)) continue;
+    if (extra.some((c) => c.at === part.at)) continue;
+    extra.push({ name: part.name, kind: "attachment", at: part.at });
+  }
+  return extra.length ? [...chips, ...extra].sort((a, b) => a.at - b.at) : chips;
+}
+
 // What the model is handed: the line with every chip taken out and the space
 // that set it apart folded, and the chips in the order they were placed.
 export function split(text: string, chips: SkillChip[]): { submit: string; invocations: InvocationRequest[] } {
@@ -106,10 +123,10 @@ export function split(text: string, chips: SkillChip[]): { submit: string; invoc
   const invocations: InvocationRequest[] = [];
   for (const c of [...chips].sort((a, b) => a.at - b.at)) {
     if (c.kind === "attachment") continue;
-    submit += text.slice(from, c.at);
+    submit += stripAttachmentJoiners(text.slice(from, c.at));
     from = chipEnd(c);
     if (/\s$/.test(submit) || submit === "") while (text[from] === " ") from++;
     invocations.push({ name: c.name, kind: c.kind, offset: submit.length });
   }
-  return { submit: (submit + text.slice(from)).trim(), invocations };
+  return { submit: stripAttachmentJoiners(submit + text.slice(from)).trim(), invocations };
 }

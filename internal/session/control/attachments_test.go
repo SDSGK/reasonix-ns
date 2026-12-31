@@ -97,16 +97,14 @@ func TestConcurrentAttachmentSavesNeverShareAName(t *testing.T) {
 	paths := make(chan string, workers)
 	var wg sync.WaitGroup
 	for range workers {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			rel, err := SaveImageBytes("image/png", raw)
 			if err != nil {
 				t.Errorf("SaveImageBytes: %v", err)
 				return
 			}
 			paths <- rel
-		}()
+		})
 	}
 	wg.Wait()
 	close(paths)

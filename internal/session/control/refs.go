@@ -439,7 +439,7 @@ func (c *Controller) detectRefsMode(line string, scopedOnly bool) []ref {
 	}
 
 	var refs []ref
-	for _, tok := range parseRefTokens(line) {
+	for _, tok := range refTokens(line) {
 		if i := strings.Index(tok, ":"); i > 0 && i+1 < len(tok) && known[tok[:i]] {
 			refs = append(refs, ref{kind: refResource, server: tok[:i], uri: tok[i+1:], raw: tok})
 			continue

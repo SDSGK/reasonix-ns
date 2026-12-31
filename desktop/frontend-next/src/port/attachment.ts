@@ -42,4 +42,6 @@ export interface AttachmentFile {
 // never pasted anything answers an empty list.
 export interface AttachmentLibraryPort {
   attachmentFiles(root?: string): Promise<AttachmentFile[]>;
+  /** Deletes one saved attachment file by name from the workspace's paste store. */
+  deleteAttachmentFile(name: string, root?: string): Promise<void>;
 }

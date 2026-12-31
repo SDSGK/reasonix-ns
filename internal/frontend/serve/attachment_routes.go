@@ -8,4 +8,5 @@ func (s *Server) registerAttachmentRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /attachments", s.attachments)
 	mux.HandleFunc("POST /attachments/upload", s.attachmentUpload)
 	mux.HandleFunc("GET /attachments/files", s.attachmentsList)
+	mux.HandleFunc("DELETE /attachments/files", s.attachmentsDelete)
 }

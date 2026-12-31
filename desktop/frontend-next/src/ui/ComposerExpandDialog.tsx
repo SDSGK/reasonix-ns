@@ -2,7 +2,7 @@
 // 展开框编辑的是 Composer 的同一份 text（受控），主输入框和 chip 都留在原位；
 // 所以这里只叠一层，不做任何搬移。嵌套的段落编辑窗再叠一层，由 useEscape
 // 的栈保证一次 Escape 只关最里面那个。
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ClipboardEvent, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../i18n";
 import { useEscape } from "./dismiss";
@@ -10,6 +10,8 @@ import { StudioIcon } from "./StudioIcon";
 import { heldDisplayBody, splitHeld, type HeldSegment } from "./composerChips";
 import { useAttachmentPreview, type AttachmentPreviewPort } from "./AttachmentRefDialog";
 import { attachmentRefLabel, splitAttachmentRefs } from "./attachment_refs";
+import { ChipMirror } from "./ChipMirror";
+import type { SkillChip } from "./skillchips";
 
 function focusable(panel: HTMLElement | null): HTMLElement[] {
   if (!panel) return [];
@@ -116,12 +118,20 @@ export function ComposerExpandDialog({
   value,
   onChange,
   onClose,
+  chips = [],
+  onRef,
+  onPaste,
   children,
 }: {
   open: boolean;
   value: string;
   onChange: (next: string, at: number) => void;
   onClose: () => void;
+  /** Attachment placeholders already in the draft, drawn over the box the same
+   *  way the main composer draws them. */
+  chips?: SkillChip[];
+  onRef?: (name: string) => void;
+  onPaste?: (e: ClipboardEvent<HTMLTextAreaElement>) => void;
   children?: ReactNode;
 }) {
   const { panel, restore } = useLayer(open, onClose);
@@ -180,18 +190,24 @@ export function ComposerExpandDialog({
             <StudioIcon name="close" />
           </button>
         </div>
-        <textarea
-          className="composer-expand-textarea"
-          data-action-keydown="composer.expand"
-          ref={area}
-          value={value}
-          aria-label={t("composer.task_input")}
-          onChange={(e) => onChange(e.target.value, e.target.selectionStart)}
-          onKeyDown={(e) => {
-            // Esc 由 useEscape 在最外层独占，这里不重复处理，否则两层会一起关。
-            if (e.key === "Escape") e.stopPropagation();
-          }}
-        />
+        <div className="composer-expand-field">
+          <textarea
+            className="composer-expand-textarea"
+            data-action-keydown="composer.expand"
+            data-action-paste="session.attach"
+            ref={area}
+            value={value}
+            data-chips={chips.length > 0 ? "" : undefined}
+            aria-label={t("composer.task_input")}
+            onChange={(e) => onChange(e.target.value, e.target.selectionStart)}
+            onPaste={onPaste}
+            onKeyDown={(e) => {
+              // Esc 由 useEscape 在最外层独占，这里不重复处理，否则两层会一起关。
+              if (e.key === "Escape") e.stopPropagation();
+            }}
+          />
+          <ChipMirror box={area} text={value} chips={chips} onRef={onRef} />
+        </div>
         {children}
       </div>
     </div>,

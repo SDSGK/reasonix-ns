@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AgentPort, Checkpoint, RewindPlan, RewindResult, RewindScope } from "../../port/port";
 import type { Item } from "../../state/session";
 import { RewindControl } from "./RewindControl";
@@ -18,6 +18,9 @@ import { useFitHeight } from "../fitHeight";
 import { useViewer } from "../../state/viewer";
 import { ImagePreview } from "../ImagePreview";
 import { HeldTextBody } from "../ComposerExpandDialog";
+import { ChipMirror, useSkillChips } from "../ChipMirror";
+import { useAttachmentPreview } from "../AttachmentRefDialog";
+import { attachmentRefsToSource, stripAttachmentJoiners } from "../attachment_refs";
 import { plainHeldText } from "../composerChips";
 
 function SavedImage({ path, src }: { path: string; src: string }) {
@@ -56,6 +59,13 @@ export function UserCard({
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState("");
   const box = useRef<HTMLTextAreaElement>(null);
+  const pendingAt = useRef<number | null>(null);
+  const draftAt = useCallback((next: string, at?: number) => {
+    if (at !== undefined) pendingAt.current = at;
+    setDraft(next);
+  }, []);
+  const chips = useSkillChips(box, draft ?? "", draftAt);
+  const refPreview = useAttachmentPreview(port);
   const source = messageSource(item.via, useViewer());
   const reopen = editable && draft === null;
   const rewind = !!(cp && onPrepareRewind && onCommitRewind);
@@ -68,11 +78,16 @@ export function UserCard({
     el.focus();
     el.setSelectionRange(el.value.length, el.value.length);
   }, [draft === null]);
+  useEffect(() => {
+    const el = box.current;
+    const at = pendingAt.current;
+    if (el && at !== null && document.activeElement === el) { el.setSelectionRange(at, at); pendingAt.current = null; }
+  }, [draft]);
 
   useFitHeight(box, draft ?? "");
 
   const resend = () => {
-    const text = (draft ?? "").trim();
+    const text = stripAttachmentJoiners(draft ?? "").trim();
     if (!editable || !text || sending) return;
     setSending(true);
     setFailed("");
@@ -120,9 +135,11 @@ export function UserCard({
             </>
           ) : (
             <div className="reask">
+              <div className="reask-field">
               <textarea
                 ref={box}
                 dir="auto"
+                data-chips={chips.list.length > 0 ? "" : undefined}
                 data-action-change="turn.edit"
                 data-action-keydown="turn.resend"
                 data-target={item.id}
@@ -150,6 +167,9 @@ export function UserCard({
                   }
                 }}
               />
+              <ChipMirror box={box} text={draft} chips={chips.list} onRef={refPreview.open} />
+              </div>
+              {refPreview.dialog}
               {failed && <div className="txt bad">{failed}</div>}
               <div className="reask-ft">
                 <button
@@ -175,7 +195,7 @@ export function UserCard({
           {reopen && (
             <button type="button" className="reask-open" data-action="turn.edit" data-target={item.id}
               title={t("chat.rewrite_this_message_and_send")} aria-label={t("chat.rewrite")}
-              onClick={() => setDraft(item.text)}>
+              onClick={() => setDraft(attachmentRefsToSource(item.text))}>
               <StudioIcon name="edit" />
             </button>
           )}

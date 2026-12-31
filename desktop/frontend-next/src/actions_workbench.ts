@@ -104,4 +104,5 @@ export const WORKBENCH_ACTIONS: UIAction[] = [
   { id: "workbench.launch-attachments", kind: "view", target: "none", proof: "interaction" },
   { id: "workbench.attachments.open", kind: "view", target: "entity", proof: "interaction" },
   { id: "workbench.attachments.close-preview", kind: "view", target: "none", proof: "interaction" },
+  { id: "workbench.attachments.delete", kind: "destructive", target: "entity", proof: "interaction" },
 ];

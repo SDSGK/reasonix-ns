@@ -6,13 +6,30 @@
 .attachments-library-empty { margin: 4px 0; color: var(--muted); font: var(--w-reg) var(--fs-meta)/1.6 var(--ui); }
 .attachments-library-error { margin: 0; color: var(--err-ink); font: var(--w-reg) var(--fs-meta) var(--ui); }
 .attachments-library-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.attachments-library-row { width: 100%; display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--hair); border-radius: var(--r-xs); background: var(--raised); color: var(--text); font: var(--w-reg) var(--fs-meta) var(--ui); text-align: left; cursor: pointer; }
+.attachments-library-item { display: flex; align-items: stretch; gap: 4px; }
+.attachments-library-row { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--hair); border-radius: var(--r-xs); background: var(--raised); color: var(--text); font: var(--w-reg) var(--fs-meta) var(--ui); text-align: left; cursor: pointer; }
 .attachments-library-row:hover { border-color: var(--border); }
 .attachments-library-row[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-wash, var(--overlay)); }
 .attachments-library-row .attachments-library-icon { flex: none; width: 15px; height: 15px; color: var(--faint); }
 .attachments-library-row .attachments-library-icon[data-kind="image"] { color: var(--brand, var(--accent)); }
 .attachments-library-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .attachments-library-row small { flex: none; color: var(--faint); font: var(--w-reg) var(--fs-micro) var(--ui); }
+/* The detail panel slides open right under its file row; clicking the row again
+   or its close button collapses it before it unmounts. */
+.attachments-library-preview-item {
+  display: grid; grid-template-rows: 1fr; min-height: 0;
+  animation: attachments-preview-open var(--t-card) var(--ease-out) both;
+  transition: grid-template-rows var(--t-card) var(--ease-out), opacity var(--t-card) var(--ease-out);
+}
+.attachments-library-preview-item[data-open="false"] { grid-template-rows: 0fr; opacity: 0; pointer-events: none; animation: none; }
+.attachments-library-preview-clip { overflow: hidden; min-height: 0; }
+@keyframes attachments-preview-open {
+  from { grid-template-rows: 0fr; opacity: 0; }
+  to { grid-template-rows: 1fr; opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .attachments-library-preview-item { animation: none; transition: none; }
+}
 .attachments-library-preview { border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--page); padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
 .attachments-library-preview > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .attachments-library-preview > header b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--w-med) var(--fs-meta) var(--mono); }
@@ -20,3 +37,21 @@
 .attachments-library-preview > header button:hover { color: var(--text); }
 .attachments-library-preview img { display: block; max-width: 100%; max-height: 420px; object-fit: contain; border-radius: var(--r-xs); }
 .attachments-library-preview pre { margin: 0; max-height: 420px; overflow: auto; white-space: pre-wrap; word-break: break-word; color: var(--text); font: var(--w-reg) var(--fs-meta)/1.55 var(--mono); user-select: text; }
+
+/* Delete sits at the right of the row; the first click asks, the second does it. */
+.attachments-library-delete {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  min-width: 28px; padding: 0 6px; border: 1px solid var(--hair); border-radius: var(--r-xs);
+  background: var(--raised); color: var(--muted); font: var(--w-reg) var(--fs-micro) var(--ui); cursor: pointer;
+}
+.attachments-library-delete:hover { border-color: var(--border); color: var(--text); }
+.attachments-library-delete svg { width: 14px; height: 14px; }
+.attachments-library-delete[data-confirm="true"] {
+  padding: 0 8px; border-color: var(--err); color: var(--err-ink);
+  background: color-mix(in srgb, var(--err) 10%, transparent); font-weight: var(--w-med);
+}
+.attachments-library-delete:disabled { opacity: .55; cursor: default; }
+
+/* A pasted file row can be dragged into the conversation as a reference. */
+.attachments-library-list li[draggable="true"] .attachments-library-row { cursor: grab; }
+.attachments-library-list li[draggable="true"]:active .attachments-library-row { cursor: grabbing; }

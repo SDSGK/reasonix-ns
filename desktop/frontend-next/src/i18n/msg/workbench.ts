@@ -271,4 +271,7 @@ export const WORKBENCH: Messages = {
   "workbench.paste_files_list": { zh: "粘贴的文件", en: "Pasted files" },
   "workbench.paste_files_reading": { zh: "正在读取…", en: "Reading…" },
   "workbench.paste_files_preview": { zh: "预览 {name}", en: "Preview {name}" },
+  "workbench.paste_files_drag": { zh: "拖到对话中引用（不复制文件）", en: "Drag into a conversation to reference it without copying" },
+  "workbench.paste_files_delete": { zh: "删除文件", en: "Delete file" },
+  "workbench.paste_files_delete_confirm": { zh: "确认删除", en: "Confirm delete" },
 };

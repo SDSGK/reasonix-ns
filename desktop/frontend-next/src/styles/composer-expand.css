@@ -79,7 +79,12 @@
   height: 60vh;
   max-height: calc(100vh - 48px);
 }
-.composer-expand-panel .composer-expand-textarea { flex: 1 1 auto; min-height: 0; }
+/* The box is wrapped so the same chip overlay the composer uses can sit over
+   its text: the mirror copies the textarea's own metrics and scrolls with it. */
+.composer-expand-field { position: relative; display: block; flex: 1 1 auto; min-height: 0; timeline-scope: --draft; }
+.composer-expand-field .composer-expand-textarea { display: block; height: 100%; min-height: 0; max-height: none; resize: none; }
+.composer-expand-field .chipmirror { inset: 1px; border-radius: var(--r-sm); }
+.composer-expand-panel .composer-expand-textarea[data-chips] { color: transparent; caret-color: var(--text); scroll-timeline: --draft block; }
 /* 容纳不下「面板 + 图标位」时改挂输入区左上角，宽度按视口夹住不溢出。 */
 .composer-expand-panel[data-fallback="corner"] {
   top: var(--composer-expand-anchor-top, var(--composer-expand-edge));

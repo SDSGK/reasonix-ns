@@ -279,7 +279,6 @@ export const SESSION: Messages = {
   "session.swap_primary_dialog_title": { zh: "设为主目录", en: "Make primary folder" },
   "session.swap_primary_confirm_hint": { zh: "将「{target}」设为主目录，当前主目录「{current}」将降为辅目录。切换会改变工作区根，正在运行的会话路径归属可能受影响；文件不会被删除。", en: "Make \"{target}\" the primary folder and demote \"{current}\" to an extra folder. This changes the workspace root, which may affect the path ownership of running sessions; no files are deleted." },
   "session.swap_primary_confirm": { zh: "确认切换", en: "Confirm switch" },
-  "session.galaxy_back_workspace": { zh: "← 返回工作区", en: "← Back to workspace" },
   "session.galaxy_stop_all": { zh: "停止所有项目", en: "Stop all projects" },
   "session.galaxy_stop_all_confirm": { zh: "确认停止所有项目？", en: "Stop all projects?" },
   "session.galaxy_log_read_failed": { zh: "日志文件存在但读取失败（可能无权限或正在轮转）", en: "The log file exists but could not be read (permission denied or rotating)." },

@@ -18,9 +18,10 @@ interface Props {
   onUpload: (id: string, blob: File) => void;
   keepPaste: (chip: PasteChip) => void;
   onEdit: (c: Chip) => void;
+  onOpen?: (name: string) => void;
 }
 
-export function ComposerShots({ shots, setShots, discard, insert, onUpload, keepPaste, onEdit }: Props) {
+export function ComposerShots({ shots, setShots, discard, insert, onUpload, keepPaste, onEdit, onOpen }: Props) {
   return (
     <ul className="shots">
       {shots.map((c, i) => (
@@ -33,16 +34,28 @@ export function ComposerShots({ shots, setShots, discard, insert, onUpload, keep
           {c.k === "attachment" ? (
             <>
               {isPicture(c) ? (
-                <ImagePreview src={c.url} name={c.name}
-                  className="thumb"
-                >
-                  <span aria-hidden="true" style={c.url ? { backgroundImage: `url(${c.url})` } : undefined} />
-                </ImagePreview>
+                c.state === "ready" && c.inBox && onOpen ? (
+                  <button type="button" className="thumb shot-open" data-action="composer.attachment.open"
+                    aria-label={c.name} title={c.name} onClick={() => onOpen(c.name)}>
+                    <span aria-hidden="true" style={c.url ? { backgroundImage: `url(${c.url})` } : undefined} />
+                  </button>
+                ) : (
+                  <ImagePreview src={c.url} name={c.name}
+                    className="thumb"
+                  >
+                    <span aria-hidden="true" style={c.url ? { backgroundImage: `url(${c.url})` } : undefined} />
+                  </ImagePreview>
+                )
               ) : (
                 <span className="glyph" aria-hidden="true">{createElement(fileAppearance(c.a?.path ?? c.name).icon, { size: 20, strokeWidth: 1.8 })}</span>
               )}
               <span className="meta">
-                <span className="nm" title={c.a?.path ?? c.name}>{c.name}</span>
+                {c.state === "ready" && c.inBox && onOpen ? (
+                  <button type="button" className="nm shot-open" data-action="composer.attachment.open"
+                    title={c.a?.path ?? c.name} onClick={() => onOpen(c.name)}>{c.name}</button>
+                ) : (
+                  <span className="nm" title={c.a?.path ?? c.name}>{c.name}</span>
+                )}
                 {c.state === "adding" && <span className="sz live">{t("composer.adding")}</span>}
                 {c.state === "ready" && <span className="sz">{isPicture(c) ? t("composer.image") : t("common.files")}</span>}
                 {c.state === "failed" && c.error && <span className="why" title={c.error}>{c.error}</span>}
