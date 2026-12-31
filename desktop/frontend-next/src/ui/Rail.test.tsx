@@ -93,6 +93,9 @@ describe("conversation overview rail", () => {
   it("walks your messages with Ctrl and the arrow keys, ringing the one it is on and showing its card", async () => {
     const { view, onJump } = draw(three());
     await waitFor(() => expect(lines(view)[0].style.top).toBe("18px"));
+    // The keyboard walker is a passive effect keyed on the measured tops;
+    // flush it before pressing a key, or a slow runner fires before it mounts.
+    await act(async () => { await Promise.resolve(); });
     fireEvent.keyDown(document.body, { key: "ArrowDown", ctrlKey: true });
     expect(onJump).toHaveBeenLastCalledWith(expect.objectContaining({ id: "b" }));
     expect(lines(view)[1].hasAttribute("data-keyed")).toBe(true);
