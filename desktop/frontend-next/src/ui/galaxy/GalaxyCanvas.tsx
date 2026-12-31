@@ -7,7 +7,7 @@ import { HOME_NAMES, ORBIT_FIRST, ORBIT_STEP, allocateHomeSlots, allocateOrbitSl
 import { ORBIT_CORE, ORBIT_GAP, ORB_LIGHT_ANGLE, bakeDomainHaze, clearOrbSpriteCaches, createOrbSpriteCaches, glowSprite, orbSprite, orbStyleOf, paintAura, paintParticles, paintRing, paintTrack } from "./galaxy-orb-sprite";
 import { domainHarmony, domainOf } from "./palette";
 import { FOCUS_ZOOM, ZOOM_FIT_CAP, ZOOM_MIN, anchorPan, clampZoom, focusTargetZoom } from "./galaxy-zoom";
-import { paintMeteors, seedMeteors, type Meteor } from "./galaxy-meteors";
+import { debrisField, paintMeteors, seedMeteors, type Meteor } from "./galaxy-meteors";
 export { FOCUS_ZOOM };
 import { RECALL_PULSE_DUR, burstRecallParticles, drawRecallPulse, recallPush, type RecallPulse } from "./galaxy-pulse";
 import { backdropParallax, boundsOf, chooseFpsTier, cloneLayout, focusEase, layoutOf, type Bounds, type FpsTier, type Layout } from "./galaxy-camera";
@@ -900,8 +900,8 @@ class Engine {
   }
   private drawMeteors() {
     const P = this.palette;
-    paintMeteors(this.ctx, this.meteors, this.w, this.h, this.panX, this.panY,
-      { light: P.text, warm: this.dark ? P.accent : P.other, glow: P.dust }, this.reduced ? 0 : this.time);
+    paintMeteors(this.ctx, this.meteors, debrisField(this.boundsView), this.origin(), this.k(),
+      this.w, this.h, { light: P.text, warm: this.dark ? P.accent : P.other, glow: P.dust }, this.reduced ? 0 : this.time);
   }
   /** Tiny decorative moonlets (0.16x host) — deliberately much smaller than
    *  real (辅) project satellites (0.45x), and never added to hit testing. */
@@ -1035,9 +1035,9 @@ class Engine {
       c.drawImage(this.backdrop, px + dx - M, py + dy - M, this.w + M * 2, this.h + M * 2);
     }
     this.drawField();
-    if (!this.reduced) this.drawMeteors();
     for (let port = 0; port < HOME_NAMES.length; port++) this.drawGalaxy("home", port);
     this.drawGalaxy("orbit");
+    if (!this.reduced) this.drawMeteors();
     this.drawMoonlets();
     const o = this.origin(), k = this.k(), screen = (v: Vec) => ({ x: o.x + v.x * k, y: o.y + v.y * k });
     for (const s of this.order) paintTrack(c, s.track, this.time, s.body, screen, k, this.dark);
