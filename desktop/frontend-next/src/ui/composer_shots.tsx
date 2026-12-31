@@ -18,7 +18,7 @@ interface Props {
   onUpload: (id: string, blob: File) => void;
   keepPaste: (chip: PasteChip) => void;
   onEdit: (c: Chip) => void;
-  onOpen?: (name: string) => void;
+  onOpen?: (name: string, src?: string) => void;
 }
 
 export function ComposerShots({ shots, setShots, discard, insert, onUpload, keepPaste, onEdit, onOpen }: Props) {
@@ -36,7 +36,7 @@ export function ComposerShots({ shots, setShots, discard, insert, onUpload, keep
               {isPicture(c) ? (
                 c.state === "ready" && c.inBox && onOpen ? (
                   <button type="button" className="thumb shot-open" data-action="composer.attachment.open"
-                    aria-label={c.name} title={c.name} onClick={() => onOpen(c.name)}>
+                    aria-label={t("chat.preview_image_name", { name: c.name })} title={c.name} onClick={() => onOpen(c.name, c.url)}>
                     <span aria-hidden="true" style={c.url ? { backgroundImage: `url(${c.url})` } : undefined} />
                   </button>
                 ) : (

@@ -17,18 +17,19 @@ export type AttachmentPreviewPort = Partial<Pick<AgentPort, "workspaceImageURL" 
 
 export interface AttachmentPreviewTarget {
   name: string;
+  src?: string;
 }
 
 export function useAttachmentPreview(port: AttachmentPreviewPort | null | undefined) {
   const [target, setTarget] = useState<AttachmentPreviewTarget | null>(null);
-  const open = useCallback((name: string) => setTarget({ name }), []);
+  const open = useCallback((name: string, src?: string) => setTarget({ name, src }), []);
   const close = useCallback(() => setTarget(null), []);
   return {
     open,
     close,
     dialog: target
       ? isImageAttachmentName(target.name)
-        ? <ImageViewer src={port?.workspaceImageURL?.(attachmentRefPath(target.name)) ?? ""} name={target.name} onClose={close} />
+        ? <ImageViewer src={target.src || port?.workspaceImageURL?.(attachmentRefPath(target.name)) || ""} name={target.name} onClose={close} />
         : <AttachmentPreviewDialog target={target} port={port ?? {}} onClose={close} />
       : null,
   };

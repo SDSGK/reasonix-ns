@@ -66,7 +66,8 @@ try {
       assert.equal(await page.getByRole("dialog").locator("img").getAttribute("src"), data);
       await page.getByRole("button", { name: "关闭图片预览" }).click();
       assert.equal(await tool.evaluate(el => el.open), true);
-      await page.getByRole("button", { name: "查看图片 draft.svg", exact: true }).click();
+      const draftName = (await page.locator(".shot .nm").innerText()).trim();
+      await page.getByRole("button", { name: `查看图片 ${draftName}`, exact: true }).click();
       assert.match(await page.getByRole("dialog").locator("img").getAttribute("src"), /^blob:/);
       await page.getByRole("dialog").click({ position: { x: 3, y: 3 } });
       await page.getByRole("dialog").waitFor({ state: "detached" });
