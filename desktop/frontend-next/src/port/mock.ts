@@ -403,9 +403,8 @@ export class MockPort extends MockWorkspace implements AgentPort {
   }
 
   // Mock mode holds no task list; an absent one must render as absent.
-  async todos(): Promise<HostTodo[]> {
-    return [];
-  }
+  async todos(): Promise<HostTodo[]> { return []; }
+  async clearPlan(): Promise<void> {}
 
   // Mock mode has to be able to show the rewind entry, so every prompt it has
   // seen becomes a checkpoint the way the kernel opens one per user turn.

@@ -36,6 +36,7 @@ export const PLAN: Messages = {
   "plan.stopped": { zh: "已停止", en: "Stopped" },
   "plan.stopped_at": { zh: "停在第 {n} 步：{step}", en: "Stopped at step {n}: {step}" },
   "plan.strip.collapse": { zh: "收起计划", en: "Collapse the plan" },
+  "plan.clear": { zh: "清空计划", en: "Clear plan" },
   "plan.strip.goal": { zh: "目标", en: "Goal" },
   "plan.strip.jump": { zh: "跳到卡片 ↑", en: "Back to the card ↑" },
   "plan.strip.progress": { zh: "计划进度", en: "Plan progress" },

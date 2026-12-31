@@ -489,6 +489,10 @@ export class SsePort extends SseTerminal implements AgentPort {
     return this.get<HostTodo[]>("/todos");
   }
 
+  clearPlan() {
+    return this.post("/todos/clear", {});
+  }
+
   checkpoints() {
     return this.get<Checkpoint[]>("/checkpoints");
   }

@@ -409,6 +409,7 @@ type Status interface {
 	Jobs() []jobs.View
 	EndedJobs() []jobs.View
 	Todos() []evidence.TodoItem
+	ClearPlanTodos() error
 	BrowserTabs() []browser.TabInfo
 	// One browser, one list of tabs: what the window opens the agent can drive,
 	// and what the agent opens the window can show.

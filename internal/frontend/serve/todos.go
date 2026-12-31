@@ -23,3 +23,13 @@ func (s *Server) todos(w http.ResponseWriter, _ *http.Request) {
 	}
 	writeJSON(w, out)
 }
+
+// clearTodos drops the whole plan at the person's request: the kernel records
+// a host-only empty todo list so a reopened session does not bring it back.
+func (s *Server) clearTodos(w http.ResponseWriter, _ *http.Request) {
+	if err := s.ctl().ClearPlanTodos(); err != nil {
+		writeErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, []todoItem{})
+}

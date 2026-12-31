@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { t } from "../i18n";
 import { currentStep, stepDone, stepLabel, type PlanStep } from "../state/session";
 import { onPlanProgressChange, showsPlanProgress } from "../state/prefs";
-import { PlanSteps, stepKeys as planStepKeys, stepOrdinal, useRemovedSteps, type PlanSteerPort } from "./PlanSteps";
+import { PlanSteps, clearPlanSteps, stepKeys as planStepKeys, stepOrdinal, useRemovedSteps, type PlanSteerPort } from "./PlanSteps";
 import type { GoalRuntime } from "../port/session";
 import { goalStatusText, goalStopText, goalTone, goalUsageLine, goalUsageText, workTime } from "./goalusage";
 import { StudioIcon } from "./StudioIcon";
@@ -45,6 +45,7 @@ export function PlanFold({ plan, goal, goalStatus, goalRuntime, shown, running, 
   // The kernel's plan list lags behind a local removal; filter locally so the
   // strip's ordinal, label and step dots agree with the card immediately.
   const visible = plan.filter((_, i) => !removed.has(ids[i]));
+  const visibleKeys = plan.map((_, i) => ids[i]).filter((k) => !removed.has(k));
   const put = () => { refocus.current = true; setOpen(false); };
   useDismiss(open, root, put);
   const yields = visible.length > 0 && (!!cardInView || !!paused);
@@ -138,6 +139,15 @@ export function PlanFold({ plan, goal, goalStatus, goalRuntime, shown, running, 
               <button type="button" className="studio-todo-jump" data-action="plan.jump"
                 onClick={(e) => { e.stopPropagation(); setOpen(false); onJump(); }}>
                 {t("plan.strip.jump")}
+              </button>
+            )}
+            {port?.clearPlan && visible.length > 0 && (
+              <button type="button" className="studio-todo-clear" data-action="plan.clear"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void Promise.resolve(port.clearPlan!()).then(() => clearPlanSteps(visibleKeys)).catch(() => {});
+                }}>
+                {t("plan.clear")}
               </button>
             )}
             <button type="button" className="studio-todo-close" data-action="plan.collapse" aria-label={t("plan.strip.collapse")} title={t("plan.strip.collapse")}

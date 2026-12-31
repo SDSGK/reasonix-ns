@@ -114,6 +114,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /workspace/prepare/{id}", s.readWorkspacePreparation)
 	mux.HandleFunc("POST /workspace/prepare/{id}/cancel", s.readWorkspacePreparation)
 	mux.HandleFunc("GET /todos", s.todos)
+	mux.HandleFunc("POST /todos/clear", s.clearTodos)
 	mux.HandleFunc("GET /workspace/files", s.workspaceFiles)
 	mux.HandleFunc("GET /workspace/file", s.workspaceFileRead)
 	s.workspacePreviewRoutes(mux)

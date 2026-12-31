@@ -679,7 +679,7 @@ export const ACTIONS: UIAction[] = [
   { id: "deck.processes", kind: "view", target: "none", proof: "interaction" },
   { id: "plan.fold", kind: "view", target: "none", proof: "interaction" },
   { id: "plan.collapse", kind: "view", target: "none", proof: "interaction" },
-  { id: "plan.jump", kind: "navigation", target: "none", proof: "interaction" },
+  { id: "plan.jump", kind: "navigation", target: "none", proof: "interaction" }, { id: "plan.clear", kind: "view", target: "none", proof: "interaction" },
   { id: "tool-approval.mode", kind: "kernel-mutation", target: "none", proof: "authority-effect" },
   // The one permission choice that takes the sandbox down with it, so it asks
   // before it does rather than after.

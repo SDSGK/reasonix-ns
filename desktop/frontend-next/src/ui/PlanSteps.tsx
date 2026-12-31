@@ -10,6 +10,8 @@ import { StudioIcon } from "./StudioIcon";
  *  to this shape both before and after that widening. */
 export interface PlanSteerPort {
   steer(text: string, opts?: { origin?: "host" }): Promise<unknown>;
+  /** Drops the whole plan in the kernel so a reopened session keeps it gone. */
+  clearPlan?(): Promise<unknown>;
 }
 
 // Keyed by text, not index: todo_write rewrites the whole list every call, and
@@ -78,6 +80,18 @@ export function removePlanStep(key: string, text: string, port?: PlanSteerPort):
   pendingPort = port;
   if (pendingTimer !== null) clearTimeout(pendingTimer);
   pendingTimer = setTimeout(flushRemovalNotice, REMOVE_NOTICE_MS);
+}
+
+/** Hide every step at once when the person clears the plan. Both plan views
+ *  drop the rows immediately; the kernel clear is the caller's job. */
+export function clearPlanSteps(keys: readonly string[]): void {
+  if (keys.length === 0) return;
+  let changed = false;
+  const next = new Set(removed);
+  for (const key of keys) if (!next.has(key)) { next.add(key); changed = true; }
+  if (!changed) return;
+  removed = next;
+  for (const fn of listeners) fn();
 }
 
 /** Test seam: clear local removals between cases. */

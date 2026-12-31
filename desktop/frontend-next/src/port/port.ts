@@ -577,8 +577,8 @@ export interface AgentPort extends RunningWorkPort, MemoryHoldPort, WorkspacePre
   balance(): Promise<WalletReading | null>;
   history(): Promise<HistoryMessage[]>;
   historyPage?(cursor?: string): Promise<import("./session").HistoryPage>;
-  // The plan panel renders this canonical task list without reconstructing it.
-  todos(): Promise<HostTodo[]>;
+  // The plan panel renders this canonical task list; clearPlan empties it in the kernel.
+  todos(): Promise<HostTodo[]>; clearPlan?(): Promise<void>;
   // One entry per user turn, oldest first. files is how many the writer tools
   // touched that turn — zero is normal and means there is nothing to restore.
   checkpoints(): Promise<Checkpoint[]>;
