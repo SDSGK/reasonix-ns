@@ -7,6 +7,7 @@ import { DiffView } from "./cards/DiffView";
 import { RollingNumber } from "./RollingNumber";
 import type { Item } from "../state/session";
 import { opensTurn } from "./blocks";
+import { listenAction } from "./listen";
 
 // One file a turn delivered. The last delivery of a path wins: an earlier edit
 // of the same file is superseded by the later call's final state, so the list
@@ -93,8 +94,7 @@ export function TurnDeliveries({ items, running = false, frozen = false, onOpenD
         setViewing("");
       }
     };
-    document.addEventListener("pointerdown", onDown);
-    return () => document.removeEventListener("pointerdown", onDown);
+    return listenAction(document, "pointerdown", { action: "layer.dismiss", listener: (e) => onDown(e as PointerEvent) });
   }, [open]);
   // The plan strip's height varies with its progress bar, font scale and
   // wording; a fixed 40px offset leaves a seam or overlaps it. Measure the

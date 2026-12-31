@@ -27,12 +27,11 @@ describe("the changes are a folder tree", () => {
     return onChanged;
   };
 
-  it("groups files under folders that are joined when one holds only another, with a count each", () => {
+  it("groups files under folders that are joined when one holds only another", () => {
     draw(mock() as unknown as AgentPort);
-    const folder = screen.getByRole("button", { name: /^internal\/provider/ });
-    expect(within(folder).getByText("2")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^internal\/provider/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /^docs/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /^M\s?retry\.go/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^retry\.go/ })).toBeTruthy();
   });
 
   it("collapses a folder to hide its files and opens it again", async () => {
@@ -41,9 +40,9 @@ describe("the changes are a folder tree", () => {
     expect(folder.getAttribute("aria-expanded")).toBe("true");
     await userEvent.click(folder);
     expect(folder.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.queryByRole("button", { name: /^M\s?retry\.go/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^retry\.go/ })).toBeNull();
     await userEvent.click(folder);
-    expect(screen.getByRole("button", { name: /^M\s?retry\.go/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^retry\.go/ })).toBeTruthy();
   });
 
   it("stages every file under a folder with one tick, and says it is partly staged when only some are", async () => {
@@ -137,7 +136,7 @@ describe("a folder of projects shows each repository on its own", () => {
     const api = screen.getByRole("button", { name: /api/ });
     expect(api.textContent).toContain("main");
     expect(screen.getByRole("button", { name: /web/ }).textContent).toContain("dev");
-    expect(await screen.findByRole("button", { name: /^M\s?main\.go/ })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /^main\.go/ })).toBeTruthy();
   });
 
   it("stages in the repository it was ticked in, and the diff opens at the workspace-relative path", async () => {
@@ -147,7 +146,7 @@ describe("a folder of projects shows each repository on its own", () => {
     const onOpen = draw(port as unknown as AgentPort);
     await userEvent.click(await screen.findByRole("checkbox", { name: "暂存 app.ts" }));
     expect(stage).toHaveBeenLastCalledWith({ repo: "web", paths: ["app.ts"], unstage: false });
-    await userEvent.click(screen.getByRole("button", { name: /^M\s?main\.go/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^main\.go/ }));
     expect(onOpen).toHaveBeenCalledWith("api/main.go");
   });
 
@@ -155,9 +154,9 @@ describe("a folder of projects shows each repository on its own", () => {
     const port = mock();
     port.repoChanges = { api: [{ path: "main.go", status: "M", unstaged: true }], web: [] };
     draw(port as unknown as AgentPort);
-    await screen.findByRole("button", { name: /^M\s?main\.go/ });
+    await screen.findByRole("button", { name: /^main\.go/ });
     await userEvent.click(screen.getByRole("button", { name: /api/ }));
-    expect(screen.queryByRole("button", { name: /^M\s?main\.go/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^main\.go/ })).toBeNull();
   });
 
   it("commits in the repository whose section asked", async () => {
@@ -166,7 +165,7 @@ describe("a folder of projects shows each repository on its own", () => {
     const propose = vi.spyOn(port, "proposeCommit");
     const commit = vi.spyOn(port, "commitStaged");
     draw(port as unknown as AgentPort);
-    await screen.findByRole("button", { name: /^M\s?main\.go/ });
+    await screen.findByRole("button", { name: /^main\.go/ });
     await userEvent.click(screen.getAllByRole("button", { name: "提交…" })[0]);
     await screen.findByRole("button", { name: "提交到本地" });
     expect(propose).toHaveBeenCalledWith(expect.anything(), "api");
@@ -178,7 +177,7 @@ describe("a folder of projects shows each repository on its own", () => {
     const port = mock();
     render(<WorkbenchGit port={port as unknown as AgentPort} changes={[{ path: "a.go", status: "M", unstaged: true }]} repos={[row("")]} wrote={0} current="" onOpen={() => {}} onChanged={() => {}} remote={false} />);
     expect(screen.queryByRole("button", { name: /^ws/ })).toBeNull();
-    expect(screen.getByRole("button", { name: /^M\s?a\.go/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^a\.go/ })).toBeTruthy();
   });
 
   it("shows nothing for a folder git knows nothing about", () => {

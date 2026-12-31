@@ -54,7 +54,7 @@ describe("the repositories are listed once, not after every tool call", () => {
     expect(result.current.repos).toHaveLength(1);
     expect(result.current.repos[0].dir).toBe("");
     render(<WorkbenchGit port={port as unknown as AgentPort} changes={[{ path: "a.go", status: "M", unstaged: true }]} repos={result.current.repos} wrote={0} current="" onOpen={() => {}} onChanged={() => {}} remote={false} />);
-    expect(screen.getByRole("button", { name: /^M\s?a\.go/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^a\.go/ })).toBeTruthy();
   });
 
   it("does not take a refusal for a missing route: it says why, keeps the changes shown, and can try again", async () => {
@@ -65,7 +65,7 @@ describe("the repositories are listed once, not after every tool call", () => {
     expect(result.current.failure).toContain("无法列出");
     render(<WorkbenchGit port={port as unknown as AgentPort} changes={[{ path: "a.go", status: "M", unstaged: true }]} repos={result.current.repos} failure={result.current.failure} onRetry={result.current.retry} wrote={0} current="" onOpen={() => {}} onChanged={() => {}} remote={false} />);
     expect(screen.getByRole("alert").textContent).toContain("无法列出");
-    expect(screen.getByRole("button", { name: /^M\s?a\.go/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^a\.go/ })).toBeTruthy();
     gitRepos.mockResolvedValue({ repos: [row("")], truncated: false });
     await userEvent.click(screen.getByRole("button", { name: "重新读取" }));
     await flush();
