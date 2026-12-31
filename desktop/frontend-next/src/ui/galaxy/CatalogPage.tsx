@@ -207,13 +207,6 @@ export function CatalogPage({ projects, onLaunch, onRecall, onOpenDetail, onOpen
 
       <section className="studio-galaxy-panel" aria-label={t("目录工具栏")}>
         <div className="studio-galaxy-row">
-          <label className="studio-galaxy-search">
-            <span aria-hidden="true">⌕</span>
-            <input className="studio-galaxy-input" type="search" value={search}
-              placeholder={t("搜索名称、id、端口、备注或目录…")} aria-label={t("搜索项目")}
-              onChange={(e) => setSearch(e.target.value)} />
-            {search && <button className="studio-galaxy-btn studio-galaxy-icon-btn" data-small="true" onClick={() => setSearch("")} aria-label={t("清空搜索")}>×</button>}
-          </label>
           <div className="studio-galaxy-row" role="group" aria-label={t("分组视图")}>
             <button className="studio-galaxy-chip" aria-pressed={groupMode === "folder"} onClick={() => setGroupMode("folder")}>{t("按文件夹")}</button>
             <button className="studio-galaxy-chip" aria-pressed={groupMode === "type"} onClick={() => setGroupMode("type")}>{t("按类型")}</button>
@@ -248,6 +241,16 @@ export function CatalogPage({ projects, onLaunch, onRecall, onOpenDetail, onOpen
               {s.label}<span className="studio-galaxy-count">{statusCounts[s.id]}</span>
             </button>
           ))}
+        </div>
+
+        <div className="studio-galaxy-row" style={{ marginTop: "var(--sp-4)" }}>
+          <label className="studio-galaxy-catalog-search">
+            <span aria-hidden="true">⌕</span>
+            <input className="studio-galaxy-input" type="search" value={search}
+              placeholder={t("搜索名称、id、端口、备注或目录…")} aria-label={t("搜索项目")}
+              onChange={(e) => setSearch(e.target.value)} />
+            {search && <button className="studio-galaxy-btn studio-galaxy-icon-btn" data-small="true" onClick={() => setSearch("")} aria-label={t("清空搜索")}>×</button>}
+          </label>
         </div>
       </section>
 

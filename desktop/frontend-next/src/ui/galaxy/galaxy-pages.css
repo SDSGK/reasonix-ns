@@ -125,14 +125,14 @@
   outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
-.studio-galaxy-search {
+.studio-galaxy-catalog-search {
   display: flex;
   align-items: center;
   gap: var(--sp-3);
   flex: 1 1 260px;
   min-width: 180px;
 }
-.studio-galaxy-search .studio-galaxy-input { flex: 1; min-width: 0; }
+.studio-galaxy-catalog-search .studio-galaxy-input { flex: 1; min-width: 0; }
 
 .studio-galaxy-pill {
   display: inline-flex;

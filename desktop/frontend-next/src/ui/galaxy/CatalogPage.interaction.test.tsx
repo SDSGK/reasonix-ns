@@ -119,6 +119,16 @@ describe("catalog running-on-top sort", () => {
     expect(rowOrder().at(-1)).toBe("epsilon");
   });
 
+  it("places the search field inside the query conditions below the status filters", () => {
+    setup();
+    const toolbar = document.querySelector(".studio-galaxy-panel")!;
+    const search = screen.getByLabelText("搜索项目");
+    expect(toolbar.contains(search)).toBe(true);
+    expect(document.querySelector(".studio-galaxy-search")).toBeNull();
+    const statusGroup = screen.getByRole("group", { name: "状态筛选" });
+    expect(statusGroup.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("keeps search, filters and scroll position while reordering on status changes", () => {
     const { view } = setup([alpha, stoppedBeta, gamma, delta, epsilon, zeta]);
     const search = screen.getByLabelText("搜索项目") as HTMLInputElement;
