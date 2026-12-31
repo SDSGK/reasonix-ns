@@ -193,7 +193,8 @@ describe("automation surface", () => {
     fireEvent.click(screen.getByRole("tab", { name: "模板" }));
     const css = import.meta.glob("./automation.css", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
     expect(css["./automation.css"]).toMatch(/\.automation-templates \{[^}]*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/);
-    expect(css["./automation.css"]).toMatch(/\.automation-templates \{[^}]*max-width:\s*640px/);
+    expect(css["./automation.css"]).toMatch(/\.automation-templates \{[^}]*max-width:\s*820px/);
+    expect(css["./automation.css"]).toMatch(/\.automation-templates \{[^}]*margin:\s*0 auto/);
     expect(document.querySelectorAll(".automation-templates li")).toHaveLength(3);
   });
 });
