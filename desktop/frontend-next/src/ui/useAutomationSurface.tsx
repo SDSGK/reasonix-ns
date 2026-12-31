@@ -15,11 +15,11 @@ export function useAutomationSurface(port: AgentPort) {
   return { open, setOpen, show, count, setCount };
 }
 
-export function AutomationSurface({ port, auto, startConversation, openPane, fail }: {
+export function AutomationSurface({ port, auto, startConversation, onOpenPane, fail }: {
   port: AgentPort;
   auto: ReturnType<typeof useAutomationSurface>;
   startConversation: () => Promise<void>;
-  openPane: (req: { root?: string; sessionPath?: string }) => Promise<unknown>;
+  onOpenPane: (req: { root?: string; sessionPath?: string }) => Promise<unknown>;
   fail: (err: unknown) => void;
 }) {
   if (!auto.open) return null;
@@ -29,12 +29,12 @@ export function AutomationSurface({ port, auto, startConversation, openPane, fai
       queueDraftTemplate(AUTOMATION_TEMPLATE_PROMPT);
       // The setup chat runs in the automations folder so an omitted project
       // scope never silently binds the new task to whichever project is open.
-      const openIn = (root?: string) => root ? openPane({ root }) : startConversation();
+      const openIn = (root?: string) => root ? onOpenPane({ root }) : startConversation();
       if (workspace) void openIn(workspace).catch(fail);
       else {
         const resolved = port.automations ? port.automations().then((b) => b.workspace).catch(() => undefined) : Promise.resolve(undefined);
         void resolved.then((root) => openIn(root)).catch(fail);
       }
     }}
-    onOpenSession={(path) => { auto.setOpen(false); void openPane({ sessionPath: path }).catch(fail); }} />;
+    onOpenSession={(path) => { auto.setOpen(false); void onOpenPane({ sessionPath: path }).catch(fail); }} />;
 }

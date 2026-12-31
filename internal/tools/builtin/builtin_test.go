@@ -61,7 +61,7 @@ func TestBuiltinReadOnlyClassification(t *testing.T) {
 	readOnly := map[string]bool{
 		"read_file": true, "ls": true, "glob": true, "grep": true, "code_index": true, "compress": true, "web_fetch": true,
 		"write_file": false, "edit_file": false, "multi_edit": false, "move_file": false, "bash": false,
-		"automation_manage": false,
+		"automation_manage": false, "quick_command_manage": false,
 	}
 	for name, want := range readOnly {
 		tl, ok := tool.LookupBuiltin(name)

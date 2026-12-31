@@ -44,6 +44,7 @@
     "notebook_edit",
     "open_projects",
     "present_files",
+    "quick_command_manage",
     "read_file",
     "read_mcp_resource",
     "read_only_skill",

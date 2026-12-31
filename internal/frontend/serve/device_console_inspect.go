@@ -154,6 +154,7 @@ type consoleConfigPort interface {
 // here so the model can read them as launch reference.
 type consoleQuickCommandsPort interface {
 	SaveQuickCommands(cmds map[string][]console.QuickCommand) error
+	LoadQuickCommands() (map[string][]console.QuickCommand, error)
 }
 
 // consoleWorkspaceRootsPort exposes the workspace list the desktop syncs so
@@ -186,6 +187,29 @@ func (c *ConsoleRoutes) putWorkspaceRoots(w http.ResponseWriter, r *http.Request
 	writeJSON(w, struct {
 		OK bool `json:"ok"`
 	}{OK: true})
+}
+
+// getQuickCommands returns the quick-command table so the desktop window can
+// pick up commands the model created or edited through quick_command_manage.
+// Window-only read, like the write.
+func (c *ConsoleRoutes) getQuickCommands(w http.ResponseWriter, r *http.Request) {
+	if !c.requireRuntime(w) {
+		return
+	}
+	port, ok := c.runtime.(consoleQuickCommandsPort)
+	if !ok || consoleAccessOf(r).DeviceID != "" {
+		refuse(w, http.StatusNotFound, codeDeviceHostOnly, "quick commands are window-only", nil)
+		return
+	}
+	cmds, err := port.LoadQuickCommands()
+	if err != nil {
+		refuse(w, http.StatusBadRequest, codeConsoleActionFail, err.Error(), nil)
+		return
+	}
+	if cmds == nil {
+		cmds = map[string][]console.QuickCommand{}
+	}
+	writeJSON(w, cmds)
 }
 
 // putQuickCommands receives the browser's quick-command table (keyed by

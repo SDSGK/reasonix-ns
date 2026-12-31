@@ -22,9 +22,10 @@ type QuickCommandStep struct {
 
 // QuickCommand is a named, ordered sequence of instructions for one project.
 type QuickCommand struct {
-	ID    string             `json:"id"`
-	Name  string             `json:"name"`
-	Steps []QuickCommandStep `json:"steps"`
+	ID         string             `json:"id"`
+	Name       string             `json:"name"`
+	Steps      []QuickCommandStep `json:"steps"`
+	TerminalID string             `json:"terminalId,omitempty"`
 }
 
 // QuickCommandsPath is where the synced quick-command table lives.

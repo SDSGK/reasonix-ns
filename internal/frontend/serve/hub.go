@@ -91,6 +91,9 @@ type Hub struct {
 	// galaxyBackend is the same console runtime the routes use: the galaxy
 	// tool reaches the project store and launch path through it.
 	galaxyBackend tool.GalaxyBackend
+	// quickCommands is that same console runtime's quick-command store, for
+	// the quick_command_manage tool in every workspace it opens.
+	quickCommands tool.QuickCommandBackend
 }
 
 // approvalStance is the Ask/Auto/YOLO posture the frontend is in, held by the
@@ -220,6 +223,7 @@ func NewHub(opts HubOptions) *Hub {
 	}
 	consoleRuntime := newKernelConsoleRuntime()
 	backend, _ := consoleRuntime.(tool.GalaxyBackend)
+	quick, _ := consoleRuntime.(tool.QuickCommandBackend)
 	return &Hub{
 		notes:         notes,
 		runtimes:      map[string]*Runtime{},
@@ -231,6 +235,7 @@ func NewHub(opts HubOptions) *Hub {
 		muxes:         newEventMuxes(),
 		console:       NewConsoleRoutes(consoleRuntime, ""),
 		galaxyBackend: backend,
+		quickCommands: quick,
 	}
 }
 
@@ -248,6 +253,7 @@ func (h *Hub) share(srv *Server) {
 	srv.surface = h.surface()
 	srv.skillNotices = &h.skillNotices
 	srv.galaxyBackend = h.galaxyBackend
+	srv.quickCommands = h.quickCommands
 }
 
 // Adopt takes over a runtime the host assembled before the hub existed — the
@@ -382,6 +388,7 @@ func (h *Hub) openBound(ctx context.Context, req OpenRequest, inherited *agentco
 			ProviderResolver:         h.opts.ProviderResolver,
 			CleanupPendingReconciler: BackgroundCleanupReconciler,
 			GalaxyBackend:            h.galaxyBackend,
+			QuickCommands:            h.quickCommands,
 			NewConversation:          strings.TrimSpace(req.SessionPath) == "",
 		}
 		if inherited != nil {

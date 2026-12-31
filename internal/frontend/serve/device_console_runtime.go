@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"reasonix/internal/contract/config"
+	"reasonix/internal/contract/tool"
 	"reasonix/internal/frontend/console"
 )
 
@@ -16,6 +17,9 @@ import (
 type kernelConsoleRuntime struct {
 	store *console.Store
 	root  string
+	// quickMu serialises read-modify-write of the quick-command table between
+	// the window's whole-table sync and the model's per-workspace edits.
+	quickMu sync.Mutex
 	// workspaceDirs maps a workspace star's id back to its directory for
 	// log/metric/start actions. Guarded because InspectDirs rewrites it
 	// concurrently while the window polls directories.
@@ -519,12 +523,59 @@ func (k *kernelConsoleRuntime) DetectType(dir string) (console.ProjectType, cons
 // SaveQuickCommands mirrors the desktop's quick commands into the console
 // store so the model can read them as launch reference. Window-only write.
 func (k *kernelConsoleRuntime) SaveQuickCommands(cmds map[string][]console.QuickCommand) error {
+	k.quickMu.Lock()
+	defer k.quickMu.Unlock()
 	return k.store.SaveQuickCommands(cmds)
 }
 
 // LoadQuickCommands returns the synced quick commands, keyed by workspace root.
 func (k *kernelConsoleRuntime) LoadQuickCommands() (map[string][]console.QuickCommand, error) {
+	k.quickMu.Lock()
+	defer k.quickMu.Unlock()
 	return k.store.LoadQuickCommands()
+}
+
+// QuickCommandList returns one workspace's saved quick commands.
+func (k *kernelConsoleRuntime) QuickCommandList(root string) ([]tool.QuickCommandSpec, error) {
+	k.quickMu.Lock()
+	defer k.quickMu.Unlock()
+	table, err := k.store.LoadQuickCommands()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]tool.QuickCommandSpec, 0, len(table[root]))
+	for _, cmd := range table[root] {
+		steps := make([]tool.QuickCommandStepSpec, 0, len(cmd.Steps))
+		for _, st := range cmd.Steps {
+			steps = append(steps, tool.QuickCommandStepSpec{ID: st.ID, Command: st.Command, WaitPort: st.WaitPort, TimeoutMs: st.TimeoutMs, OnTimeout: st.OnTimeout})
+		}
+		out = append(out, tool.QuickCommandSpec{ID: cmd.ID, Name: cmd.Name, Steps: steps, TerminalID: cmd.TerminalID})
+	}
+	return out, nil
+}
+
+// QuickCommandSave replaces one workspace's saved quick commands, leaving the
+// other workspaces' entries in the shared table untouched.
+func (k *kernelConsoleRuntime) QuickCommandSave(root string, cmds []tool.QuickCommandSpec) error {
+	k.quickMu.Lock()
+	defer k.quickMu.Unlock()
+	table, err := k.store.LoadQuickCommands()
+	if err != nil {
+		return err
+	}
+	if table == nil {
+		table = map[string][]console.QuickCommand{}
+	}
+	converted := make([]console.QuickCommand, 0, len(cmds))
+	for _, cmd := range cmds {
+		steps := make([]console.QuickCommandStep, 0, len(cmd.Steps))
+		for _, st := range cmd.Steps {
+			steps = append(steps, console.QuickCommandStep{ID: st.ID, Command: st.Command, WaitPort: st.WaitPort, TimeoutMs: st.TimeoutMs, OnTimeout: st.OnTimeout})
+		}
+		converted = append(converted, console.QuickCommand{ID: cmd.ID, Name: cmd.Name, Steps: steps, TerminalID: cmd.TerminalID})
+	}
+	table[root] = converted
+	return k.store.SaveQuickCommands(table)
 }
 
 // SaveWorkspaceRoots mirrors the desktop's workspace list into the console

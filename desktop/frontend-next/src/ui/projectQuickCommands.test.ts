@@ -41,4 +41,15 @@ describe("the project quick-command store", () => {
     expect(hits).toBe(1);
     stop();
   });
+
+  it("replaces the whole table from a server sync and notifies subscribers", () => {
+    quickCommands.save("/proj/a", [cmd("local")]);
+    let hits = 0;
+    const stop = quickCommands.subscribe(() => { hits += 1; });
+    quickCommands.replaceAll({ "/proj/a": [cmd("from model")], "/proj/b": "garbage" });
+    stop();
+    expect(quickCommands.of("/proj/a").map((c) => c.name)).toEqual(["from model"]);
+    expect(quickCommands.of("/proj/b")).toEqual([]);
+    expect(hits).toBe(1);
+  });
 });

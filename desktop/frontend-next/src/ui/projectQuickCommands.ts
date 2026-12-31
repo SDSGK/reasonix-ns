@@ -28,6 +28,8 @@ export interface QuickCommandStore {
   all(): Record<string, QuickCommand[]>;
   of(root: string): QuickCommand[];
   save(root: string, list: QuickCommand[]): void;
+  /** Replaces the whole table from a server sync (model edits); local cache follows. */
+  replaceAll(table: Record<string, unknown>): void;
   subscribe(listener: () => void): () => void;
 }
 
@@ -67,6 +69,21 @@ class LocalQuickCommandStore implements QuickCommandStore {
 
   save(root: string, list: QuickCommand[]) {
     const next = { ...this.load(), [root]: list };
+    this.table = next;
+    try {
+      localStorage.setItem(KEY, JSON.stringify(next));
+      this.raw = localStorage.getItem(KEY);
+    } catch {
+      this.raw = JSON.stringify(next);
+    }
+    this.listeners.forEach((listener) => listener());
+  }
+
+  replaceAll(input: Record<string, unknown>) {
+    const next: Record<string, QuickCommand[]> = {};
+    for (const [root, value] of Object.entries(input ?? {})) {
+      if (Array.isArray(value)) next[root] = value.filter(isQuickCommand);
+    }
     this.table = next;
     try {
       localStorage.setItem(KEY, JSON.stringify(next));

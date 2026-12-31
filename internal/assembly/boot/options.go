@@ -180,6 +180,9 @@ type Options struct {
 	// GalaxyBackend is the console-backed storage and launch path the galaxy
 	// tool reaches through the controller. Nil leaves the tool unavailable.
 	GalaxyBackend tool.GalaxyBackend
+	// QuickCommands is the console-backed quick-command store the
+	// quick_command_manage tool edits for this workspace.
+	QuickCommands tool.QuickCommandBackend
 	// BrowserSession is the agent's browser and the tabs it has open; Rebuild
 	// reuses old's so a model switch does not close them.
 	BrowserSession *browser.Session

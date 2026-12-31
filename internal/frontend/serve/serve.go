@@ -1,8 +1,7 @@
 // Package serve exposes a control.Controller over HTTP: the typed event stream
 // as Server-Sent Events, and the commands as small JSON POST endpoints. It is a
-// second frontend alongside the chat TUI — proof that the controller is
-// transport-agnostic, and the basis for a browser/desktop client. One server
-// drives one session; multiple browser tabs share it.
+// second frontend alongside the chat TUI, transport-agnostic and the basis for a
+// browser/desktop client. One server drives one session; multiple tabs share it.
 package serve
 
 import (
@@ -95,8 +94,9 @@ type Server struct {
 	// siblings lists the other local panes open on the same workspace, set by
 	// the hub; nil for a server outside one.
 	siblings func(self *Server) []*Server
-	// galaxyBackend is the hub-owned console runtime the galaxy tool uses.
+	// galaxyBackend and quickCommands back the galaxy and quick_command_manage tools.
 	galaxyBackend tool.GalaxyBackend
+	quickCommands tool.QuickCommandBackend
 	// resolver is what every rebuild of this pane resolves models through, set
 	// by the hub. Nil leaves boot reading this machine's own config.
 	resolver provider.Resolver

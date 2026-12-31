@@ -216,7 +216,7 @@ func (k *kernelConsoleRuntime) GalaxyStart(ctx context.Context, id, script strin
 // GalaxyQuickCommands returns the quick commands the desktop synced, flattened
 // to name + step commands as reference for the model. It never runs them.
 func (k *kernelConsoleRuntime) GalaxyQuickCommands() ([]tool.GalaxyQuickCommand, error) {
-	table, err := k.store.LoadQuickCommands()
+	table, err := k.LoadQuickCommands()
 	if err != nil {
 		return nil, err
 	}

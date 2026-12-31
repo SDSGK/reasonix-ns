@@ -19,7 +19,7 @@ import { Nav } from "./Nav";
 import { GalaxyView } from "./galaxy/GalaxyView"; import { AutomationSurface, useAutomationSurface } from "./useAutomationSurface";
 import { swapping } from "./swap";
 import { SseConsolePort } from "../port/console";
-import { quickCommands } from "./projectQuickCommands";
+import { useQuickCommandSync } from "./useQuickCommandSync";
 import { useTreeWindow, type TreePaging } from "./treewindow";
 import { useNavRail } from "./navrail";
 import { feedbackEntryTab } from "./feedbackentry";
@@ -160,14 +160,7 @@ export function App({ hub }: { hub: HubPort }) {
   const [galaxyRunning, setGalaxyRunning] = useState(0);
   const [galaxyFocusRequest, setGalaxyFocusRequest] = useState<{ id: string; nonce: number } | null>(null);
   const consolePort = useMemo(() => new SseConsolePort(), []);
-  // Mirror the browser-local quick commands into the console store so the
-  // model can read them (galaxy op=quick_list) as a hint for launching. The
-  // localStorage copy stays authoritative; sync failures are silent.
-  useEffect(() => {
-    const sync = () => void consolePort.syncQuickCommands(quickCommands.all() as unknown as Record<string, unknown>).catch(() => {});
-    sync();
-    return quickCommands.subscribe(sync);
-  }, [consolePort]);
+  useQuickCommandSync(consolePort);
   // Sync the workspace roots so the model's galaxy op=list includes workspace
   // stars (which are not in the console scan) alongside scanned projects.
   useEffect(() => {
@@ -850,7 +843,7 @@ export function App({ hub }: { hub: HubPort }) {
             )}
           </div>
 
-          {!activePaneShown && bar}<AutomationSurface port={activePort ?? machinePort} auto={auto} startConversation={startConversation} openPane={openPane} fail={fail} />
+          {!activePaneShown && bar}<AutomationSurface port={activePort ?? machinePort} auto={auto} startConversation={startConversation} onOpenPane={openPane} fail={fail} />
         </div>
 
       </div>

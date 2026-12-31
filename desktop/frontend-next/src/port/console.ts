@@ -37,6 +37,7 @@ export interface ConsolePort {
   getProjectConfig(id: string): Promise<Record<string, unknown>>;
   saveProjectConfig(id: string, config: Record<string, unknown>): Promise<void>;
   syncQuickCommands(commands: Record<string, unknown>): Promise<void>;
+  quickCommands(): Promise<Record<string, unknown>>;
   syncWorkspaceRoots(roots: string[]): Promise<void>;
   detectToolchain(): Promise<Toolchain>;
   subscribeEvents(cb: (event: ConsoleEvent) => void): () => void;
@@ -198,6 +199,10 @@ export class SseConsolePort implements ConsolePort {
 
   async syncQuickCommands(commands: Record<string, unknown>): Promise<void> {
     await this.put(`${this.base}/quick-commands`, commands);
+  }
+
+  async quickCommands(): Promise<Record<string, unknown>> {
+    return await this.get<Record<string, unknown>>(`${this.base}/quick-commands`);
   }
 
   async syncWorkspaceRoots(roots: string[]): Promise<void> {

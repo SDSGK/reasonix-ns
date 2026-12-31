@@ -20,7 +20,7 @@ function setup() {
   const auto = { open: true, setOpen: vi.fn(), show: vi.fn(), count: 0, setCount: vi.fn() };
   const openPane = vi.fn(async () => ({}));
   const startConversation = vi.fn(async () => {});
-  render(<AutomationSurface port={port} auto={auto} startConversation={startConversation} openPane={openPane} fail={vi.fn()} />);
+  render(<AutomationSurface port={port} auto={auto} startConversation={startConversation} onOpenPane={openPane} fail={vi.fn()} />);
   return { auto, openPane, startConversation };
 }
 
