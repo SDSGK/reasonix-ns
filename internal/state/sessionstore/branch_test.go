@@ -358,3 +358,14 @@ func TestSessionModelRoundTripPreservesActivity(t *testing.T) {
 		t.Fatalf("model write refreshed activity: before=%s after=%s", meta.UpdatedAt, updated.UpdatedAt)
 	}
 }
+
+func TestSetSessionApprovalModeRecordsThePosture(t *testing.T) {
+	path := filepath.Join(testenv.TempDir(t), "session.jsonl")
+	if err := SetSessionApprovalMode(path, "yolo"); err != nil {
+		t.Fatal(err)
+	}
+	meta, ok, err := LoadBranchMeta(path)
+	if err != nil || !ok || meta.ToolApprovalMode != "yolo" {
+		t.Fatalf("meta=%+v ok=%v err=%v, want yolo recorded", meta, ok, err)
+	}
+}

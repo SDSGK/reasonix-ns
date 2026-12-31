@@ -264,6 +264,9 @@ export class MockBoundary extends MockShell {
       time: task.time ?? "09:00", scope: task.scope ?? "", permission: task.permission ?? "yolo",
       unattended: task.unattended ?? "default-first", enabled: true, createdAt: Date.now() };
   }
+  async updateAutomation(id: string, task: Partial<AutomationTask>): Promise<AutomationTask> {
+    return { ...(await this.createAutomation(task)), id };
+  }
   async automationAction(): Promise<AutomationBoard> { return this.automations(); }
   async schedules(): Promise<ScheduleBoard> {
     return structuredClone(this.scheduled);

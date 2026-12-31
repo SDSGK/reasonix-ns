@@ -316,7 +316,7 @@ export interface AgentPort extends RunningWorkPort, MemoryHoldPort, WorkspacePre
   createSchedule(draft: ScheduleDraft, confirm: string): Promise<ScheduleView>;
   scheduleAction(id: string, verb: "pause" | "resume" | "renew" | "delete"): Promise<ScheduleBoard>;
   setSchedulesPaused(paused: boolean): Promise<ScheduleBoard>;
-  scheduleResult(triggerId: string): Promise<ScheduleResultView>; automations(): Promise<AutomationBoard>; createAutomation(task: Partial<AutomationTask>): Promise<AutomationTask>; automationAction(id: string, verb: "toggle" | "delete" | "run", enabled?: boolean): Promise<AutomationBoard>;
+  scheduleResult(triggerId: string): Promise<ScheduleResultView>; automations(): Promise<AutomationBoard>; createAutomation(task: Partial<AutomationTask>): Promise<AutomationTask>; updateAutomation(id: string, task: Partial<AutomationTask>): Promise<AutomationTask>; automationAction(id: string, verb: "toggle" | "delete" | "run", enabled?: boolean): Promise<AutomationBoard>;
   peers(): Promise<PeersState>;
   sendPeerMessage(to: string, text: string): Promise<PeerReceipt>;
   resolvePeerMessage(id: string, approve: boolean, remember?: PeerRemember): Promise<void>;

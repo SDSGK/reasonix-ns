@@ -674,6 +674,15 @@ func SetBranchModelPreserveUpdated(sessionPath, model string) error {
 	return saveBranchMeta(sessionPath, meta, false)
 }
 
+// SetSessionApprovalMode records the posture a headless run used, so opening
+// the conversation later reports that posture for the pane.
+func SetSessionApprovalMode(sessionPath, mode string) error {
+	return UpdateBranchMeta(sessionPath, false, func(m *BranchMeta) error {
+		m.ToolApprovalMode = strings.TrimSpace(mode)
+		return nil
+	})
+}
+
 // UpdateSessionMeta refreshes the listing-only sidecar fields (model, preview,
 // user-turn count) the sidebar and pickers read without decoding the .jsonl.
 // markActivity bumps UpdatedAt (the autosave path passes true on a real turn);

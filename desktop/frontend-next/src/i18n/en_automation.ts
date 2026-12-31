@@ -1,6 +1,7 @@
 export const EN_AUTOMATION: Record<string, string> = {
   "按计划自动启动 Agent 工作，并集中查看每次执行结果。": "Start Agent work on a schedule and review every run in one place.",
   "新建自动化": "New automation",
+  "编辑自动化": "Edit automation",
   "模板": "Templates",
   "执行记录": "Execution history",
   "仅一次": "Once",

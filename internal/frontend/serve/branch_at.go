@@ -47,6 +47,19 @@ func refuseBranchAt(w http.ResponseWriter, err error) {
 	}
 }
 
+// sessionApprovalMode returns the posture a session opens in: the one recorded
+// on the session itself (an automation run keeps its task's permission), or
+// the window's shared posture when none is recorded.
+func sessionApprovalMode(path, fallback string) string {
+	meta, ok, err := sessionstore.LoadBranchMeta(path)
+	if err == nil && ok {
+		if mode, valid := control.ParseToolApprovalMode(meta.ToolApprovalMode); valid {
+			return mode
+		}
+	}
+	return fallback
+}
+
 // Only explicit branches with saved source settings inherit those settings.
 // Recovery copies and ordinary sessions keep their existing opening behavior.
 func branchSettings(path string) (*sessionstore.BranchMeta, error) {

@@ -26,6 +26,35 @@ func TestDefaultWorkspaceCreatesTheAutomationsFolder(t *testing.T) {
 	}
 }
 
+func TestStoreEditReplacesEditableFieldsAndKeepsHistory(t *testing.T) {
+	s := &Store{path: filepath.Join(testenv.TempDir(t), "automation.json")}
+	task, err := s.Add(Task{Name: "old", Prompt: "do", Repeat: "daily", Time: "09:00", Scope: "/work/a", Permission: PermFull, Unattended: AutoFirst})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Add(task); err != nil {
+		t.Fatal(err)
+	}
+	ex := s.StartExecution(task)
+	s.FinishExecution(ex.ID, "succeeded", "ok", "/sessions/x.jsonl")
+	edited, err := s.Edit(task.ID, Task{Name: "new", Prompt: "do more", Repeat: "once", Time: "13:00", AtUnix: 1798700000, Scope: "", Permission: PermAsk, Unattended: AutoStop})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if edited.ID != task.ID || edited.RunCount != 1 || edited.LastRunAt.IsZero() {
+		t.Errorf("identity/history changed: %+v", edited)
+	}
+	if edited.Name != "new" || edited.Prompt != "do more" || edited.Repeat != "once" || edited.Time != "13:00" || edited.AtUnix != 1798700000 || edited.Scope != "" || edited.Permission != PermAsk || edited.Unattended != AutoStop {
+		t.Errorf("edited task = %+v", edited)
+	}
+	if _, err := s.Edit("auto-missing", Task{Name: "x", Prompt: "y"}); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("Edit missing = %v, want os.ErrNotExist", err)
+	}
+	if _, err := s.Edit(task.ID, Task{Name: "x", Prompt: "y", Repeat: "monthly"}); err == nil {
+		t.Error("Edit accepted an invalid repeat")
+	}
+}
+
 func TestStoreAddResolvesNextOnceTimeAndValidates(t *testing.T) {
 	s := &Store{path: filepath.Join(testenv.TempDir(t), "automation.json")}
 	before := time.Now()

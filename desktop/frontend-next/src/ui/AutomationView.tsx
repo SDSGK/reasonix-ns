@@ -40,6 +40,12 @@ const blankForm = () => ({
 
 const folderName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() || path;
 
+const ACCEPTANCE_MARK = "\n\n验收标准：\n";
+const splitPrompt = (text: string) => {
+  const at = text.lastIndexOf(ACCEPTANCE_MARK);
+  return at >= 0 ? { prompt: text.slice(0, at), acceptance: text.slice(at + ACCEPTANCE_MARK.length) } : { prompt: text, acceptance: "" };
+};
+
 const TASK_STATES: Record<AutomationRunState, { icon: StudioIconName; label: string }> = {
   done: { icon: "success", label: "已完成" },
   paused: { icon: "pause", label: "暂停" },
@@ -75,6 +81,7 @@ export function AutomationView({ port, onCreateWithModel, onClose, onCount, onOp
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState(blankForm);
+  const [editing, setEditing] = useState<string | null>(null);
   const dlg = useRef<HTMLDialogElement>(null);
   const drag = useRef<{ x: number; y: number; dx: number; dy: number } | null>(null);
 
@@ -121,7 +128,22 @@ export function AutomationView({ port, onCreateWithModel, onClose, onCount, onOp
     });
   }, [port]);
 
-  const create = async () => {
+  const openNew = () => { setForm(blankForm()); setEditing(null); setOpen(true); };
+  const openEdit = (task: AutomationTask) => {
+    const parts = splitPrompt(task.prompt);
+    setForm({
+      ...blankForm(), name: task.name, prompt: parts.prompt, acceptance: parts.acceptance,
+      repeat: task.repeat || "daily", time: task.time || "09:00",
+      atLocal: task.repeat === "once" && task.atUnix ? localDateTime(task.atUnix) : localDateTime(),
+      scope: task.scope || "", group: task.group || "", permission: task.permission || "yolo",
+      unattended: task.unattended || "default-first",
+    });
+    setEditing(task.id);
+    setOpen(true);
+  };
+  const closeDialog = () => { setOpen(false); setEditing(null); };
+
+  const submit = async () => {
     if (!form.name.trim() || !form.prompt.trim()) {
       setError(t("请填写任务名称和提示词"));
       return;
@@ -133,8 +155,10 @@ export function AutomationView({ port, onCreateWithModel, onClose, onCount, onOp
       const atUnix = form.repeat === "once" ? Math.floor(new Date(atLocal).getTime() / 1000) : undefined;
       const criteria = acceptance.trim();
       const prompt = criteria ? `${form.prompt.trim()}\n\n验收标准：\n${criteria}` : form.prompt;
-      await port.createAutomation({ ...rest, prompt, ...(atUnix && Number.isFinite(atUnix) ? { atUnix } : {}) });
-      setOpen(false);
+      const payload = { ...rest, prompt, ...(atUnix && Number.isFinite(atUnix) ? { atUnix } : {}) };
+      if (editing) await port.updateAutomation(editing, payload);
+      else await port.createAutomation(payload);
+      closeDialog();
       setForm(blankForm());
       setTab("tasks");
       await refresh();
@@ -159,7 +183,7 @@ export function AutomationView({ port, onCreateWithModel, onClose, onCount, onOp
           <h1>{t("自动化")}</h1>
           <p>{t("按计划自动启动 Agent 工作，并集中查看每次执行结果。")}</p>
         </div>
-        <button type="button" className="automation-new" data-action="automation.new" onClick={() => setOpen(true)}>
+        <button type="button" className="automation-new" data-action="automation.new" onClick={openNew}>
           <StudioIcon name="plus" />{t("新建自动化")}
         </button>
         <button type="button" className="automation-close" data-action="automation.close" aria-label={t("关闭")} title={t("关闭")} onClick={onClose}>
@@ -199,6 +223,7 @@ export function AutomationView({ port, onCreateWithModel, onClose, onCount, onOp
                           <button type="button" disabled={busy} data-action="automation.toggle" title={task.enabled ? t("暂停任务") : t("恢复任务")}
                             onClick={() => void action(task.id, "toggle", !task.enabled)}>{task.enabled ? t("暂停") : t("恢复")}</button>
                         )}
+                        <button type="button" disabled={busy} data-action="automation.edit" onClick={() => openEdit(task)}>{t("common.edit")}</button>
                         <button type="button" disabled={busy} data-action="automation.delete" onClick={() => void action(task.id, "delete")}>{t("common.delete")}</button>
                       </div>
                     </li>
@@ -220,7 +245,7 @@ export function AutomationView({ port, onCreateWithModel, onClose, onCount, onOp
             {TEMPLATES.map((tpl) => (
               <li key={tpl.name}>
                 <div><b>{t(tpl.name)}</b><span>{tpl.prompt}</span></div>
-                <button type="button" data-action="automation.template-use" onClick={() => { setForm({ ...blankForm(), name: t(tpl.name), prompt: tpl.prompt }); setOpen(true); }}>{t("使用模板")}</button>
+                <button type="button" data-action="automation.template-use" onClick={() => { setForm({ ...blankForm(), name: t(tpl.name), prompt: tpl.prompt }); setEditing(null); setOpen(true); }}>{t("使用模板")}</button>
               </li>
             ))}
           </ul>
@@ -250,11 +275,11 @@ export function AutomationView({ port, onCreateWithModel, onClose, onCount, onOp
       </div>
 
       {open && (
-        <dialog ref={dlg} className="session-rename-dialog automation-dialog" aria-label={t("新建自动化")}
-          onCancel={(e) => { e.preventDefault(); setOpen(false); }}>
+        <dialog ref={dlg} className="session-rename-dialog automation-dialog" aria-label={t(editing ? "编辑自动化" : "新建自动化")}
+          onCancel={(e) => { e.preventDefault(); closeDialog(); }}>
           <header data-action-pointerdown="automation.drag" data-action-pointermove="automation.drag" data-action-pointerup="automation.drag"
             onPointerDown={dragStart} onPointerMove={dragMove} onPointerUp={() => { drag.current = null; }}>
-            <h2>{t("新建自动化")}</h2>
+            <h2>{t(editing ? "编辑自动化" : "新建自动化")}</h2>
           </header>
           <input data-action="automation.name" data-testid="automation-name" placeholder={t("输入任务名称")} value={form.name}
             onChange={(e) => setForm({ ...form, name: e.target.value })} />
@@ -303,11 +328,11 @@ export function AutomationView({ port, onCreateWithModel, onClose, onCount, onOp
           </div>
           <footer>
             <button type="button" className="session-rename-auto automation-assist" data-action="automation.assist"
-              onClick={() => { setOpen(false); onCreateWithModel(board?.workspace); }}>
+              onClick={() => { closeDialog(); onCreateWithModel(board?.workspace); }}>
               {t("不知道如何创建？开启对话让 Studio 帮你创建")}
             </button>
-            <button type="button" data-action="automation.cancel" onClick={() => setOpen(false)}>{t("common.cancel")}</button>
-            <button type="button" className="session-rename-save" data-action="automation.submit" disabled={busy} onClick={() => void create()}>{t("创建")}</button>
+            <button type="button" data-action="automation.cancel" onClick={closeDialog}>{t("common.cancel")}</button>
+            <button type="button" className="session-rename-save" data-action="automation.submit" disabled={busy} onClick={() => void submit()}>{t(editing ? "common.save" : "创建")}</button>
           </footer>
         </dialog>
       )}

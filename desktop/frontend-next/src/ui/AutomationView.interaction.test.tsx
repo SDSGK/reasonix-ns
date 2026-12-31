@@ -25,6 +25,7 @@ function draw(board: AutomationBoard = empty) {
     workspaces: vi.fn(async () => ({ current: "/work/app", canSwitch: false, canIsolate: false, recents: [{ path: "/work/app", name: "app" }] })),
     schedules: vi.fn(async () => ({ pausedAll: false, folders: [], policy: { minIntervalMinutes: 60, maxSchedules: 8, globalTokensDay: 1, expiryDays: 30 }, schedules: [], runs: [] })),
     createAutomation: vi.fn(async (task) => ({ ...task, id: "auto-2", enabled: true })),
+    updateAutomation: vi.fn(async (id, task) => ({ ...task, id, enabled: true })),
     automationAction: vi.fn(async () => filled),
   } as unknown as AgentPort;
   const onCreateWithModel = vi.fn();
@@ -79,6 +80,8 @@ describe("automation surface", () => {
     expect(rules).toMatch(/\.automation-dialog select \{[^}]*text-align:\s*center/);
     expect(rules).toMatch(/\.automation-dialog select \{[^}]*appearance:\s*none/);
     expect(rules).toMatch(/::-webkit-calendar-picker-indicator[\s\S]*?position:\s*absolute/);
+    expect(rules).toMatch(/\.automation-dialog input, \.automation-dialog select \{[^}]*height:\s*36px/);
+    expect(rules).toMatch(/\.automation-dialog input\[type="time"\],[\s\S]*?height:\s*36px/);
     expect(rules).toMatch(/color-scheme:\s*dark;/);
     expect(rules).toMatch(/\.automation-dialog header \{ cursor:\s*move/);
     fireEvent.change(screen.getByTestId("automation-repeat"), { target: { value: "once" } });
@@ -117,6 +120,29 @@ describe("automation surface", () => {
     } finally {
       resetProjectAlias("/work/app");
     }
+  });
+
+  it("edits a task and keeps the acceptance criteria split from its prompt", async () => {
+    const board: AutomationBoard = {
+      ...filled,
+      tasks: [{ ...filled.tasks[0]!, prompt: "检查构建\n\n验收标准：\n全部通过" }],
+    };
+    const { port } = draw(board);
+    await screen.findByText("夜间构建");
+    fireEvent.click(document.querySelector('[data-action="automation.edit"]') as HTMLButtonElement);
+    expect(screen.getByRole("dialog", { name: "编辑自动化" })).toBeTruthy();
+    expect((screen.getByTestId("automation-name") as HTMLInputElement).value).toBe("夜间构建");
+    expect((screen.getByTestId("automation-prompt") as HTMLTextAreaElement).value).toBe("检查构建");
+    expect((screen.getByTestId("automation-acceptance") as HTMLInputElement).value).toBe("全部通过");
+    expect((screen.getByTestId("automation-scope") as HTMLSelectElement).value).toBe("/work/app");
+    expect(screen.getByRole("button", { name: "保存" })).toBeTruthy();
+    fireEvent.change(screen.getByTestId("automation-name"), { target: { value: "改后巡检" } });
+    fireEvent.change(screen.getByTestId("automation-acceptance"), { target: { value: "服务在线" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await vi.waitFor(() => expect(port.updateAutomation).toHaveBeenCalledWith("auto-1", expect.objectContaining({
+      name: "改后巡检", prompt: "检查构建\n\n验收标准：\n服务在线", scope: "/work/app", repeat: "daily", time: "23:00",
+    })));
+    expect(port.createAutomation).not.toHaveBeenCalled();
   });
 
   it("lists execution history and opens the run's own conversation", async () => {

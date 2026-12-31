@@ -106,6 +106,9 @@ export class SseBoundary extends SseShell {
   createAutomation(task: Partial<AutomationTask>) {
     return this.post0<AutomationTask>("/automations", task);
   }
+  updateAutomation(id: string, task: Partial<AutomationTask>) {
+    return this.post0<AutomationTask>(`/automations/${encodeURIComponent(id)}/update`, task);
+  }
   automationAction(id: string, verb: "toggle" | "delete" | "run", enabled?: boolean) {
     return this.post0<AutomationBoard>(`/automations/${encodeURIComponent(id)}/${verb}`, enabled === undefined ? {} : { enabled });
   }

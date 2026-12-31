@@ -415,9 +415,8 @@ func (h *Hub) openBound(ctx context.Context, req OpenRequest, inherited *agentco
 		h.opts.Grant(srv)
 	}
 	srv.stance = h.stance
-	// Ask/Auto/YOLO is a posture the user set on the window, not a per-session
-	// default, so a pane opened later starts where the others already are.
-	if mode := h.stance.get(); mode != "" {
+	// A session's recorded posture wins; otherwise the window's shared one applies.
+	if mode := sessionApprovalMode(req.SessionPath, h.stance.get()); mode != "" {
 		built.Controller.SetToolApprovalMode(mode)
 	}
 	// Own the session file for as long as this pane lives, so a second pane —

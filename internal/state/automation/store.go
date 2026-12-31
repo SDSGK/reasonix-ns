@@ -129,10 +129,11 @@ func (s *Store) List() ([]Task, []Execution, error) {
 	return tasks, runs, nil
 }
 
-// Add stores one new task with defaults applied. A once task with no AtUnix
-// takes the next local occurrence of its clock time.
-func (s *Store) Add(t Task) (Task, error) {
-	if t.Name == "" || t.Prompt == "" {
+// normalizeTask applies the defaults and validates the fields Add and Edit
+// share. A once task with no AtUnix takes the next local occurrence of its
+// clock time; other repeats do not keep a stale one-off timestamp.
+func normalizeTask(t Task) (Task, error) {
+	if strings.TrimSpace(t.Name) == "" || strings.TrimSpace(t.Prompt) == "" {
 		return Task{}, fmt.Errorf("automation: name and prompt are required")
 	}
 	if t.Permission != PermAsk {
@@ -156,13 +157,27 @@ func (s *Store) Add(t Task) (Task, error) {
 	if !ok {
 		return Task{}, fmt.Errorf("automation: time must be HH:MM in 24-hour local time, got %q", t.Time)
 	}
-	if t.Repeat == "once" && t.AtUnix == 0 {
-		now := time.Now()
-		at := time.Date(now.Year(), now.Month(), now.Day(), h, m, 0, 0, now.Location())
-		if !at.After(now) {
-			at = at.AddDate(0, 0, 1)
+	if t.Repeat == "once" {
+		if t.AtUnix == 0 {
+			now := time.Now()
+			at := time.Date(now.Year(), now.Month(), now.Day(), h, m, 0, 0, now.Location())
+			if !at.After(now) {
+				at = at.AddDate(0, 0, 1)
+			}
+			t.AtUnix = at.Unix()
 		}
-		t.AtUnix = at.Unix()
+	} else {
+		t.AtUnix = 0
+	}
+	return t, nil
+}
+
+// Add stores one new task with defaults applied. A once task with no AtUnix
+// takes the next local occurrence of its clock time.
+func (s *Store) Add(t Task) (Task, error) {
+	var err error
+	if t, err = normalizeTask(t); err != nil {
+		return Task{}, err
 	}
 	t.ID = fmt.Sprintf("auto-%d", time.Now().UnixNano())
 	t.Enabled = true
@@ -177,6 +192,36 @@ func (s *Store) Add(t Task) (Task, error) {
 		return Task{}, err
 	}
 	return t, nil
+}
+
+// Edit replaces a task's editable fields, keeping its identity and run
+// history. The fields are validated exactly as they are when the task is added.
+func (s *Store) Edit(id string, next Task) (Task, error) {
+	next, err := normalizeTask(next)
+	if err != nil {
+		return Task{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.load(); err != nil {
+		return Task{}, err
+	}
+	for i := range s.st.Tasks {
+		t := &s.st.Tasks[i]
+		if t.ID != id {
+			continue
+		}
+		t.Name, t.Prompt, t.Repeat, t.Time, t.AtUnix = next.Name, next.Prompt, next.Repeat, next.Time, next.AtUnix
+		t.Scope, t.Permission, t.Unattended = next.Scope, next.Permission, next.Unattended
+		if next.Group != "" {
+			t.Group = next.Group
+		}
+		if err := s.save(); err != nil {
+			return Task{}, err
+		}
+		return *t, nil
+	}
+	return Task{}, os.ErrNotExist
 }
 
 // Update changes one task's fields; an empty patch leaves it untouched.
