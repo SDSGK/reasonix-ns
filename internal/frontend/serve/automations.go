@@ -24,7 +24,8 @@ func (s *Server) automations(w http.ResponseWriter, r *http.Request) {
 		saveFailed(w, http.StatusInternalServerError, "automation.read_failed", err)
 		return
 	}
-	writeJSON(w, map[string]any{"tasks": tasks, "executions": runs, "count": len(tasks)})
+	workspace, _ := automation.DefaultWorkspace()
+	writeJSON(w, map[string]any{"tasks": tasks, "executions": runs, "count": len(tasks), "workspace": workspace})
 }
 
 func (s *Server) createAutomation(w http.ResponseWriter, r *http.Request) {

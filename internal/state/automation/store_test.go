@@ -10,6 +10,22 @@ import (
 	"reasonix/internal/base/testenv"
 )
 
+func TestDefaultWorkspaceCreatesTheAutomationsFolder(t *testing.T) {
+	home := testenv.TempDir(t)
+	t.Setenv("REASONIX_HOME", home)
+	got, err := DefaultWorkspace()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(home, "automations")
+	if got != want {
+		t.Fatalf("DefaultWorkspace = %q, want %q", got, want)
+	}
+	if info, err := os.Stat(got); err != nil || !info.IsDir() {
+		t.Fatalf("automations folder was not created: %v", err)
+	}
+}
+
 func TestStoreAddResolvesNextOnceTimeAndValidates(t *testing.T) {
 	s := &Store{path: filepath.Join(testenv.TempDir(t), "automation.json")}
 	before := time.Now()

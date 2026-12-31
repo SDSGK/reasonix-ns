@@ -17,9 +17,9 @@ func init() { tool.RegisterBuiltin(automationManage{}) }
 
 // automationManage lets the model manage the user's scheduled automations
 // through the same store the Studio automation API uses. workDir is the
-// session's workspace: a task created without an explicit scope is bound to it,
-// and a relative scope resolves against it. state is only set by tests; the
-// zero value shares the process-wide store the scheduler ticks.
+// session's workspace: a relative scope resolves against it, while an omitted
+// scope uses the automations folder rather than whichever project is open.
+// state is only set by tests; the zero value shares the scheduler's store.
 type automationManage struct {
 	workDir string
 	state   *automation.Store
@@ -28,7 +28,7 @@ type automationManage struct {
 func (automationManage) Name() string { return "automation_manage" }
 
 func (automationManage) Description() string {
-	return "Manage the user's scheduled automation tasks (unattended Studio conversations). op=list lists tasks with their ids and settings; op=create adds a task from name, prompt (what to do and how to know it is done), repeat once|hourly|daily|weekly (default daily), time HH:MM local (default 09:00; for once, the next occurrence), optional scope workspace path (default the current workspace), permission yolo|ask (default yolo) and unattended default-first|stop (default default-first); op=toggle pauses (enabled=false) or resumes (true) a task by id; op=delete removes a task by id and keeps its history. Tasks run only inside their scope and stop on high-risk decisions; ask the user when a required detail is unclear."
+	return "Manage the user's scheduled automation tasks (unattended Studio runs). op=list lists tasks with their ids and settings; op=create adds a task from name, prompt (what to do and how to know it is done), repeat once|hourly|daily|weekly (default daily), time HH:MM local (default 09:00; for once, the next occurrence), optional scope workspace path (default the automations folder), permission yolo|ask (default yolo) and unattended default-first|stop (default default-first); op=toggle pauses (enabled=false) or resumes (true) a task by id; op=delete removes a task by id and keeps its history. Tasks run only inside their scope and stop on high-risk decisions; ask the user when a required detail is unclear."
 }
 
 func (automationManage) Schema() json.RawMessage {
@@ -40,7 +40,7 @@ func (automationManage) Schema() json.RawMessage {
 "prompt":{"type":"string","description":"What the run should do and its completion criteria, for op=create."},
 "repeat":{"type":"string","enum":["once","hourly","daily","weekly"],"description":"Schedule for op=create; default daily."},
 "time":{"type":"string","description":"Local 24-hour HH:MM for op=create; default 09:00."},
-"scope":{"type":"string","description":"Existing workspace directory for op=create; default the current workspace."},
+"scope":{"type":"string","description":"Existing workspace directory for op=create; default the automations folder."},
 "permission":{"type":"string","enum":["yolo","ask"],"description":"Run permission for op=create; default yolo."},
 "unattended":{"type":"string","enum":["default-first","stop"],"description":"Decision policy for op=create; default default-first."}
 },"required":["op"],"additionalProperties":false}`)
@@ -138,9 +138,9 @@ func (t automationManage) Execute(_ context.Context, args json.RawMessage) (stri
 	return "", errors.New("automation_manage: op must be one of list, create, toggle or delete")
 }
 
-// create validates the create arguments and binds the task to the session
-// workspace (or an explicit existing directory). The unattended policy stays
-// an explicit field so a task always carries its stop condition.
+// create validates the create arguments and binds the task to an explicit
+// existing directory or the automations folder. The unattended policy stays an
+// explicit field so a task always carries its stop condition.
 func (t automationManage) create(name, prompt, repeat, clock, scope, permission, unattended string) (automation.Task, error) {
 	name, prompt = strings.TrimSpace(name), strings.TrimSpace(prompt)
 	if name == "" || prompt == "" {
@@ -162,11 +162,12 @@ func (t automationManage) create(name, prompt, repeat, clock, scope, permission,
 	default:
 		return automation.Task{}, fmt.Errorf("automation_manage: unattended must be default-first or stop, got %q", unattended)
 	}
-	scope = t.resolveScope(scope)
-	if scope != "" {
-		if info, err := os.Stat(scope); err != nil || !info.IsDir() {
-			return automation.Task{}, fmt.Errorf("automation_manage: scope %q is not an existing directory", scope)
-		}
+	scope, err := t.resolveScope(scope)
+	if err != nil {
+		return automation.Task{}, err
+	}
+	if info, err := os.Stat(scope); err != nil || !info.IsDir() {
+		return automation.Task{}, fmt.Errorf("automation_manage: scope %q is not an existing directory", scope)
 	}
 	return automation.Task{
 		Name:       name,
@@ -180,20 +181,20 @@ func (t automationManage) create(name, prompt, repeat, clock, scope, permission,
 }
 
 // resolveScope turns the optional scope into a workspace root: empty means the
-// session's own workspace, and a relative path resolves against it so the task
-// stays anchored to a real project directory.
-func (t automationManage) resolveScope(scope string) string {
+// automations folder under the state root (never the project the chat happens
+// to sit in), and a relative path resolves against the session workspace so
+// the task stays anchored to a real project directory.
+func (t automationManage) resolveScope(scope string) (string, error) {
 	scope = strings.TrimSpace(scope)
 	if scope == "" {
-		scope = t.workDir
-	} else {
-		scope = resolveIn(t.workDir, scope)
+		return automation.DefaultWorkspace()
 	}
+	scope = resolveIn(t.workDir, scope)
 	if scope == "" {
-		return ""
+		return "", errors.New("automation_manage: scope is empty")
 	}
 	if abs, err := filepath.Abs(scope); err == nil {
 		scope = abs
 	}
-	return scope
+	return scope, nil
 }

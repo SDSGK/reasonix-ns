@@ -8,9 +8,10 @@ import type { AutomationBoard } from "../port/automation";
 
 afterEach(cleanup);
 
-const empty: AutomationBoard = { tasks: [], executions: [], count: 0 };
+const empty: AutomationBoard = { tasks: [], executions: [], count: 0, workspace: "/home/me/automations" };
 const filled: AutomationBoard = {
   count: 1,
+  workspace: "/home/me/automations",
   tasks: [{ id: "auto-1", name: "夜间构建", prompt: "检查构建", repeat: "daily", time: "23:00", scope: "/work/app",
     permission: "yolo", unattended: "default-first", enabled: true, createdAt: 1_790_000_000_000, runCount: 2 }],
   executions: [{ id: "run-1", taskId: "auto-1", taskName: "夜间构建", status: "succeeded",
@@ -27,8 +28,9 @@ function draw(board: AutomationBoard = empty) {
   } as unknown as AgentPort;
   const onCreateWithModel = vi.fn();
   const onOpenSession = vi.fn();
-  render(<AutomationView port={port} onCreateWithModel={onCreateWithModel} onOpenSession={onOpenSession} />);
-  return { port, onCreateWithModel, onOpenSession };
+  const onClose = vi.fn();
+  render(<AutomationView port={port} onCreateWithModel={onCreateWithModel} onClose={onClose} onOpenSession={onOpenSession} />);
+  return { port, onCreateWithModel, onOpenSession, onClose };
 }
 
 describe("automation surface", () => {
@@ -40,6 +42,19 @@ describe("automation surface", () => {
     fireEvent.click(screen.getByRole("button", { name: "新建自动化" }));
     fireEvent.click(document.querySelector(".automation-dialog footer .session-rename-auto") as HTMLButtonElement);
     expect(onCreateWithModel).toHaveBeenCalledTimes(1);
+    expect(onCreateWithModel).toHaveBeenCalledWith("/home/me/automations");
+  });
+
+  it("closes from its own button and lets the left navigation stay visible", async () => {
+    const { onClose } = draw();
+    await screen.findByText(/还没有自动化/);
+    const close = document.querySelector<HTMLButtonElement>('[data-action="automation.close"]')!;
+    expect(close.getAttribute("aria-label")).toBe("关闭");
+    fireEvent.click(close);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    const css = import.meta.glob("./automation.css", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+    expect(css["./automation.css"]).toMatch(/\.automation-view \{[^}]*position:\s*absolute/);
+    expect(css["./automation.css"]).not.toMatch(/\.automation-view \{[^}]*position:\s*fixed/);
   });
 
   it("creates a task with full access outside the sandbox by default", async () => {
@@ -47,7 +62,10 @@ describe("automation surface", () => {
     fireEvent.click(screen.getByRole("button", { name: "新建自动化" }));
     const perm = screen.getByTestId("automation-permission") as HTMLSelectElement;
     expect(perm.value).toBe("yolo");
-    expect((screen.getByTestId("automation-scope") as HTMLSelectElement).tagName).toBe("SELECT");
+    const scope = screen.getByTestId("automation-scope") as HTMLSelectElement;
+    expect(scope.tagName).toBe("SELECT");
+    expect(scope.value).toBe("");
+    expect(scope.options[scope.selectedIndex].textContent).toBe("自动化目录（默认）");
     expect((screen.getByTestId("automation-prompt") as HTMLTextAreaElement).className).toContain("compose");
     expect(document.querySelector(".automation-dialog footer .session-rename-auto")?.textContent).toContain("不知道如何创建");
     expect(document.querySelector(".automation-dialog .automation-note")).toBeNull();

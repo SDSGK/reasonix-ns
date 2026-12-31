@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"reasonix/internal/assembly/boot"
-	"reasonix/internal/contract/config"
 	"reasonix/internal/frontend/clisession"
 	"reasonix/internal/session/control"
 	"reasonix/internal/state/automation"
@@ -16,6 +15,15 @@ import (
 // tree that desktop and phone both read.
 type AutoRunner struct{ Store *automation.Store }
 
+// runWorkspace is where a triggered task runs: its explicit scope, or the
+// automations folder under the state root when no project was chosen.
+func runWorkspace(t automation.Task) (string, error) {
+	if t.Scope != "" {
+		return t.Scope, nil
+	}
+	return automation.DefaultWorkspace()
+}
+
 func (r *AutoRunner) Run(ctx context.Context, t automation.Task) {
 	ex := r.Store.StartExecution(t)
 	status, summary, path := "failed", "", ""
@@ -25,9 +33,10 @@ func (r *AutoRunner) Run(ctx context.Context, t automation.Task) {
 		}
 		r.Store.FinishExecution(ex.ID, status, summary, path)
 	}()
-	ws := t.Scope
-	if ws == "" {
-		ws = config.RootsForHome("").Home()
+	ws, err := runWorkspace(t)
+	if err != nil {
+		summary = err.Error()
+		return
 	}
 	collector := &automation.Collector{}
 	opts := boot.Options{

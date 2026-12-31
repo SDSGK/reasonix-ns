@@ -313,6 +313,16 @@ func (r Roots) ScheduleDir() string {
 	return filepath.Join(dir, "schedules")
 }
 
+// AutomationDir is the workspace automations use when a task names no project:
+// a folder of their own under the state root, never inside a project tree.
+func (r Roots) AutomationDir() string {
+	dir := r.userSupportDir()
+	if strings.TrimSpace(dir) == "" {
+		return ""
+	}
+	return filepath.Join(dir, "automations")
+}
+
 // SandboxDir holds the Windows sandbox's record of the folders it has granted. It
 // is the user's, under the state root, and never inside a project.
 func (r Roots) SandboxDir() string {

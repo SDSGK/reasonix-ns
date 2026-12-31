@@ -13,11 +13,13 @@ import (
 	"reasonix/internal/state/automation"
 )
 
-func automationToolForTest(t *testing.T) (automationManage, *automation.Store, string) {
+func automationToolForTest(t *testing.T) (automationManage, *automation.Store, string, string) {
 	t.Helper()
+	home := testenv.TempDir(t)
+	t.Setenv("REASONIX_HOME", home)
 	workDir := testenv.TempDir(t)
 	store := automation.NewStoreAt(testenv.TempDir(t))
-	return automationManage{workDir: workDir, state: store}, store, workDir
+	return automationManage{workDir: workDir, state: store}, store, workDir, filepath.Join(home, "automations")
 }
 
 func decodeTask(t *testing.T, out string) automation.Task {
@@ -29,8 +31,8 @@ func decodeTask(t *testing.T, out string) automation.Task {
 	return task
 }
 
-func TestAutomationManageCreateDefaultsToCurrentWorkspace(t *testing.T) {
-	tl, store, workDir := automationToolForTest(t)
+func TestAutomationManageCreateDefaultsToAutomationsFolder(t *testing.T) {
+	tl, store, workDir, autoDir := automationToolForTest(t)
 	out := runTool(t, tl, map[string]any{"op": "create", "name": "每日检查", "prompt": "检查构建并汇报"})
 	task := decodeTask(t, out)
 	if task.ID == "" || !task.Enabled {
@@ -39,8 +41,11 @@ func TestAutomationManageCreateDefaultsToCurrentWorkspace(t *testing.T) {
 	if task.Repeat != "daily" || task.Time != "09:00" {
 		t.Errorf("defaults repeat=%q time=%q, want daily 09:00", task.Repeat, task.Time)
 	}
-	if task.Scope != workDir {
-		t.Errorf("scope = %q, want the bound workspace %q", task.Scope, workDir)
+	if task.Scope != autoDir {
+		t.Errorf("scope = %q, want the automations folder %q (never the project %q)", task.Scope, autoDir, workDir)
+	}
+	if info, err := os.Stat(task.Scope); err != nil || !info.IsDir() {
+		t.Errorf("default automations folder was not created: %v", err)
 	}
 	if task.Permission != automation.PermFull || task.Unattended != automation.AutoFirst {
 		t.Errorf("permission=%q unattended=%q, want %q/%q", task.Permission, task.Unattended, automation.PermFull, automation.AutoFirst)
@@ -52,7 +57,7 @@ func TestAutomationManageCreateDefaultsToCurrentWorkspace(t *testing.T) {
 }
 
 func TestAutomationManageCreateHonorsExplicitFields(t *testing.T) {
-	tl, _, workDir := automationToolForTest(t)
+	tl, _, workDir, _ := automationToolForTest(t)
 	other := testenv.TempDir(t)
 	out := runTool(t, tl, map[string]any{
 		"op": "create", "name": "夜检", "prompt": "跑测试", "repeat": "weekly", "time": "23:30",
@@ -79,7 +84,7 @@ func TestAutomationManageCreateHonorsExplicitFields(t *testing.T) {
 }
 
 func TestAutomationManageOnceTakesNextClockOccurrence(t *testing.T) {
-	tl, _, _ := automationToolForTest(t)
+	tl, _, _, _ := automationToolForTest(t)
 	before := time.Now()
 	task := decodeTask(t, runTool(t, tl, map[string]any{
 		"op": "create", "name": "一次性", "prompt": "只跑一次", "repeat": "once", "time": "09:00",
@@ -97,7 +102,7 @@ func TestAutomationManageOnceTakesNextClockOccurrence(t *testing.T) {
 }
 
 func TestAutomationManageListToggleDeleteUseSharedStore(t *testing.T) {
-	tl, store, workDir := automationToolForTest(t)
+	tl, store, workDir, _ := automationToolForTest(t)
 	// A task added through the store API (what the Studio HTTP handlers call)
 	// is visible to the tool, and the tool's changes are visible back.
 	direct, err := store.Add(automation.Task{Name: "来自界面", Prompt: "巡检", Repeat: "hourly", Time: "10:00", Scope: workDir})
@@ -137,7 +142,7 @@ func TestAutomationManageListToggleDeleteUseSharedStore(t *testing.T) {
 }
 
 func TestAutomationManageRejectsBadArgs(t *testing.T) {
-	tl, store, _ := automationToolForTest(t)
+	tl, store, _, _ := automationToolForTest(t)
 	cases := []struct {
 		name string
 		args map[string]any

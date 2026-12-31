@@ -371,7 +371,7 @@ export function App({ hub }: { hub: HubPort }) {
     setWelcomed(true);
     void activePort?.markWelcomed().catch(() => {});
   }, [activePort]);
-  const machinePort = useMemo(() => hub.machinePort(), [hub]);
+  const machinePort = useMemo(() => hub.machinePort(), [hub]); const auto = useAutomationSurface(activePort ?? machinePort); const closeAutomation = useCallback(() => auto.setOpen(false), [auto]);
   // The rail badge counts in-orbit projects even while the galaxy is closed.
   // A failed read keeps the last count rather than flashing zero. Count both
   // console projects and path-launched workspaces, which live in different APIs.
@@ -465,7 +465,7 @@ export function App({ hub }: { hub: HubPort }) {
   // Settings is the next layer over the whole screen and had entry but no exit: it
   // simply vanished on unmount. A view transition can animate out an element that
   // is absent from the new state, so the tree need not stay mounted.
-  const showPrefs = useCallback((sec?: string) => setSettings(sec ?? true), []);
+  const showPrefs = useCallback((sec?: string) => { closeAutomation(); setSettings(sec ?? true); }, [closeAutomation]);
   // The host book is edited in settings and read by the sidebar, and nothing
   // else would tell it a machine was added: an idle host reports no change to
   // poll for, so a folder added there stayed invisible until the next launch.
@@ -477,10 +477,7 @@ export function App({ hub }: { hub: HubPort }) {
   // The galaxy is a full-screen trade: the conversation fades out, the star
   // chart fades in; going back reverses it. swapping() drives both directions
   // through the same view transition, keyed by "galaxy".
-  const openGalaxy = useCallback(() => {
-    hidePrefs();
-    swapping(() => setGalaxyOpen(true), "galaxy");
-  }, [hidePrefs]);
+  const openGalaxy = useCallback(() => { closeAutomation(); hidePrefs(); swapping(() => setGalaxyOpen(true), "galaxy"); }, [closeAutomation, hidePrefs]);
   const closeGalaxy = useCallback(() => swapping(() => setGalaxyOpen(false), "galaxy"), []);
   const onGalaxyFocus = useCallback((id: string) => {
     hidePrefs();
@@ -495,10 +492,10 @@ export function App({ hub }: { hub: HubPort }) {
       setError(t("app.open_a_session_first_to"));
       return;
     }
-    hidePrefs();
+    hidePrefs(); closeAutomation();
     if (roomGaveUp("scene")) setRail(false);
     setFilesRequests((requests) => ({ ...requests, [active]: (requests[active] ?? 0) + 1 }));
-  }, [active, panePorts, hidePrefs]);
+  }, [active, panePorts, hidePrefs, closeAutomation]);
 
   const openTerminal = useCallback(() => {
     if (!panePorts.has(active)) return;
@@ -508,9 +505,9 @@ export function App({ hub }: { hub: HubPort }) {
 
   const showView = useCallback((to: PaneView) => {
     if (!panePorts.has(active)) return;
-    hidePrefs();
+    hidePrefs(); closeAutomation();
     setViewRequests((requests) => ({ ...requests, [active]: { to, n: (requests[active]?.n ?? 0) + 1 } }));
-  }, [active, panePorts, hidePrefs]);
+  }, [active, panePorts, hidePrefs, closeAutomation]);
 
   const openPane = useOpenPane({ hub, runtimes, panePorts, active, reportsRef, runsRef, setRuntimes, setActive, setTakeover, reloadPanes: refreshPanes, sw });
 
@@ -529,7 +526,7 @@ export function App({ hub }: { hub: HubPort }) {
 
   const openPeerSession = useCallback((path: string) => void openPane({ sessionPath: path }).catch(fail), [openPane, fail]);
 
-  const openFromSidebar = useSidebarOpen<PaneView>(runtimes, openPane, setActive, setViewRequests, "flow");
+  const openFromSidebar = useSidebarOpen<PaneView>(runtimes, openPane, setActive, setViewRequests, "flow"); const openSidebarSession = useCallback((req: { root?: string; sessionPath?: string }) => { closeAutomation(); return openFromSidebar(req); }, [closeAutomation, openFromSidebar]);
   const openAddedWorkspace = useCallback((workspace: { root: string }) => openPane({ root: workspace.root }), [openPane]);
   const adder = useAddWorkspace(hub, reloadTree, fail, openAddedWorkspace);
   // 每个窗口都有一个根 —— 没选过项目时那是它碰巧启动的地方。两者读起来一样，
@@ -610,7 +607,7 @@ export function App({ hub }: { hub: HubPort }) {
   const { errorBar, note, bar } = useWindowNotices({ error, setError, onReport: reportError, tree, port: machineRt ? machinePort : null, feedbackOpen: feedback !== null });
   const activeWorkspace = tree.find((ws) => !activeRuntime?.host && workspaceContains(ws, activeRuntime?.root)) ?? tree[0];
   const newSessionRoot = activeWorkspace?.root;
-  const startConversation = useNewConversation(active, runtimes, newSessionRoot, openPane, openRemotePane); const auto = useAutomationSurface(activePort ?? machinePort);
+  const startConversation = useNewConversation(active, runtimes, newSessionRoot, openPane, openRemotePane); const startNewConversation = useCallback(() => { closeAutomation(); return startConversation(); }, [closeAutomation, startConversation]);
 
   usePaneForSheets({
     settings: !!settings,
@@ -713,7 +710,7 @@ export function App({ hub }: { hub: HubPort }) {
             onFeedback={() => setFeedback(feedbackEntryTab(feedbackUnread))}
             onNew={() => {
               hidePrefs();
-              void startConversation().catch(fail);
+              void startNewConversation().catch(fail);
             }}
             onGalaxy={openGalaxy}
             galaxyRunning={galaxyRunning}
@@ -747,8 +744,8 @@ export function App({ hub }: { hub: HubPort }) {
           paging={paging}
           adder={adder}
           opening={sw.path}
-          onOpen={openFromSidebar}
-          onNew={startConversation}
+          onOpen={openSidebarSession}
+          onNew={startNewConversation}
           onGalaxy={openGalaxy}
           galaxyRunning={galaxyRunning} onAutomations={() => { hidePrefs(); auto.open ? auto.setOpen(false) : auto.show(); }} automationCount={auto.count}
           onOpenRemote={openRemotePane}
@@ -847,13 +844,13 @@ export function App({ hub }: { hub: HubPort }) {
                 treeRead={treeRead}
                 treeEmpty={tree.length === 0}
                 addBusy={adder.busy}
-                onNew={() => void startConversation().catch(fail)}
+                onNew={() => void startNewConversation().catch(fail)}
                 onAdd={() => adder.add()}
               />
             )}
           </div>
 
-          {!activePaneShown && bar}
+          {!activePaneShown && bar}<AutomationSurface port={activePort ?? machinePort} auto={auto} startConversation={startConversation} openPane={openPane} fail={fail} />
         </div>
 
       </div>
@@ -904,7 +901,7 @@ export function App({ hub }: { hub: HubPort }) {
         </Suspense>
         </Boundary>
       )}
-      <AutomationSurface port={activePort ?? machinePort} auto={auto} startConversation={startConversation} openPane={openPane} fail={fail} />{galaxyOpen && (
+      {galaxyOpen && (
         <GalaxyView
           port={consolePort}
           workspaces={tree.map((w) => ({ root: w.root, name: w.name, workspaceRoots: w.workspaceRoots, extraRoots: w.extraRoots }))}

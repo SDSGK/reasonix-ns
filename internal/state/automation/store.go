@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -30,7 +31,7 @@ type Task struct {
 	Repeat     string    `json:"repeat"` // once, hourly, daily, weekly
 	Time       string    `json:"time"`   // HH:MM in local time
 	AtUnix     int64     `json:"atUnix,omitempty"`
-	Scope      string    `json:"scope"` // workspace root; empty means the current home
+	Scope      string    `json:"scope"` // workspace root; empty means the automation folder
 	Permission string    `json:"permission"`
 	Unattended string    `json:"unattended"`
 	Group      string    `json:"group,omitempty"`
@@ -66,6 +67,19 @@ type Store struct {
 
 func NewStore() *Store {
 	return NewStoreAt(config.RootsForHome("").ScheduleDir())
+}
+
+// DefaultWorkspace is the folder an automation runs in when it names no
+// project scope, created on demand so a runtime always has a real root.
+func DefaultWorkspace() (string, error) {
+	dir := config.RootsForHome("").AutomationDir()
+	if strings.TrimSpace(dir) == "" {
+		return "", fmt.Errorf("automation: the state directory is unknown")
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	return dir, nil
 }
 
 // NewStoreAt opens a store under dir, so tests and callers can keep state out

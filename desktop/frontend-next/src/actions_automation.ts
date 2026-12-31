@@ -2,6 +2,7 @@ import type { UIAction } from "./actions";
 
 export const AUTOMATION_ACTIONS: UIAction[] = [
   { id: "automation.open", kind: "view", target: "none", proof: "interaction" },
+  { id: "automation.close", kind: "view", target: "none", proof: "interaction" },
   { id: "automation.new", kind: "view", target: "none", proof: "interaction" },
   { id: "automation.assist", kind: "view", target: "none", proof: "interaction" },
   { id: "automation.submit", kind: "kernel-mutation", target: "none", proof: "authority-effect" },

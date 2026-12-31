@@ -36,11 +36,13 @@ const blankForm = () => ({
   scope: "", group: "", permission: "yolo", unattended: "default-first",
 });
 
-/** Full-screen automation surface: scheduled unattended conversations, their
- *  templates and the retained execution history. */
-export function AutomationView({ port, onCreateWithModel, onCount, onOpenSession }: {
+/** Automation surface: scheduled unattended conversations, their templates and
+ *  the retained execution history. It sits beside the left navigation instead
+ *  of over it, so the reader can switch back to any conversation or surface. */
+export function AutomationView({ port, onCreateWithModel, onClose, onCount, onOpenSession }: {
   port: AgentPort;
-  onCreateWithModel: () => void;
+  onCreateWithModel: (workspace?: string) => void;
+  onClose: () => void;
   onCount?: (n: number) => void;
   onOpenSession?: (path: string) => void;
 }) {
@@ -127,7 +129,7 @@ export function AutomationView({ port, onCreateWithModel, onCount, onOpenSession
   };
 
   return (
-    <div className="automation-view" role="dialog" aria-label={t("自动化")} aria-modal="true">
+    <div className="automation-view" role="region" aria-label={t("自动化")}>
       <header className="automation-head">
         <div>
           <h1>{t("自动化")}</h1>
@@ -135,6 +137,9 @@ export function AutomationView({ port, onCreateWithModel, onCount, onOpenSession
         </div>
         <button type="button" className="automation-new" data-action="automation.new" onClick={() => setOpen(true)}>
           <StudioIcon name="plus" />{t("新建自动化")}
+        </button>
+        <button type="button" className="automation-close" data-action="automation.close" aria-label={t("关闭")} title={t("关闭")} onClick={onClose}>
+          <StudioIcon name="close" aria-hidden="true" />
         </button>
       </header>
 
@@ -232,7 +237,7 @@ export function AutomationView({ port, onCreateWithModel, onCount, onOpenSession
             )}
             <label>{t("项目范围")}
               <select data-action="automation.scope" data-testid="automation-scope" value={form.scope} onChange={(e) => setForm({ ...form, scope: e.target.value })}>
-                <option value="">{t("当前工作区")}</option>
+                <option value="">{t("自动化目录（默认）")}</option>
                 {projects.map((p) => <option key={p.path} value={p.path}>{p.name}</option>)}
               </select>
             </label>
@@ -253,7 +258,7 @@ export function AutomationView({ port, onCreateWithModel, onCount, onOpenSession
           </div>
           <footer>
             <button type="button" className="session-rename-auto automation-assist" data-action="automation.assist"
-              onClick={() => { setOpen(false); onCreateWithModel(); }}>
+              onClick={() => { setOpen(false); onCreateWithModel(board?.workspace); }}>
               {t("不知道如何创建？开启对话让 Studio 帮你创建")}
             </button>
             <button type="button" data-action="automation.cancel" onClick={() => setOpen(false)}>{t("common.cancel")}</button>
