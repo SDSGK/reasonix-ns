@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import "./testkit";
 import { AutomationView } from "./AutomationView";
+import { resetProjectAlias, setProjectAlias } from "./projectAlias";
 import type { AgentPort } from "../port/port";
 import type { AutomationBoard } from "../port/automation";
 
@@ -75,7 +76,9 @@ describe("automation surface", () => {
     const css = import.meta.glob(["./automation.css", "../styles/session-rename.css"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
     const rules = Object.values(css).join("\n");
     expect(rules).toMatch(/\.automation-dialog::backdrop \{[^}]*backdrop-filter:\s*blur\(/);
-    expect(rules).toMatch(/\.automation-dialog select,[^}]*text-align:\s*center/);
+    expect(rules).toMatch(/\.automation-dialog select \{[^}]*text-align:\s*center/);
+    expect(rules).toMatch(/\.automation-dialog select \{[^}]*appearance:\s*none/);
+    expect(rules).toMatch(/::-webkit-calendar-picker-indicator[\s\S]*?position:\s*absolute/);
     expect(rules).toMatch(/color-scheme:\s*dark;/);
     expect(rules).toMatch(/\.automation-dialog header \{ cursor:\s*move/);
     fireEvent.change(screen.getByTestId("automation-repeat"), { target: { value: "once" } });
@@ -87,6 +90,33 @@ describe("automation surface", () => {
     await vi.waitFor(() => expect(port.createAutomation).toHaveBeenCalledWith(expect.objectContaining({
       name: "每日巡检", prompt: "检查服务状态", permission: "yolo",
     })));
+  });
+
+  it("stores acceptance criteria with the prompt on manual creation", async () => {
+    const { port } = draw();
+    fireEvent.click(screen.getByRole("button", { name: "新建自动化" }));
+    fireEvent.change(screen.getByTestId("automation-name"), { target: { value: "每日巡检" } });
+    fireEvent.change(screen.getByTestId("automation-prompt"), { target: { value: "检查服务状态" } });
+    fireEvent.change(screen.getByTestId("automation-acceptance"), { target: { value: "服务全部在线" } });
+    fireEvent.click(screen.getByRole("button", { name: "创建" }));
+    await vi.waitFor(() => expect(port.createAutomation).toHaveBeenCalledWith(expect.objectContaining({
+      name: "每日巡检", prompt: "检查服务状态\n\n验收标准：\n服务全部在线",
+    })));
+    expect((port.createAutomation as unknown as { mock: { calls: unknown[][] } }).mock.calls[0][0]).not.toHaveProperty("acceptance");
+  });
+
+  it("shows a project alias before its folder name in the scope picker", async () => {
+    setProjectAlias("/work/app", "主项目");
+    try {
+      draw();
+      await screen.findByText(/还没有自动化/);
+      fireEvent.click(screen.getByRole("button", { name: "新建自动化" }));
+      const scope = screen.getByTestId("automation-scope") as HTMLSelectElement;
+      await vi.waitFor(() => expect([...scope.options].some((o) => o.textContent === "主项目")).toBe(true));
+      expect([...scope.options].some((o) => o.textContent === "app")).toBe(false);
+    } finally {
+      resetProjectAlias("/work/app");
+    }
   });
 
   it("lists execution history and opens the run's own conversation", async () => {

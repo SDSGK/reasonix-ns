@@ -84,6 +84,10 @@
   font: var(--w-reg) var(--fs-lead)/1.6 var(--ui);
 }
 .automation-dialog textarea.automation-prompt::placeholder { color: var(--ghost); }
+.automation-acceptance {
+  display: flex; flex-direction: column; gap: 5px; margin-top: 12px;
+  color: var(--muted); font-size: var(--fs-micro);
+}
 .automation-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
 .automation-fields label { display: flex; flex-direction: column; gap: 5px; color: var(--muted); font-size: var(--fs-micro); }
 .automation-dialog footer { display: flex; align-items: center; gap: 10px; margin-top: 20px; }
@@ -95,11 +99,35 @@
 .automation-dialog::backdrop { background: rgb(0 0 0 / .48); backdrop-filter: blur(8px); }
 .automation-dialog { color-scheme: dark; }
 .automation-dialog header { cursor: move; user-select: none; touch-action: none; }
-.automation-dialog select,
-.automation-dialog input[type="time"],
-.automation-dialog input[type="datetime-local"] {
+/* Native select text ignores text-align on some engines and keeps the arrow
+   inside the content box, so draw the chevron as a background and give the
+   padding back symmetrically: the value is centred the same everywhere. */
+.automation-dialog select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding: 0 30px;
   color-scheme: dark;
   text-align: center;
   text-align-last: center;
   font-size: var(--fs-ui, 14px);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%239aa0aa' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 4.5 3 3 3-3'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 11px center;
+  background-size: 12px 12px;
+}
+.automation-dialog select option { text-align: center; }
+.automation-dialog input[type="time"],
+.automation-dialog input[type="datetime-local"] {
+  position: relative;
+  padding: 0 32px;
+  color-scheme: dark;
+  text-align: center;
+  text-align-last: center;
+  font-size: var(--fs-ui, 14px);
+}
+.automation-dialog input[type="time"]::-webkit-calendar-picker-indicator,
+.automation-dialog input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+  position: absolute;
+  right: 10px;
+  margin: 0;
 }

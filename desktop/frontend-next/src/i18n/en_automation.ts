@@ -25,6 +25,8 @@ export const EN_AUTOMATION: Record<string, string> = {
   "选择分组": "Choose a group",
   "项目范围": "Project scope",
   "自动化目录（默认）": "Automations folder (default)",
+  "验收标准": "Acceptance criteria",
+  "怎样算完成（可选）": "What counts as done (optional)",
   "如何获取手机通知？执行对话会自动出现在手机端任务列表中。": "Phone notifications: run conversations appear in the phone task list automatically.",
   "定时任务": "Scheduled tasks",
   "自动化 · {n} 项": "{n} automations",

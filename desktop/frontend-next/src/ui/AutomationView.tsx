@@ -4,6 +4,7 @@ import { reason } from "../i18n/kernel";
 import type { AgentPort } from "../port/port";
 import type { AutomationBoard, AutomationTask } from "../port/automation";
 import { StudioIcon } from "./StudioIcon";
+import { useProjectAliases } from "./projectAlias";
 import "./automation.css";
 
 type Tab = "tasks" | "templates" | "runs";
@@ -32,9 +33,11 @@ const localDateTime = (unix?: number) => {
 };
 
 const blankForm = () => ({
-  name: "", prompt: "", repeat: "daily", time: "09:00", atLocal: localDateTime(),
+  name: "", prompt: "", acceptance: "", repeat: "daily", time: "09:00", atLocal: localDateTime(),
   scope: "", group: "", permission: "yolo", unattended: "default-first",
 });
+
+const folderName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() || path;
 
 /** Automation surface: scheduled unattended conversations, their templates and
  *  the retained execution history. It sits beside the left navigation instead
@@ -48,6 +51,7 @@ export function AutomationView({ port, onCreateWithModel, onClose, onCount, onOp
 }) {
   const [board, setBoard] = useState<AutomationBoard | null>(null);
   const [projects, setProjects] = useState<{ path: string; name: string }[]>([]);
+  const aliases = useProjectAliases();
   const [tab, setTab] = useState<Tab>("tasks");
   const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
@@ -94,7 +98,7 @@ export function AutomationView({ port, onCreateWithModel, onClose, onCount, onOp
       const map = new Map<string, string>();
       for (const row of ws?.recents ?? []) map.set(row.path, row.name);
       for (const f of sched?.folders ?? []) if (!map.has(f.path)) map.set(f.path, f.name);
-      if (ws?.current && !map.has(ws.current)) map.set(ws.current, ws.current);
+      if (ws?.current && !map.has(ws.current)) map.set(ws.current, folderName(ws.current));
       setProjects([...map].map(([path, name]) => ({ path, name })));
     });
   }, [port]);
@@ -107,9 +111,11 @@ export function AutomationView({ port, onCreateWithModel, onClose, onCount, onOp
     setBusy(true);
     setError("");
     try {
-      const { atLocal, ...rest } = form;
+      const { atLocal, acceptance, ...rest } = form;
       const atUnix = form.repeat === "once" ? Math.floor(new Date(atLocal).getTime() / 1000) : undefined;
-      await port.createAutomation({ ...rest, ...(atUnix && Number.isFinite(atUnix) ? { atUnix } : {}) });
+      const criteria = acceptance.trim();
+      const prompt = criteria ? `${form.prompt.trim()}\n\n验收标准：\n${criteria}` : form.prompt;
+      await port.createAutomation({ ...rest, prompt, ...(atUnix && Number.isFinite(atUnix) ? { atUnix } : {}) });
       setOpen(false);
       setForm(blankForm());
       setTab("tasks");
@@ -220,6 +226,11 @@ export function AutomationView({ port, onCreateWithModel, onClose, onCount, onOp
             onChange={(e) => setForm({ ...form, name: e.target.value })} />
           <textarea className="compose automation-prompt" data-action="automation.prompt" data-testid="automation-prompt" placeholder={t("添加提示词")}
             value={form.prompt} onChange={(e) => setForm({ ...form, prompt: e.target.value })} />
+          <label className="automation-acceptance">
+            {t("验收标准")}
+            <input data-action="automation.acceptance" data-testid="automation-acceptance" placeholder={t("怎样算完成（可选）")} value={form.acceptance}
+              onChange={(e) => setForm({ ...form, acceptance: e.target.value })} />
+          </label>
           <div className="automation-fields">
             <label>{t("重复")}
               <select data-action="automation.repeat" data-testid="automation-repeat" value={form.repeat} onChange={(e) => setForm({ ...form, repeat: e.target.value })}>
@@ -238,7 +249,7 @@ export function AutomationView({ port, onCreateWithModel, onClose, onCount, onOp
             <label>{t("项目范围")}
               <select data-action="automation.scope" data-testid="automation-scope" value={form.scope} onChange={(e) => setForm({ ...form, scope: e.target.value })}>
                 <option value="">{t("自动化目录（默认）")}</option>
-                {projects.map((p) => <option key={p.path} value={p.path}>{p.name}</option>)}
+                {projects.map((p) => <option key={p.path} value={p.path}>{aliases[p.path] || p.name}</option>)}
               </select>
             </label>
           </div>

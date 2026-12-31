@@ -14,6 +14,7 @@ export const AUTOMATION_ACTIONS: UIAction[] = [
   { id: "automation.run-open", kind: "view", target: "entity", proof: "interaction" },
   { id: "automation.name", kind: "view", target: "none", proof: "interaction" },
   { id: "automation.prompt", kind: "view", target: "none", proof: "interaction" },
+  { id: "automation.acceptance", kind: "view", target: "none", proof: "interaction" },
   { id: "automation.repeat", kind: "view", target: "none", proof: "interaction" },
   { id: "automation.time", kind: "view", target: "none", proof: "interaction" },
   { id: "automation.at", kind: "view", target: "none", proof: "interaction" },
