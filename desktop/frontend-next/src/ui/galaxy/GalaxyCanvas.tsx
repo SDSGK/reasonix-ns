@@ -7,7 +7,7 @@ import { HOME_NAMES, ORBIT_FIRST, ORBIT_STEP, allocateHomeSlots, allocateOrbitSl
 import { ORBIT_CORE, ORBIT_GAP, ORB_LIGHT_ANGLE, bakeDomainHaze, clearOrbSpriteCaches, createOrbSpriteCaches, glowSprite, orbSprite, orbStyleOf, paintAura, paintParticles, paintRing, paintTrack } from "./galaxy-orb-sprite";
 import { domainHarmony, domainOf } from "./palette";
 import { FOCUS_ZOOM, ZOOM_FIT_CAP, ZOOM_MIN, anchorPan, clampZoom, focusTargetZoom } from "./galaxy-zoom";
-import { debrisField, paintMeteors, seedMeteors, type Meteor } from "./galaxy-meteors";
+import { paintMeteors, seedMeteors, stepMeteors, type Meteor, type MeteorView } from "./galaxy-meteors";
 export { FOCUS_ZOOM };
 import { RECALL_PULSE_DUR, burstRecallParticles, drawRecallPulse, recallPush, type RecallPulse } from "./galaxy-pulse";
 import { backdropParallax, boundsOf, chooseFpsTier, cloneLayout, focusEase, layoutOf, type Bounds, type FpsTier, type Layout } from "./galaxy-camera";
@@ -118,7 +118,7 @@ class Engine {
   private alive = true; private palette: Palette; private dark = true; private reduced = false;
   private drag: { id: number; x: number; y: number; px: number; py: number; moved: boolean } | null = null;
   private selected: string | null = null; private highlight: Set<string> | null = null;
-  private dust: Dust[] = []; private meteors: Meteor[] = [];
+  private dust: Dust[] = []; private meteors: Meteor[] = []; private meteorRnd = mulberry32(20261231);
   private pointerTrail: { x: number; y: number; age: number; life: number; size: number }[] = [];
   private particles: MotionParticle[] = [];
   private lastTrailAt = 0; private seq = 0; private lastView = -1;
@@ -571,6 +571,7 @@ class Engine {
     let active = false;
     if (!this.reduced) {
       this.time += dt;
+      stepMeteors(this.meteors, dt, this.meteorView(), this.meteorRnd);
       if (!this.focusTween && Math.abs(this.zoom - this.zoomGoal) > 0.001) {
         const before = this.k();
         this.zoom += (this.zoomGoal - this.zoom) * Math.min(1, dt * 12);
@@ -898,10 +899,16 @@ class Engine {
     }
     return Math.hypot(dx, dy) > 1e-9 ? Math.atan2(dy, dx) : ORB_LIGHT_ANGLE;
   }
+  /** Visible world rectangle, used to spawn debris just off-screen and to
+   *  retire it once it has flown past the window. */
+  private meteorView(): MeteorView {
+    const k = Math.max(0.05, this.k()), o = this.origin();
+    return { x0: -o.x / k, y0: -o.y / k, x1: (this.w - o.x) / k, y1: (this.h - o.y) / k, k };
+  }
   private drawMeteors() {
     const P = this.palette;
-    paintMeteors(this.ctx, this.meteors, debrisField(this.boundsView), this.origin(), this.k(),
-      this.w, this.h, { light: P.text, warm: this.dark ? P.accent : P.other, glow: P.dust }, this.reduced ? 0 : this.time);
+    paintMeteors(this.ctx, this.meteors, this.origin(), this.k(), this.w, this.h,
+      { light: P.text, warm: this.dark ? P.accent : P.other, glow: P.dust }, this.reduced ? 0 : this.time);
   }
   /** Tiny decorative moonlets (0.16x host) — deliberately much smaller than
    *  real (辅) project satellites (0.45x), and never added to hit testing. */
