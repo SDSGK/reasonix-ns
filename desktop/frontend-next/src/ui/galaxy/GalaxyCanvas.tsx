@@ -7,7 +7,7 @@ import { HOME_NAMES, ORBIT_FIRST, ORBIT_STEP, allocateHomeSlots, allocateOrbitSl
 import { ORBIT_CORE, ORBIT_GAP, ORB_LIGHT_ANGLE, bakeDomainHaze, clearOrbSpriteCaches, createOrbSpriteCaches, glowSprite, orbSprite, orbStyleOf, paintAura, paintParticles, paintRing, paintTrack } from "./galaxy-orb-sprite";
 import { domainHarmony, domainOf } from "./palette";
 import { FOCUS_ZOOM, ZOOM_FIT_CAP, ZOOM_MIN, anchorPan, clampZoom, focusTargetZoom } from "./galaxy-zoom";
-import { paintMeteors } from "./galaxy-meteors";
+import { paintMeteors, seedMeteors, type Meteor } from "./galaxy-meteors";
 export { FOCUS_ZOOM };
 import { RECALL_PULSE_DUR, burstRecallParticles, drawRecallPulse, recallPush, type RecallPulse } from "./galaxy-pulse";
 import { backdropParallax, boundsOf, chooseFpsTier, cloneLayout, focusEase, layoutOf, type Bounds, type FpsTier, type Layout } from "./galaxy-camera";
@@ -86,7 +86,6 @@ interface Star {
 }
 interface Wave { x: number; y: number; t: number; dur: number; r: number; color: string }
 interface Dust { x: number; y: number; r: number; a: number; sp: number; ph: number; layer: number }
-interface Meteor { ring: number; th: number; r: number; sp: number; size: number; spin: number; shape: number[] }
 function paletteOf(theme: string, dark: boolean): Palette {
   const key = theme === "mint" || theme === "sunset" ? theme : "nebula";
   const base = BASE[key][dark ? "dark" : "light"];
@@ -421,16 +420,7 @@ class Engine {
     }));
   }
   private seedMeteors() {
-    const rnd = mulberry32(778899);
-    this.meteors = Array.from({ length: 8 * 15 }, (_, i) => {
-      const verts = 5 + Math.floor(rnd() * 3);
-      return {
-        ring: Math.floor(i / 15), th: rnd() * TAU, r: (rnd() - 0.5) * 42,
-        sp: (0.018 + rnd() * 0.028) * (rnd() < 0.5 ? -1 : 1),
-        size: 1.6 + rnd() * 3.6, spin: rnd() * TAU,
-        shape: Array.from({ length: verts }, () => 0.62 + rnd() * 0.62),
-      };
-    });
+    this.meteors = seedMeteors();
   }
   /** Live home centre: a tiny deterministic tangential sway (<= 30°, 60–120 s
    *  period) around the base direction. Everything derived from it — slots,
@@ -801,10 +791,12 @@ class Engine {
     const c = this.ctx, P = this.palette, t = this.time;
     c.fillStyle = P.dust;
     for (const d of this.dust) {
+      // Same sign as the camera pan: nearer dust moves further, but nothing
+      // races the stars backwards while the user drags the sky.
       const factor = d.layer ? 0.55 : 0.28;
       const ox = this.panX * factor, oy = this.panY * factor;
-      const x = (((d.x * this.w - ox) % this.w) + this.w) % this.w;
-      const y = (((d.y * this.h - oy) % this.h) + this.h) % this.h;
+      const x = (((d.x * this.w + ox) % this.w) + this.w) % this.w;
+      const y = (((d.y * this.h + oy) % this.h) + this.h) % this.h;
       const twinkle = this.reduced ? d.a : d.a * (0.68 + 0.32 * Math.sin(t * d.sp + d.ph));
       c.globalAlpha = (this.dark ? twinkle * 0.78 : twinkle * 0.55) * (d.layer ? 1 : 0.85);
       const s = d.r * (d.layer ? 2.4 : 2);
@@ -907,8 +899,9 @@ class Engine {
     return Math.hypot(dx, dy) > 1e-9 ? Math.atan2(dy, dx) : ORB_LIGHT_ANGLE;
   }
   private drawMeteors() {
-    paintMeteors(this.ctx, this.meteors, this.layoutView, this.orbitRings(),
-      this.origin(), this.k(), this.w, this.h, domainOf("orbit", 0), this.reduced ? 0 : this.time);
+    const P = this.palette;
+    paintMeteors(this.ctx, this.meteors, this.w, this.h, this.panX, this.panY,
+      { light: P.text, warm: this.dark ? P.accent : P.other, glow: P.dust }, this.reduced ? 0 : this.time);
   }
   /** Tiny decorative moonlets (0.16x host) — deliberately much smaller than
    *  real (辅) project satellites (0.45x), and never added to hit testing. */
@@ -1042,9 +1035,9 @@ class Engine {
       c.drawImage(this.backdrop, px + dx - M, py + dy - M, this.w + M * 2, this.h + M * 2);
     }
     this.drawField();
+    if (!this.reduced) this.drawMeteors();
     for (let port = 0; port < HOME_NAMES.length; port++) this.drawGalaxy("home", port);
     this.drawGalaxy("orbit");
-    this.drawMeteors();
     this.drawMoonlets();
     const o = this.origin(), k = this.k(), screen = (v: Vec) => ({ x: o.x + v.x * k, y: o.y + v.y * k });
     for (const s of this.order) paintTrack(c, s.track, this.time, s.body, screen, k, this.dark);
