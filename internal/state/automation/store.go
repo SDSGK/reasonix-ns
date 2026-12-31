@@ -16,8 +16,8 @@ import (
 )
 
 const (
-	PermFull = "yolo"
-	PermAsk  = "ask"
+	PermFull  = "yolo"
+	PermAsk   = "ask"
 	AutoFirst = "default-first"
 	AutoStop  = "stop"
 )
@@ -65,7 +65,12 @@ type Store struct {
 }
 
 func NewStore() *Store {
-	dir := config.RootsForHome("").ScheduleDir()
+	return NewStoreAt(config.RootsForHome("").ScheduleDir())
+}
+
+// NewStoreAt opens a store under dir, so tests and callers can keep state out
+// of the user's schedules directory.
+func NewStoreAt(dir string) *Store {
 	return &Store{path: filepath.Join(dir, "automation.json")}
 }
 
@@ -110,7 +115,8 @@ func (s *Store) List() ([]Task, []Execution, error) {
 	return tasks, runs, nil
 }
 
-// Add stores one new task with defaults applied.
+// Add stores one new task with defaults applied. A once task with no AtUnix
+// takes the next local occurrence of its clock time.
 func (s *Store) Add(t Task) (Task, error) {
 	if t.Name == "" || t.Prompt == "" {
 		return Task{}, fmt.Errorf("automation: name and prompt are required")
@@ -124,8 +130,25 @@ func (s *Store) Add(t Task) (Task, error) {
 	if t.Repeat == "" {
 		t.Repeat = "daily"
 	}
+	switch t.Repeat {
+	case "once", "hourly", "daily", "weekly":
+	default:
+		return Task{}, fmt.Errorf("automation: repeat must be once, hourly, daily or weekly, got %q", t.Repeat)
+	}
 	if t.Time == "" {
 		t.Time = "09:00"
+	}
+	h, m, ok := parseClock(t.Time)
+	if !ok {
+		return Task{}, fmt.Errorf("automation: time must be HH:MM in 24-hour local time, got %q", t.Time)
+	}
+	if t.Repeat == "once" && t.AtUnix == 0 {
+		now := time.Now()
+		at := time.Date(now.Year(), now.Month(), now.Day(), h, m, 0, 0, now.Location())
+		if !at.After(now) {
+			at = at.AddDate(0, 0, 1)
+		}
+		t.AtUnix = at.Unix()
 	}
 	t.ID = fmt.Sprintf("auto-%d", time.Now().UnixNano())
 	t.Enabled = true
@@ -210,10 +233,16 @@ func (s *Store) Delete(id string) error {
 		return err
 	}
 	kept := s.st.Tasks[:0]
+	found := false
 	for _, t := range s.st.Tasks {
-		if t.ID != id {
-			kept = append(kept, t)
+		if t.ID == id {
+			found = true
+			continue
 		}
+		kept = append(kept, t)
+	}
+	if !found {
+		return os.ErrNotExist
 	}
 	s.st.Tasks = kept
 	return s.save()

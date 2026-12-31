@@ -70,7 +70,7 @@ func (g SessionDataGuard) Check(target string) error {
 	}
 	if g.deniesSchedule(abs) {
 		return tool.Refusal{Code: CodeScheduleStateWrite, Message: fmt.Sprintf(
-			"write refused: `%s` is inside the scheduled-runs store (%s). Schedules, budgets and run records are changed by the person through the app, never by an agent, so an unattended run's limits cannot be edited from a chat; report the underlying problem instead",
+			"write refused: `%s` is inside the scheduled-runs store (%s). Automations, budgets and run records are never edited as raw files from a chat: use the automation_manage tool to create, pause or delete scheduled tasks, and report the underlying problem instead",
 			target, filepath.Join(g.stateRoot, ScheduleStateDir))}
 	}
 	if !g.denies(abs) {

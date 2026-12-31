@@ -9,6 +9,8 @@ export function toolBlurb(name: string): string | undefined {
       return t("chat.ask_a_stronger_model_for");
     case "ask":
       return t("chat.ask_you_a_question_the");
+    case "automation_manage":
+      return t("chat.create_list_pause_or_delete");
     case "await_user":
       return t("chat.hand_control_back_to_you");
     case "bash":

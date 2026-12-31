@@ -37,7 +37,6 @@ import (
 	"reasonix/internal/contract/provider"
 	"reasonix/internal/contract/surface"
 	"reasonix/internal/frontend/remotehost"
-	"reasonix/internal/frontend/automation"
 	"reasonix/internal/frontend/schedulerun"
 	"reasonix/internal/frontend/serve"
 	"reasonix/internal/frontend/traystate"
@@ -51,6 +50,7 @@ import (
 	"reasonix/internal/platform/remotecloud"
 	"reasonix/internal/platform/telemetry"
 	"reasonix/internal/platform/update"
+	"reasonix/internal/state/automation"
 	// Kinds register from init, so a binary builds only what it links. Without
 	// these every Anthropic model answers "unknown kind" at switch time.
 	_ "reasonix/internal/model/anthropic"

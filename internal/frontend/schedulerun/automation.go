@@ -6,9 +6,9 @@ import (
 
 	"reasonix/internal/assembly/boot"
 	"reasonix/internal/contract/config"
-	"reasonix/internal/frontend/automation"
 	"reasonix/internal/frontend/clisession"
 	"reasonix/internal/session/control"
+	"reasonix/internal/state/automation"
 )
 
 // AutoRunner drives unattended Studio automations. Each trigger builds a fresh

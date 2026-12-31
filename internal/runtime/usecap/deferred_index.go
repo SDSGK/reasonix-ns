@@ -17,7 +17,7 @@ var deferredIndexTools = []string{
 	"grep", "glob", "ls", "present_files", "setting", "galaxy", "compress", "context_budget",
 	"read_video", "import_web_image", "render_chart", "view_image",
 	"multi_edit", "move_file", "delete_range", "delete_symbol", "notebook_edit",
-	"code_index",
+	"code_index", "automation_manage",
 	// The tools a session registers when its configuration asks for them, and
 	// the sub-agent entry points: hidden from the schema, so they are told here.
 	"memory", "remember", "forget",

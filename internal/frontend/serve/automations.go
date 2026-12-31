@@ -2,12 +2,10 @@ package serve
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
-	"time"
 
-	"reasonix/internal/frontend/automation"
 	"reasonix/internal/frontend/schedulerun"
+	"reasonix/internal/state/automation"
 )
 
 var autoRunner = &schedulerun.AutoRunner{Store: automation.Default}
@@ -39,30 +37,12 @@ func (s *Server) createAutomation(w http.ResponseWriter, r *http.Request) {
 		badBody(w)
 		return
 	}
-	if body.Repeat == "once" && body.AtUnix == 0 && body.Time != "" {
-		if h, m, ok := parseAutomationClock(body.Time); ok {
-			now := time.Now()
-			at := time.Date(now.Year(), now.Month(), now.Day(), h, m, 0, 0, now.Location())
-			if !at.After(now) {
-				at = at.AddDate(0, 0, 1)
-			}
-			body.AtUnix = at.Unix()
-		}
-	}
 	task, err := automation.Default.Add(body)
 	if err != nil {
 		refuse(w, http.StatusBadRequest, "automation.invalid", err.Error(), nil)
 		return
 	}
 	writeJSON(w, task)
-}
-
-func parseAutomationClock(s string) (int, int, bool) {
-	var h, m int
-	if _, err := fmt.Sscanf(s, "%d:%d", &h, &m); err != nil || h < 0 || h > 23 || m < 0 || m > 59 {
-		return 0, 0, false
-	}
-	return h, m, true
 }
 
 func (s *Server) toggleAutomation(w http.ResponseWriter, r *http.Request) {

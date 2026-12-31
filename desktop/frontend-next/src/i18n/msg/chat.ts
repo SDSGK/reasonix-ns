@@ -119,6 +119,7 @@ export const CHAT: Messages = {
   "chat.could_not_restore": { zh: "还原失败", en: "Could not restore" },
   "chat.count_actions": { zh: "{count} 项操作", en: "{count} actions" },
   "chat.create_a_conversation_branch": { zh: "创建对话分支", en: "Create a conversation branch" },
+  "chat.create_list_pause_or_delete": { zh: "创建、查看、暂停或删除定时任务，让 Studio 按计划自动执行。", en: "Create, list, pause or delete scheduled automation tasks." },
   "chat.critical_risk": { zh: "极高风险", en: "Critical risk" },
   "chat.dashed_lines_show_visit_order": { zh: "虚线表示访问顺序，不代表道路导航路线", en: "Dashed lines show visit order, not road directions." },
   "chat.data_dashboard": { zh: "数据仪表盘", en: "Data dashboard" },

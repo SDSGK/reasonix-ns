@@ -3,6 +3,7 @@
   "tools": [
     "advise",
     "ask",
+    "automation_manage",
     "await_user",
     "bash",
     "bash_output",
